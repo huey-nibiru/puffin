@@ -4,3 +4,8 @@ node_modules/
 .vscode/
 .idea/
 *.log
+
+# Env — never commit local secrets. Template only.
+.env
+.env.*
+!.env.example
