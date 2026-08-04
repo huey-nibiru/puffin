@@ -30,6 +30,20 @@
     --accent-ink:  #0C0D0B;
     --alarm:       #E5484D;      /* irreversible + unverified match, exclusively */
     --spring:      cubic-bezier(0.32, 0.72, 0, 1);
+
+    /* AI marking — allowed only on the inference strip, ✨ rewrite
+       pill, and suggested-action pills. Iridescent gradient at ~55%
+       opacity reads as a different material, not a competing status. */
+    --ai-stroke: linear-gradient(
+      100deg,
+      rgba(167,139,250,0.55) 0%,
+      rgba(244,180,214,0.55) 45%,
+      rgba(147,197,253,0.55) 100%
+    );
+    --ai-tint:   rgba(247,243,255,0.6);
+    --ai-halo:   0 0 0 3px rgba(167,139,250,0.07),
+                 0 2px 14px rgba(167,139,250,0.10);
+    --ai-mark:   #8B5CF6;
   }
   html, body, #root { height: 100%; margin: 0; }
   body {
@@ -208,6 +222,51 @@
   /* Selection */
   ::selection { background: rgba(211,245,63,0.55); color: var(--ink); }
 
+  /* AI surface — hairline gradient border + soft halo on a near-white tint.
+     Used ONLY on the inference strip. */
+  .ai-surface {
+    position: relative;
+    background: var(--ai-tint);
+    border-radius: 12px;
+    box-shadow: var(--ai-halo);
+  }
+  .ai-surface::before {
+    content: "";
+    position: absolute; inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--ai-stroke);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+            mask-composite: exclude;
+    pointer-events: none;
+  }
+  /* AI pill — same stroke, no fill. For ✨ rewrite and suggested-action pills. */
+  .ai-pill {
+    position: relative;
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 26px; padding: 0 10px;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .ai-pill::before {
+    content: "";
+    position: absolute; inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--ai-stroke);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+            mask-composite: exclude;
+    pointer-events: none;
+  }
+  .ai-pill:hover { background: rgba(167,139,250,0.06); }
+  .ai-mark { color: var(--ai-mark); }
+
   /* Reduced motion */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -296,7 +355,7 @@ Haley`,
         { qty: 1, name: "Almond Croissant Syrup", sku: "NOOLY-SYR-ALM-003" },
         { qty: 1, name: "Syrup Pump",             sku: "NOO-SYR-PUMP-001" },
       ],
-      reasoning: "Package was rerouted by the carrier from Staten Island to Dallas. Reship exact contents; file a carrier claim in the background.",
+      reasoning: "Package was rerouted by the carrier from Staten Island to Dallas. Reship exact contents.",
       voice: "standard.reship",
     },
     trackingTrail: [
@@ -309,7 +368,7 @@ Haley`,
       body: `Hi — my order was supposed to arrive last week and tracking hasn't moved. It says Dallas but I live in Staten Island. Can you help?`,
     },
     draft:
-`Hi Oksana — UPS misrouted your box to a Dallas facility and it's been sitting there. Rather than wait, a replacement with the same items is going out today. New tracking coming shortly. Sorry about the wait.
+`Hi Oksana — USPS misrouted your box to a Dallas facility and it's been sitting there. Rather than wait, a replacement with the same items is going out today. New tracking coming shortly. Sorry about the wait.
 
 — Rachid & Johnny`,
     state: "pending", match: "verified", canBatch: true,
@@ -581,7 +640,7 @@ const PLAIN = {
   "t-03": {
     queueLabel:  "Send 1 Almond Croissant + 1 Pump",
     actionTitle: "Send a replacement",
-    summary:     "Send Oksana 1 Almond Croissant and 1 Pump at no charge. UPS misrouted the first shipment to Dallas.",
+    summary:     "Send Oksana 1 Almond Croissant and 1 Pump at no charge. USPS misrouted the first shipment to Dallas.",
     impact:      "Costs you $24.90.",
     voice:       "your replacement-email tone",
   },
@@ -650,6 +709,123 @@ const PLAIN = {
   },
 };
 
+/* ─────────────────────────────────────────────
+   EVIDENCE — per the Evidence addendum.
+   Applies to damage, breakage, leak, and missing-
+   item claims. Attachments are copied to our own
+   storage at ingestion (not linked back to Gmail),
+   so the reviewer sees them alongside the ticket
+   even after the mailbox thread gets pruned.
+
+   Display-only: no severity scoring, no required-
+   shot checklists, no auto-download.
+   ───────────────────────────────────────────── */
+const EVIDENCE = {
+  "t-01": {
+    photos: [
+      { filename: "IMG_4821.jpeg", size: "2.4 MB", seed: 1 },
+      { filename: "IMG_4822.jpeg", size: "1.9 MB", seed: 2 },
+    ],
+    video: { filename: "unboxing.mov", size: "12.6 MB", duration: "0:14", seed: 3 },
+  },
+  "t-02": {
+    photos: [
+      { filename: "leaked-box.jpg", size: "3.1 MB", seed: 4 },
+    ],
+  },
+  "t-04": { photos: [] },   // Elizabeth didn't attach any — the draft asks for them
+  "t-09": { photos: [] },   // Missing-item claim, no photo sent
+};
+
+/* Non-accusatory ask, verbatim from the addendum, with the
+   fixture's standard signoff appended. */
+const ASK_FOR_PHOTO_DRAFT =
+`Sorry about that. Could you send a quick photo of the bottle and the box? Helps us figure out where things are going wrong on our end.
+
+— Rachid & Johnny`;
+
+/* ─────────────────────────────────────────────
+   AGE — hours since the customer email landed.
+   Kept as a side-car map so fixtures stay
+   verbatim. The queue sorts oldest-first and
+   anything past 48h renders in alarm.
+   ───────────────────────────────────────────── */
+const AGE_HOURS = {
+  "t-01": 3,
+  "t-02": 2,
+  "t-03": 48,
+  "t-04": 5,
+  "t-05": 1,
+  "t-06": 0.5,
+  "t-07": 4,
+  "t-08": 6,
+  "t-09": 24,
+  "t-10": 72,
+  "t-11": 26,
+  "t-12": 8,
+};
+const ageHours = (t) => AGE_HOURS[t.id] ?? 0;
+const isOverdue = (h) => h > 48;
+const formatAge = (h) => {
+  if (h < 1)      return `${Math.max(1, Math.round(h * 60))}m`;
+  if (h < 24)     return `${Math.round(h)}h`;
+  if (h < 24 * 7) return `${Math.round(h / 24)}d`;
+  return `${Math.round(h / (24 * 7))}w`;
+};
+const formatWaiting = (h) => {
+  if (h < 1)      return `Waiting ${Math.max(1, Math.round(h * 60))}m`;
+  if (h < 24)     return `Waiting ${Math.round(h)}h`;
+  if (h < 24 * 7) return `Waiting ${Math.round(h / 24)}d`;
+  return `Waiting ${Math.round(h / (24 * 7))}w`;
+};
+
+/* ─────────────────────────────────────────────
+   DETECTED_REASON — the one inference per ticket
+   the reviewer confirms. Everything else on the
+   screen is understood to be machine-written and
+   is not marked. Low-confidence variant asks
+   instead of pre-filling a guess.
+   ───────────────────────────────────────────── */
+const REASON_OPTIONS = [
+  "Damaged in transit",
+  "Where's my order",
+  "Missing item",
+  "Discount not applying",
+  "Free-shipping question",
+  "Cancel subscription",
+  "Product safety",
+  "Creator / affiliate",
+  "International order",
+  "Something else",
+];
+const DETECTED_REASON = {
+  "t-01": { label: "Damaged in transit",     context: "Peach Cobbler" },
+  "t-02": { label: "Damaged in transit",     context: "Almond Croissant" },
+  "t-03": { label: "Where's my order",       context: "misrouted by USPS" },
+  "t-04": { label: "Damaged in transit",     context: "quantity unspecified" },
+  "t-05": { label: "Where's my order",       context: "already delivered per carrier" },
+  "t-06": { label: "Product safety",         context: "115°F heat exposure" },
+  "t-07": { label: "Discount not applying",  context: "WELCOME15 vs subscription" },
+  "t-08": {
+    label: "Free-shipping question or new-customer discount",
+    context: "customer asked both",
+    confidence: "low",
+    prompt: "Free-shipping question, new-customer discount, or both?",
+    options: ["Free shipping", "New-customer discount", "Both"],
+  },
+  "t-09": { label: "Missing item",           context: "pump sold separately" },
+  "t-10": { label: "Cancel subscription",    context: "Recharge, out of tool scope" },
+  "t-11": { label: "Creator / affiliate",    context: "Instagram partnership" },
+  "t-12": { label: "International order",    context: "UK · US shipping only" },
+};
+
+/* Suggested-action pills. Hide entirely rather than showing weak
+   suggestions — one irrelevant one destroys trust. Only Anna carries
+   pills, since her churn-risk context makes them genuinely apply. */
+const SUGGESTED_PILLS = {
+  "t-02": ["Pause her subscription", "Offer a goodwill code"],
+};
+
 /* Icons */
 const Icon = {
   check:  (p) => <svg viewBox="0 0 20 20" fill="none" width="14" height="14" {...p}><path d="M4 10.5l4 4 8-9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>,
@@ -667,6 +843,7 @@ const Icon = {
   plug:   (p) => <svg viewBox="0 0 20 20" fill="none" width="18" height="18" {...p}><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 01-5 5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   plus:   (p) => <svg viewBox="0 0 20 20" fill="none" width="12" height="12" {...p}><path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>,
   shield: (p) => <svg viewBox="0 0 20 20" fill="none" width="14" height="14" {...p}><path d="M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5l7-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/><path d="M7 10l2 2 4-4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+  sparkle:(p) => <svg viewBox="0 0 20 20" fill="none" width="12" height="12" {...p}><path d="M10 2.5l1.4 4L15.5 8l-4.1 1.5L10 13.5 8.6 9.5 4.5 8l4.1-1.5L10 2.5z" fill="currentColor"/><path d="M15.5 12.5l0.55 1.4L17.4 14.5l-1.35 0.55L15.5 16.5l-0.55-1.45L13.6 14.5l1.35-0.6L15.5 12.5z" fill="currentColor" opacity="0.55"/></svg>,
 };
 
 /* Customer-panel helpers — derive only from fixture-given facts. */
@@ -758,7 +935,7 @@ function NavRail({ active, onSelect }) {
 }
 
 /* ───────── Top bar ───────── */
-function TopBar({ route, pendingCount, filter, setFilter, batchCount, onBatchApprove }) {
+function TopBar({ route, pendingCount, filter, setFilter, batchCount, onBatchApprove, searchRef }) {
   const title = route === "connections" ? "Support · Connections" : "Support · Queue";
   const isQueue = route === "queue";
   return (
@@ -795,8 +972,14 @@ function TopBar({ route, pendingCount, filter, setFilter, batchCount, onBatchApp
 
       <div className="hidden md:flex items-center gap-2 h-8 px-2.5 rounded-lg w-80"
            style={{ border: "1px solid var(--hairline)", background: "var(--surface)", color: "var(--ink-mute)", fontSize: 13 }}>
-        <Icon.search /> {isQueue ? "Search customer, order, SKU…" : "Search connections…"}
-        <span className="ml-auto mono" style={{ fontSize: 10, color: "var(--ink-mute)", border: "1px solid var(--hairline)", borderRadius: 4, padding: "0 4px" }}>/</span>
+        <Icon.search />
+        <input
+          ref={searchRef}
+          placeholder={isQueue ? "Search customer, order, SKU…" : "Search connections…"}
+          className="flex-1 min-w-0"
+          style={{ background: "transparent", border: "none", outline: "none", fontSize: 13, color: "var(--ink)" }}
+        />
+        <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)", border: "1px solid var(--hairline)", borderRadius: 4, padding: "0 4px" }}>/</span>
       </div>
 
       {isQueue && batchCount > 0 && (
@@ -810,20 +993,27 @@ function TopBar({ route, pendingCount, filter, setFilter, batchCount, onBatchApp
   );
 }
 
-/* ───────── Queue row ───────── */
-function QueueRow({ t, selected, checked, resolved, onSelect, onCheck }) {
+/* ───────── Queue row ─────────
+   Denser two-line layout: name + order + age + state on line 1,
+   type + action on line 2. Checkbox hidden until row is hovered
+   or batch mode is active (any check exists elsewhere in queue).
+   ───────────────────────────── */
+function QueueRow({ t, selected, checked, resolved, onSelect, onCheck, batchMode }) {
   const canCheck = t.canBatch && !resolved;
+  const showCheck = canCheck && (checked || batchMode);
+  const overdue = isOverdue(ageHours(t));
+
   return (
     <div onClick={() => onSelect(t.id)}
-         className={`row cursor-pointer ${selected ? "row-selected" : ""}`}
+         className={`row cursor-pointer group ${selected ? "row-selected" : ""}`}
          style={{ borderBottom: "1px solid var(--hairline)", opacity: resolved ? 0.4 : 1 }}>
       <span className={seamClass(t)} aria-hidden />
-      <div className="flex items-stretch pl-4 pr-3 py-3 gap-3">
-        <div className="w-4 shrink-0 flex items-start pt-[3px]">
+      <div className="flex items-center pl-4 pr-3 py-2 gap-2.5">
+        <div className="w-4 shrink-0 flex items-center justify-center">
           {canCheck ? (
             <button onClick={(e) => { e.stopPropagation(); onCheck(t.id); }}
                     aria-label="Select for batch"
-                    className="w-[14px] h-[14px] rounded-[4px] flex items-center justify-center"
+                    className={`w-[14px] h-[14px] rounded-[4px] flex items-center justify-center transition-opacity ${showCheck ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
                     style={{
                       border: `1px solid ${checked ? "var(--ink)" : "var(--hairline-h)"}`,
                       background: checked ? "var(--ink)" : "var(--surface)",
@@ -835,31 +1025,34 @@ function QueueRow({ t, selected, checked, resolved, onSelect, onCheck }) {
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-baseline gap-2">
-            <span className="name truncate">{t.customer}</span>
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span className="name truncate" style={{ fontSize: 14 }}>{t.customer}</span>
             {t.orderNo
               ? <span className="mono small">{t.orderNo}</span>
               : <span className="small italic" style={{ color: "var(--ink-mute)" }}>no order match</span>}
+            <div className="flex-1" />
+            <span className="mono tnum shrink-0"
+                  style={{ fontSize: 11, color: overdue ? "var(--alarm)" : "var(--ink-mute)", fontWeight: overdue ? 550 : 400 }}
+                  title={overdue ? "Past 48 hours" : "Time since customer wrote"}>
+              {formatAge(ageHours(t))}
+            </span>
+            {t.state === "low_confidence" && (
+              <span className="shrink-0" style={{ color: "var(--alarm)" }} title="We're not sure which order this is"><Icon.warn /></span>
+            )}
+            {t.state === "escalate" && (
+              <span className="chip chip-dark mono shrink-0" style={{ fontSize: 10, letterSpacing: "0.06em", height: 16, padding: "0 6px" }}>NEEDS YOU</span>
+            )}
+            {t.state !== "escalate" && t.state !== "low_confidence" && stateLabel(t) && (
+              <span className="mono shrink-0" style={{ fontSize: 10, color: "var(--ink-mute)", letterSpacing: "0.06em" }}>
+                {stateLabel(t)}
+              </span>
+            )}
           </div>
           <div className="flex items-baseline gap-1.5 mt-0.5 min-w-0">
             <span className="small" style={{ color: "var(--ink-mute)" }}>{t.typeLabel}</span>
             <span style={{ color: "var(--ink-mute)" }}>·</span>
             <span className="small truncate">{PLAIN[t.id]?.queueLabel || t.action.summary}</span>
           </div>
-        </div>
-
-        <div className="flex flex-col items-end shrink-0 gap-1.5">
-          {t.state === "low_confidence" && (
-            <span style={{ color: "var(--alarm)" }} title="We're not sure which order this is"><Icon.warn /></span>
-          )}
-          {t.state === "escalate" && (
-            <span className="chip chip-dark mono" style={{ fontSize: 10, letterSpacing: "0.06em", height: 18 }}>NEEDS YOU</span>
-          )}
-          {t.state !== "escalate" && (
-            <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)", letterSpacing: "0.07em" }}>
-              {stateLabel(t)}
-            </span>
-          )}
         </div>
       </div>
     </div>
@@ -868,10 +1061,17 @@ function QueueRow({ t, selected, checked, resolved, onSelect, onCheck }) {
 
 /* ───────── Detail header ───────── */
 function DetailHeader({ t }) {
+  const h = ageHours(t);
+  const overdue = isOverdue(h);
   return (
-    <div className="px-6 pt-5 pb-4 hair-b surface">
+    <div className="px-6 pt-4 pb-3 hair-b surface">
       <div className="flex items-baseline gap-3">
         <div className="h1">{t.customer}</div>
+        <span className="mono tnum"
+              style={{ fontSize: 12, color: overdue ? "var(--alarm)" : "var(--ink-soft)", fontWeight: overdue ? 550 : 500 }}
+              title={overdue ? "Past 48 hours since customer wrote" : "Time since customer wrote"}>
+          {formatWaiting(h)}
+        </span>
         <div className="flex-1" />
         <div className="mono" style={{ fontSize: 11, color: "var(--ink-mute)", letterSpacing: "0.05em" }}>
           {t.id.toUpperCase()}
@@ -890,21 +1090,14 @@ function DetailHeader({ t }) {
 }
 
 /* ───────── Context region ───────── */
-function ContextRegion({ t }) {
+function ContextRegion({ t, setDraft }) {
   return (
-    <div className="px-6 py-4 grid grid-cols-2 gap-4">
+    <div className="px-6 py-3 grid gap-4" style={{ gridTemplateColumns: "minmax(0, 520px) minmax(0, 1fr)" }}>
       <div className="min-w-0">
         <div className="eyebrow mb-2">Customer message</div>
-        <div className="surface rounded-[12px] overflow-hidden" style={{ border: "1px solid var(--hairline)" }}>
-          <div className="px-4 py-2.5 flex items-center gap-2 hair-b">
-            <div className="w-6 h-6 rounded-full flex items-center justify-center"
-                 style={{ background: "var(--surface-sink)", border: "1px solid var(--hairline)", fontSize: 10, fontWeight: 550 }}>
-              {t.customer.split(/\s|"/).filter(Boolean).slice(0,2).map(w => w[0]).join("")}
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 550 }}>{t.email.subject}</div>
-          </div>
-          <div className="px-4 py-3 body" style={{ whiteSpace: "pre-wrap" }}>{t.email.body}</div>
-        </div>
+        <CustomerMessageCard t={t} />
+
+        <EvidenceBlock t={t} setDraft={setDraft} />
       </div>
 
       <div className="min-w-0">
@@ -915,6 +1108,46 @@ function ContextRegion({ t }) {
             : <VerifiedOrderPanel t={t} />}
         {t.state !== "not_support" && <CustomerPanel t={t} />}
       </div>
+    </div>
+  );
+}
+
+/* Customer message card — caps long bodies at ~6 lines with
+   a Show more expander. Most fixtures are 2–3 sentences and
+   render at full length; the cap is defensive for the
+   occasional wall-of-text ticket. */
+function CustomerMessageCard({ t }) {
+  const [expanded, setExpanded] = useState(false);
+  const body = t.email.body || "";
+  const lineCount = body.split("\n").length;
+  const willClamp = lineCount > 6 || body.length > 380;
+
+  return (
+    <div className="surface rounded-[12px] overflow-hidden" style={{ border: "1px solid var(--hairline)" }}>
+      <div className="px-4 py-2 flex items-center gap-2 hair-b">
+        <div className="w-6 h-6 rounded-full flex items-center justify-center"
+             style={{ background: "var(--surface-sink)", border: "1px solid var(--hairline)", fontSize: 10, fontWeight: 550 }}>
+          {t.customer.split(/\s|"/).filter(Boolean).slice(0,2).map(w => w[0]).join("")}
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 550 }}>{t.email.subject}</div>
+      </div>
+      <div className="px-4 py-2.5 body"
+           style={{
+             whiteSpace: "pre-wrap",
+             display: willClamp && !expanded ? "-webkit-box" : "block",
+             WebkitBoxOrient: willClamp && !expanded ? "vertical" : undefined,
+             WebkitLineClamp: willClamp && !expanded ? 6 : undefined,
+             overflow: willClamp && !expanded ? "hidden" : "visible",
+           }}>
+        {body}
+      </div>
+      {willClamp && (
+        <button onClick={() => setExpanded(x => !x)}
+                className="w-full px-4 py-1.5 hair-t small text-left"
+                style={{ color: "var(--ink-soft)", background: "transparent" }}>
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
     </div>
   );
 }
@@ -1040,6 +1273,196 @@ function ReroutePanel({ t }) {
         {t.tags && (
           <div className="flex flex-wrap gap-1 pt-1">{t.tags.map(tg => <span key={tg} className="chip">{tg}</span>)}</div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────
+   Evidence block — per the Evidence addendum.
+
+   Sits directly under the customer message. Displays
+   image thumbnails and any video the customer sent.
+   Empty state says so plainly, so a reviewer moving
+   fast can't confuse "no photos" with "photos I skipped".
+
+   Does not gate the staged action. "Ask for a photo"
+   is a manual reviewer affordance and swaps the draft
+   with the exact non-accusatory copy from the addendum.
+   ─────────────────────────────────────────── */
+
+// Placeholder that reads as "photo". Seed picks a neutral
+// tint so multiple thumbnails don't look identical. No hue
+// that could conflict with the accent or alarm tokens.
+function PhotoPlaceholder({ seed = 0, size = 88, rounded = 8 }) {
+  const tints = [
+    { a: "#DDE0D8", b: "#C4C9BE" },
+    { a: "#D8DCD2", b: "#BEC3B7" },
+    { a: "#E2E5DD", b: "#C9CEC3" },
+    { a: "#D4D8CE", b: "#B8BDB2" },
+  ];
+  const c = tints[Math.abs(seed) % tints.length];
+  const w = size, h = size;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={{ display: "block", borderRadius: rounded }}>
+      <defs>
+        <linearGradient id={`ev-g-${seed}-${size}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={c.a} />
+          <stop offset="1" stopColor={c.b} />
+        </linearGradient>
+      </defs>
+      <rect width={w} height={h} fill={`url(#ev-g-${seed}-${size})`} />
+      <circle cx={w * 0.72} cy={h * 0.24} r={w * 0.07} fill="#FFFFFF" opacity="0.55" />
+      <polygon
+        points={`${w * 0.08},${h * 0.88} ${w * 0.34},${h * 0.55} ${w * 0.5},${h * 0.68} ${w * 0.72},${h * 0.42} ${w * 0.94},${h * 0.66} ${w * 0.94},${h * 0.88}`}
+        fill="#7E8378" opacity="0.55"
+      />
+    </svg>
+  );
+}
+
+function VideoPlaceholder({ seed = 0, size = 88, playing = false }) {
+  return (
+    <div className="relative" style={{ width: size, height: size, borderRadius: 8, overflow: "hidden", background: "#1C1E1A" }}>
+      <PhotoPlaceholder seed={seed} size={size} rounded={8} />
+      <div style={{ position: "absolute", inset: 0, background: "rgba(12,13,11,0.35)" }} />
+      <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        {playing ? (
+          <svg viewBox="0 0 24 24" width={size * 0.28} height={size * 0.28}>
+            <rect x="7"  y="6" width="3.5" height="12" rx="0.8" fill="#FFFFFF" />
+            <rect x="13.5" y="6" width="3.5" height="12" rx="0.8" fill="#FFFFFF" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width={size * 0.32} height={size * 0.32}>
+            <polygon points="8,5 20,12 8,19" fill="#FFFFFF" />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EvidenceBlock({ t, setDraft }) {
+  const ev = EVIDENCE[t.id];
+  const [lightbox, setLightbox] = useState(null);   // { seed, filename, size, kind }
+  const [asked, setAsked] = useState(false);
+
+  // Only render for tickets the addendum applies to.
+  if (!ev) return null;
+
+  const photos = ev.photos || [];
+  const video = ev.video || null;
+  const empty = photos.length === 0 && !video;
+
+  const onAsk = () => {
+    if (setDraft) setDraft(ASK_FOR_PHOTO_DRAFT);
+    setAsked(true);
+    setTimeout(() => setAsked(false), 1400);
+  };
+
+  return (
+    <div className="mt-4">
+      <div className="flex items-center justify-between mb-2">
+        <div className="eyebrow">Evidence</div>
+        <button onClick={onAsk}
+                className="btn-ghost h-7 px-2.5 rounded-lg flex items-center gap-1.5"
+                style={{ fontSize: 12 }}
+                title="Replace the draft with a short, non-accusatory ask for a photo.">
+          {asked ? <><Icon.check /> Draft updated</> : <><Icon.plus /> Ask for a photo</>}
+        </button>
+      </div>
+
+      <div className="surface rounded-[12px] overflow-hidden" style={{ border: "1px solid var(--hairline)" }}>
+        {empty ? (
+          <div className="px-4 py-4 body-sec" style={{ color: "var(--ink)" }}>
+            No photos attached.
+          </div>
+        ) : (
+          <div className="p-3 flex flex-wrap gap-3">
+            {photos.map((p, i) => (
+              <button key={i}
+                      onClick={() => setLightbox({ ...p, kind: "photo" })}
+                      className="text-left"
+                      style={{ width: 88 }}>
+                <div style={{ borderRadius: 8, overflow: "hidden", border: "1px solid var(--hairline)" }}>
+                  <PhotoPlaceholder seed={p.seed ?? i} size={88} />
+                </div>
+                <div className="mono"
+                     style={{ fontSize: 11, color: "var(--ink-soft)", marginTop: 4, width: 88, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                     title={p.filename}>
+                  {p.filename}
+                </div>
+                <div className="mono" style={{ fontSize: 10, color: "var(--ink-mute)" }}>{p.size}</div>
+              </button>
+            ))}
+
+            {video && (
+              <button onClick={() => setLightbox({ ...video, kind: "video" })}
+                      className="text-left"
+                      style={{ width: 88 }}>
+                <div style={{ borderRadius: 8, overflow: "hidden", border: "1px solid var(--hairline)" }}>
+                  <VideoPlaceholder seed={video.seed ?? 0} size={88} />
+                </div>
+                <div className="mono"
+                     style={{ fontSize: 11, color: "var(--ink-soft)", marginTop: 4, width: 88, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                     title={video.filename}>
+                  {video.filename}
+                </div>
+                <div className="mono" style={{ fontSize: 10, color: "var(--ink-mute)" }}>
+                  {video.duration} · {video.size}
+                </div>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {lightbox && (
+        <Lightbox item={lightbox} onClose={() => setLightbox(null)} />
+      )}
+    </div>
+  );
+}
+
+function Lightbox({ item, onClose }) {
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const dim = 520;
+  return (
+    <div onClick={onClose}
+         style={{
+           position: "fixed", inset: 0, zIndex: 80,
+           background: "rgba(12,13,11,0.72)",
+           display: "flex", alignItems: "center", justifyContent: "center",
+           padding: 24,
+         }}>
+      <div onClick={(e) => e.stopPropagation()}
+           className="surface rounded-[14px]"
+           style={{ border: "1px solid var(--hairline)", padding: 16, maxWidth: dim + 32 }}>
+        <div style={{ borderRadius: 10, overflow: "hidden", border: "1px solid var(--hairline)" }}>
+          {item.kind === "video"
+            ? <div onClick={() => setPlaying(p => !p)} style={{ cursor: "pointer" }}>
+                <VideoPlaceholder seed={item.seed ?? 0} size={dim} playing={playing} />
+              </div>
+            : <PhotoPlaceholder seed={item.seed ?? 0} size={dim} rounded={0} />}
+        </div>
+        <div className="mt-3 flex items-baseline gap-3">
+          <div className="mono" style={{ fontSize: 12, color: "var(--ink)", fontWeight: 550 }}>{item.filename}</div>
+          <div className="mono" style={{ fontSize: 11, color: "var(--ink-mute)" }}>
+            {item.duration ? `${item.duration} · ` : ""}{item.size}
+          </div>
+          <div className="flex-1" />
+          <button onClick={onClose}
+                  className="btn-ghost h-8 px-3 rounded-lg"
+                  style={{ fontSize: 12 }}>
+            Close <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)", marginLeft: 4 }}>esc</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -1508,32 +1931,76 @@ function SecurityBlock() {
   );
 }
 
-/* ───────── What happens when you approve ───────── */
+/* Build the compact one-line settings echo shown when the
+   editable fields are collapsed. Reflects the same defaults
+   the form controls use. */
+function settingsSummary(t) {
+  const items = (t.action.items || [])
+    .map(it => `${it.qty}× ${it.name}`)
+    .join(", ");
+  if (t.action.kind === "create_replacement") {
+    return `${items} · Standard, free · they keep the broken one`;
+  }
+  if (t.action.kind === "apply_discount") {
+    const bits = [items];
+    if (t.action.effectiveDiscount?.staged) bits.push(`${t.action.effectiveDiscount.staged}% off`);
+    bits.push("Free shipping");
+    bits.push(/invoice/i.test(t.action.summary || "") ? "Invoice" : "Checkout link");
+    return bits.filter(Boolean).join(" · ");
+  }
+  return items;
+}
+
+/* ───────── What happens when you approve ─────────
+   Editable fields collapse to a one-line settings echo
+   by default; the reviewer opens them only when they want
+   to change something. Guardrails, Effective discount, and
+   Why stay visible — those inform the approval decision.
+   ───────────────────────────────────────────────── */
 function ActionRegion({ t }) {
   const [techOpen, setTechOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const p = PLAIN[t.id] || {};
+  const hasFields = !!t.action.items;
+  const echo = hasFields ? settingsSummary(t) : "";
+
   return (
-    <div className="px-6 pb-4">
+    <div className="px-6 pb-3">
       <div className="flex items-center justify-between mb-2">
         <div className="eyebrow">What happens when you approve</div>
         {t.state === "low_confidence" && <span className="chip chip-alarm">unmatched</span>}
       </div>
 
       {/* Summary line — the sentence a reviewer reads before hitting approve */}
-      <div className="rounded-[12px] surface p-4 mb-3" style={{ border: "1px solid var(--hairline)" }}>
-        <div className="name" style={{ marginBottom: 4 }}>{p.actionTitle}</div>
+      <div className="rounded-[12px] surface p-3.5 mb-2.5" style={{ border: "1px solid var(--hairline)" }}>
+        <div className="name" style={{ marginBottom: 2 }}>{p.actionTitle}</div>
         <div className="body">{p.summary}</div>
-        <div className="mt-1.5 flex items-center gap-2" style={{ fontSize: 13, color: "var(--ink)" }}>
+        <div className="mt-1 flex items-center gap-2" style={{ fontSize: 13, color: "var(--ink)" }}>
           <span style={{ fontWeight: 550 }}>{p.impact}</span>
         </div>
       </div>
 
-      {/* Editable fields — for the cases where you want to check */}
+      {/* Editable fields — collapsed by default */}
       <div className="surface rounded-[12px] overflow-hidden" style={{ border: "1px solid var(--hairline)" }}>
-        <div className="px-4 py-3 space-y-3">
+        {hasFields && !editing && (
+          <button onClick={() => setEditing(true)}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-left hair-b">
+            <span className="mono small truncate flex-1" style={{ color: "var(--ink)" }} title={echo}>{echo}</span>
+            <span className="small shrink-0" style={{ color: "var(--ink-soft)" }}>edit</span>
+          </button>
+        )}
+
+        <div className={hasFields && !editing ? "hidden" : "px-4 py-3 space-y-3"}>
           {t.action.items && (
             <div>
-              <div className="eyebrow mb-1.5">What we're sending</div>
+              <div className="eyebrow mb-1.5 flex items-center justify-between">
+                <span>What we're sending</span>
+                {editing && (
+                  <button onClick={() => setEditing(false)} className="small" style={{ color: "var(--ink-soft)", letterSpacing: 0, textTransform: "none", fontWeight: 400 }}>
+                    collapse
+                  </button>
+                )}
+              </div>
               <div className="space-y-1.5">
                 {t.action.items.map((it, i) => (
                   <div key={i} className="flex items-center gap-2" style={{ fontSize: 13 }}>
@@ -1585,8 +2052,10 @@ function ActionRegion({ t }) {
               <Field label="Filed as"><div className="small" style={{ paddingTop: 4 }}>damage replacement</div></Field>
             </div>
           )}
+        </div>
 
-          {/* Effective discount — dollar impact leads, per addendum's Numbers rule */}
+        {/* Always-visible: decision-informing detail below */}
+        <div className="px-4 py-3 space-y-3 hair-t">
           {t.action.effectiveDiscount && (
             <div className="rounded-[12px] p-3" style={{ border: "1px solid #F4C6C8", background: "#FFF9F9" }}>
               <div className="eyebrow mb-1.5">Effective discount</div>
@@ -1606,13 +2075,13 @@ function ActionRegion({ t }) {
             <div><Guardrail severity={t.action.flag.level} label={t.action.flag.label} detail={t.action.flag.detail} /></div>
           )}
 
-          <div className="pt-2 hair-t">
+          <div>
             <div className="eyebrow mb-1">Why</div>
             <div className="body">{t.action.reasoning}</div>
           </div>
 
           {/* Technical details disclosure — the tool call belongs here, not on the primary surface */}
-          <div className="pt-2 hair-t">
+          <div className="pt-1">
             <button onClick={() => setTechOpen(o => !o)} className="small flex items-center gap-1.5"
                     style={{ color: "var(--ink-soft)" }}>
               <span style={{ transform: techOpen ? "rotate(90deg)" : "none", transition: "transform 160ms var(--spring)", display: "inline-flex" }}>
@@ -1666,47 +2135,332 @@ function Guardrail({ severity, label, detail }) {
   );
 }
 
-/* ───────── The reply we'll send ───────── */
-function DraftRegion({ t, draft, setDraft }) {
+/* ───────── Suggested-action pills ─────────
+   Optional. Rendered only for tickets in SUGGESTED_PILLS.
+   Tapping stages the action for review, never executes.
+   ─────────────────────────────────────────── */
+function SuggestedPills({ ticketId }) {
+  const pills = SUGGESTED_PILLS[ticketId];
+  if (!pills || !pills.length) return null;
+  return (
+    <div className="mt-3 flex items-center gap-2 flex-wrap">
+      <span className="ai-mark" style={{ display: "inline-flex" }}><Icon.sparkle /></span>
+      {pills.map(p => (
+        <button key={p} className="ai-pill">{p}</button>
+      ))}
+    </div>
+  );
+}
+
+/* ───────── The reply we'll send ─────────
+   Collapsed to a 2-line preview by default. Keyboard E or
+   clicking Expand reveals the full textarea. Reset to
+   collapsed on ticket change.
+   ───────────────────────────────────────── */
+const DraftRegion = React.forwardRef(function DraftRegion({ t, draft, setDraft, expanded, onExpand }, textareaRef) {
   const disabled = t.state === "escalate";
   const p = PLAIN[t.id] || {};
   return (
-    <div className="px-6 pb-8">
+    <div className="px-6 pb-6">
       <div className="flex items-center justify-between mb-2">
         <div className="eyebrow">The reply we'll send</div>
         {p.voice && (
-          <div className="small" style={{ color: "var(--ink-soft)" }}>
-            Written in <span style={{ color: "var(--ink)", fontWeight: 550 }}>{p.voice}</span>
-            {!disabled && <> · <button style={{ color: "var(--ink-soft)" }}>rewrite it</button></>}
+          <div className="small flex items-center gap-2" style={{ color: "var(--ink-soft)" }}>
+            <span>Written in <span style={{ color: "var(--ink)", fontWeight: 550 }}>{p.voice}</span></span>
+            {!disabled && (
+              <button className="ai-pill" style={{ height: 22, padding: "0 8px" }}>
+                <span className="ai-mark" style={{ display: "inline-flex" }}><Icon.sparkle /></span>
+                rewrite it
+              </button>
+            )}
           </div>
         )}
       </div>
-      <textarea
-        className="q body"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        rows={disabled ? 3 : 8}
-        disabled={disabled}
-        style={{ opacity: disabled ? 0.6 : 1 }}
-      />
+
+      {expanded || disabled ? (
+        <textarea
+          ref={textareaRef}
+          className="q body"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={disabled ? 3 : 8}
+          disabled={disabled}
+          style={{ opacity: disabled ? 0.6 : 1 }}
+        />
+      ) : (
+        <button onClick={onExpand}
+                className="q body w-full text-left"
+                style={{
+                  display: "-webkit-box",
+                  WebkitBoxOrient: "vertical",
+                  WebkitLineClamp: 2,
+                  overflow: "hidden",
+                  cursor: "text",
+                  minHeight: 60,
+                  color: "var(--ink)",
+                }}
+                title="Click or press E to edit">
+          {draft}
+        </button>
+      )}
+
       <div className="mt-2 flex items-center gap-3 small">
         <span>Signed by <span style={{ color: "var(--ink)" }}>Rachid &amp; Johnny</span></span>
+        {!disabled && !expanded && (
+          <button onClick={onExpand} style={{ color: "var(--ink-soft)" }}>
+            Expand to edit <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)", marginLeft: 4 }}>E</span>
+          </button>
+        )}
         <div className="flex-1" />
         {!disabled && <button style={{ color: "var(--ink-soft)" }}>see it in their inbox first</button>}
+      </div>
+
+      {!disabled && <SuggestedPills ticketId={t.id} />}
+    </div>
+  );
+});
+
+/* ───────── AI inference strip ─────────
+   The one marked inference per ticket: the detected reason.
+   Three states:
+     • default    — reason + Change / Confirm
+     • low-conf   — asks with options, never pre-fills
+     • confirmed  — collapsed one-liner, stays for life of ticket
+   Confirming is NOT approving — verbs stay distinct.
+   ─────────────────────────────────────── */
+function InferenceStrip({ reason, confirmedLabel, onConfirm, onChangeReason }) {
+  const [picking, setPicking] = useState(false);
+  if (!reason) return null;
+
+  if (confirmedLabel) {
+    return (
+      <div className="px-6 pt-3">
+        <div className="small flex items-center gap-2" style={{ color: "var(--ink-mute)" }}>
+          <span className="ai-mark" style={{ display: "inline-flex" }}><Icon.sparkle /></span>
+          <span>{confirmedLabel} · confirmed by you</span>
+        </div>
+      </div>
+    );
+  }
+
+  const isLow = reason.confidence === "low";
+  const showPicker = picking || isLow;
+
+  return (
+    <div className="px-6 pt-3">
+      <div className="ai-surface px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="ai-mark" style={{ display: "inline-flex" }}><Icon.sparkle /></span>
+          <span style={{ fontSize: 13, fontWeight: 550, color: "var(--ink)" }}>
+            {isLow ? "Not sure why they're writing" : "Detected reason"}
+          </span>
+          <div className="flex-1" />
+          <span className="small" style={{ color: "var(--ink-mute)" }}>Only visible to you</span>
+        </div>
+
+        {!showPicker && (
+          <>
+            <div className="body mt-1">
+              {reason.label}
+              {reason.context && <>{" · "}<span style={{ color: "var(--ink-soft)" }}>{reason.context}</span></>}
+            </div>
+            <div className="mt-2 flex items-center justify-end gap-2">
+              <button onClick={() => setPicking(true)}
+                      className="btn-ghost h-7 px-2.5 rounded-lg" style={{ fontSize: 12 }}>
+                Change
+              </button>
+              <button onClick={() => onConfirm(reason.label)}
+                      className="btn-dark h-7 px-2.5 rounded-lg flex items-center gap-1.5" style={{ fontSize: 12 }}>
+                <Icon.check /> Confirm
+              </button>
+            </div>
+          </>
+        )}
+
+        {showPicker && (
+          <>
+            {isLow && reason.prompt && (
+              <div className="body-sec mt-1" style={{ color: "var(--ink)" }}>{reason.prompt}</div>
+            )}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(isLow ? reason.options : REASON_OPTIONS).map(opt => (
+                <button key={opt}
+                        onClick={() => { onChangeReason(opt); onConfirm(opt); setPicking(false); }}
+                        className="btn-ghost h-7 px-2.5 rounded-lg" style={{ fontSize: 12 }}>
+                  {opt}
+                </button>
+              ))}
+            </div>
+            {!isLow && (
+              <div className="mt-2 flex justify-end">
+                <button onClick={() => setPicking(false)} className="small" style={{ color: "var(--ink-soft)" }}>
+                  cancel
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-/* ───────── Footer ───────── */
-function Footer({ t, resolved, onApprove, onEdit, onOverride, onSkip }) {
+/* ───────── Similar-tickets banner ─────────
+   Appears at the top of the detail pane when the current
+   ticket has at least one other batch-eligible sibling of
+   the same action.kind. This is the affordance that opens
+   batch mode.
+   ────────────────────────────────────────── */
+function SimilarBanner({ count, t, onReviewTogether }) {
+  const kind = t.action?.kind;
+  const label =
+    kind === "create_replacement" ? `${count} other reship${count > 1 ? "s" : ""}` :
+    kind === "not_support"         ? `${count} other reroute${count > 1 ? "s" : ""}` :
+    kind === "no_action"           ? `${count} other reply-only${count > 1 ? " tickets" : " ticket"}` :
+                                     `${count} similar ticket${count > 1 ? "s" : ""}`;
+  return (
+    <div className="px-6 pt-3">
+      <div className="rounded-[10px] px-3 py-2 flex items-center gap-3 surface"
+           style={{ border: "1px solid var(--hairline)" }}>
+        <span style={{ color: "var(--ink-soft)" }}><Icon.arrow /></span>
+        <span className="small" style={{ color: "var(--ink)" }}>
+          <span style={{ fontWeight: 550 }}>{label} also waiting.</span> Review together?
+        </span>
+        <div className="flex-1" />
+        <button onClick={onReviewTogether}
+                className="btn-ghost h-7 px-2.5 rounded-lg" style={{ fontSize: 12 }}>
+          Review together
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ───────── Batch view ─────────
+   Replaces the single-ticket detail when the reviewer
+   accepts the "Review together" affordance. Stacked
+   compact cards; one Approve for the whole set. Anything
+   unmatched / escalated / over threshold was excluded
+   upstream and can't reach this surface.
+   ─────────────────────────── */
+function BatchView({ ids, onExit, onRemove, scrollRef }) {
+  const tickets = ids.map(id => FIXTURES.find(x => x.id === id)).filter(Boolean);
+  const totalCost = tickets.reduce((sum, t) => {
+    const m = /\$([\d,]+(?:\.\d+)?)/.exec(PLAIN[t.id]?.impact || "");
+    return sum + (m ? Number(m[1].replace(/,/g, "")) : 0);
+  }, 0);
+
+  return (
+    <div className="px-6 py-4">
+      <div className="flex items-baseline gap-3 mb-2">
+        <div className="h1">Reviewing {tickets.length} together</div>
+        <span className="small" style={{ color: "var(--ink-soft)" }}>
+          {tickets[0]?.action?.kind === "create_replacement" ? "damage reships" :
+           tickets[0]?.action?.kind === "not_support"         ? "reroutes" :
+           "similar tickets"}
+        </span>
+        <div className="flex-1" />
+        <button onClick={onExit} className="btn-ghost h-8 px-3 rounded-lg" style={{ fontSize: 12 }}>
+          Exit batch <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)", marginLeft: 4 }}>esc</span>
+        </button>
+      </div>
+
+      <div className="body-sec mb-3">
+        Approving sends all {tickets.length} at once
+        {totalCost > 0 && <> · total cost <span className="mono tnum" style={{ color: "var(--ink)", fontWeight: 550 }}>{usd(totalCost)}</span></>}
+      </div>
+
+      <div className="space-y-2">
+        {tickets.map(t => <BatchCard key={t.id} t={t} canRemove={tickets.length > 1} onRemove={onRemove} />)}
+      </div>
+    </div>
+  );
+}
+
+function BatchCard({ t, canRemove, onRemove }) {
+  const ev = EVIDENCE[t.id];
+  const p = PLAIN[t.id] || {};
+  const overdue = isOverdue(ageHours(t));
+  const bodyPreview = (t.email.body || "").replace(/\n+/g, " ").trim();
+
+  return (
+    <div className="surface rounded-[12px] p-3.5" style={{ border: "1px solid var(--hairline)" }}>
+      <div className="flex items-baseline gap-2 mb-1.5">
+        <span className="name">{t.customer}</span>
+        {t.orderNo && <span className="mono small">{t.orderNo}</span>}
+        <span className="mono tnum small"
+              style={{ color: overdue ? "var(--alarm)" : "var(--ink-mute)", fontWeight: overdue ? 550 : 400 }}>
+          {formatAge(ageHours(t))}
+        </span>
+        <span className="chip">{t.typeLabel}</span>
+        <div className="flex-1" />
+        {canRemove && (
+          <button onClick={() => onRemove(t.id)} className="small" style={{ color: "var(--ink-mute)" }}>
+            skip this one
+          </button>
+        )}
+      </div>
+
+      <div className="body-sec mb-2"
+           style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, overflow: "hidden" }}>
+        {bodyPreview}
+      </div>
+
+      <div className="flex items-start gap-3">
+        {ev?.photos?.length > 0 && (
+          <div className="flex gap-1.5 shrink-0">
+            {ev.photos.slice(0, 3).map((ph, i) => (
+              <div key={i} style={{ width: 44, height: 44, borderRadius: 6, overflow: "hidden", border: "1px solid var(--hairline)" }}>
+                <PhotoPlaceholder seed={ph.seed ?? i} size={44} rounded={0} />
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="mono small truncate" style={{ color: "var(--ink)" }} title={settingsSummary(t)}>
+            {settingsSummary(t) || p.summary}
+          </div>
+          <div className="small mt-1" style={{ color: "var(--ink)", fontWeight: 550 }}>{p.impact}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ───────── Footer ─────────
+   Pinned to the viewport. Primary action + shortcut hints are
+   always visible; hints are the persistent documentation for
+   the keyboard flow (`J K A E S X / Esc`).
+   ─────────────────────────── */
+function Footer({ t, resolved, onApprove, onEdit, onOverride, onSkip, batchList, onApproveBatch, onExitBatch }) {
+  // Batch mode: everything's replaced with an Approve-all bar.
+  if (batchList) {
+    return (
+      <div className="footer-lift h-14 shrink-0 px-4 flex items-center gap-2 surface" style={{ zIndex: 20 }}>
+        <button onClick={onApproveBatch}
+                className="btn-primary h-9 px-4 rounded-lg flex items-center gap-2"
+                style={{ fontSize: 13 }}>
+          <Icon.check /> Approve all {batchList.length} and send
+          <span className="mono" style={{ fontSize: 10, opacity: 0.65 }}>↵</span>
+        </button>
+        <button onClick={onExitBatch} className="btn-ghost h-9 px-3 rounded-lg flex items-center gap-2" style={{ fontSize: 13 }}>
+          Exit batch <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)" }}>esc</span>
+        </button>
+        <div className="flex-1" />
+        <div className="hidden lg:flex items-center gap-4 small">
+          <ShortcutHint k="Esc" label="back" />
+          <ShortcutHint k="↵" label="approve all" />
+        </div>
+      </div>
+    );
+  }
+
   // Primary button — plain-language, verb-first, per copy addendum.
   const primaryLabel =
     t.state === "escalate"    ? "Handle this yourself" :
     t.state === "not_support" ? "Reroute out of the queue" :
     t.state === "no_action"   ? "Send reply only" :
                                 "Approve and send";
-  // Neon primary only for the pending / low-confidence / no-action actions.
   const isPrimaryDark = t.state === "escalate" || t.state === "not_support";
 
   return (
@@ -1719,7 +2473,7 @@ function Footer({ t, resolved, onApprove, onEdit, onOverride, onSkip }) {
                   className={`${isPrimaryDark ? "btn-dark" : "btn-primary"} h-9 px-4 rounded-lg flex items-center gap-2`}
                   style={{ fontSize: 13 }}>
             <Icon.check /> {primaryLabel}
-            <span className="mono" style={{ fontSize: 10, opacity: 0.65 }}>↵</span>
+            <span className="mono" style={{ fontSize: 10, opacity: 0.65 }}>A</span>
           </button>
           <button onClick={onEdit} className="btn-ghost h-9 px-3 rounded-lg flex items-center gap-2" style={{ fontSize: 13 }}>
             Edit the reply <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)" }}>E</span>
@@ -1731,10 +2485,11 @@ function Footer({ t, resolved, onApprove, onEdit, onOverride, onSkip }) {
             Come back to this <span className="mono" style={{ fontSize: 10, color: "var(--ink-mute)" }}>S</span>
           </button>
           <div className="flex-1" />
-          <div className="hidden lg:flex items-center gap-3 small">
-            <span><span className="mono" style={{ color: "var(--ink-soft)" }}>J</span>/<span className="mono" style={{ color: "var(--ink-soft)" }}>K</span> move</span>
-            <span><span className="mono" style={{ color: "var(--ink-soft)" }}>X</span> select</span>
-            <span><span className="mono" style={{ color: "var(--ink-soft)" }}>⇧A</span> approve selected</span>
+          <div className="hidden lg:flex items-center gap-4 small">
+            <ShortcutHint k="J K" label="move" />
+            <ShortcutHint k="X" label="select" />
+            <ShortcutHint k="/" label="search" />
+            <ShortcutHint k="Esc" label="back" />
           </div>
         </>
       )}
@@ -1742,32 +2497,76 @@ function Footer({ t, resolved, onApprove, onEdit, onOverride, onSkip }) {
   );
 }
 
+function ShortcutHint({ k, label }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="mono"
+            style={{ fontSize: 10, color: "var(--ink)", border: "1px solid var(--hairline)",
+                     borderRadius: 4, padding: "1px 5px", minWidth: 14, textAlign: "center" }}>
+        {k}
+      </span>
+      <span style={{ color: "var(--ink-soft)" }}>{label}</span>
+    </span>
+  );
+}
+
 /* ───────── App ───────── */
 function App() {
   const [route, setRoute]           = useState("queue");
-  const [selectedId, setSelectedId] = useState(FIXTURES[0].id);
+  const [selectedId, setSelectedId] = useState(null);   // set from sorted list below
   const [checked, setChecked]       = useState(new Set());
   const [drafts, setDrafts]         = useState({});
   const [resolved, setResolved]     = useState(new Set());
   const [filter, setFilter]         = useState("all");
   const [flash, setFlash]           = useState(null);
   const [fadeKey, setFadeKey]       = useState(0);
+  const [replyOpen, setReplyOpen]   = useState(false);
+  const [batchList, setBatchList]   = useState(null);   // null = normal, array of ids = batch mode
+  const [confirmedReasons, setConfirmedReasons] = useState({}); // {ticketId: label}
+  const [reasonOverrides, setReasonOverrides]   = useState({}); // {ticketId: label} — from Change
 
-  const filtered = useMemo(() => FIXTURES.filter(t => {
-    if (filter === "all") return true;
-    if (filter === "needs_review")
-      return t.state === "low_confidence" || (t.action?.guardrails && t.action.guardrails.some(g => g.severity === "warn")) || (t.action?.flag && t.action.flag.level === "warn");
-    if (filter === "low_risk") return t.state === "pending" && t.canBatch;
-    if (filter === "escalate") return t.state === "escalate";
-    return true;
-  }), [filter]);
+  const scrollRef   = useRef(null);
+  const searchRef   = useRef(null);
+  const replyRef    = useRef(null);
+
+  // Sort oldest-first by default, per the age-signal recommendation.
+  const filtered = useMemo(() => FIXTURES
+    .filter(t => {
+      if (filter === "all") return true;
+      if (filter === "needs_review")
+        return t.state === "low_confidence" || (t.action?.guardrails && t.action.guardrails.some(g => g.severity === "warn")) || (t.action?.flag && t.action.flag.level === "warn");
+      if (filter === "low_risk") return t.state === "pending" && t.canBatch;
+      if (filter === "escalate") return t.state === "escalate";
+      return true;
+    })
+    .slice()
+    .sort((a, b) => ageHours(b) - ageHours(a)),
+  [filter]);
 
   const selected = filtered.find(t => t.id === selectedId) || filtered[0] || FIXTURES[0];
   const isResolved = resolved.has(selected.id);
   const draft = drafts[selected.id] ?? selected.draft;
   const setDraft = (v) => setDrafts(d => ({ ...d, [selected.id]: v }));
+  const batchMode = checked.size > 0;
 
   const pendingCount = FIXTURES.filter(t => !resolved.has(t.id) && t.state !== "no_action" && t.state !== "not_support").length;
+
+  // Sibling tickets eligible for the Review-together affordance.
+  const similarIds = useMemo(() => FIXTURES
+    .filter(x => x.id !== selected.id
+              && x.canBatch
+              && !resolved.has(x.id)
+              && x.action?.kind === selected.action?.kind
+              && x.state !== "escalate"
+              && x.state !== "low_confidence")
+    .map(x => x.id),
+  [selected.id, resolved, filter]);
+
+  // Reset per-ticket UI state and jump the scroll to the top of the detail.
+  useEffect(() => {
+    setReplyOpen(false);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [selected.id, batchList]);
 
   const move = (dir) => {
     const i = filtered.findIndex(t => t.id === selected.id);
@@ -1775,6 +2574,10 @@ function App() {
     if (next) { setSelectedId(next.id); setFadeKey(k => k + 1); }
   };
   const toggleCheck = (id) => setChecked(c => { const n = new Set(c); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const openReply = () => {
+    setReplyOpen(true);
+    setTimeout(() => replyRef.current?.focus(), 30);
+  };
   const approve = () => {
     setResolved(r => new Set(r).add(selected.id));
     const verb =
@@ -1792,18 +2595,56 @@ function App() {
     setChecked(new Set());
     setTimeout(() => setFlash(null), 850);
   };
+  const startBatchReview = () => setBatchList([selected.id, ...similarIds]);
+  const removeFromBatch = (id) => setBatchList(list => list.filter(x => x !== id));
+  const exitBatch = () => setBatchList(null);
+  const approveBatch = () => {
+    const ids = batchList;
+    setResolved(r => { const n = new Set(r); ids.forEach(id => n.add(id)); return n; });
+    setFlash(`${ids.length} replies sent`);
+    setBatchList(null);
+    setTimeout(() => setFlash(null), 850);
+  };
 
   useEffect(() => {
     const onKey = (e) => {
+      // Esc is global — walks back through overlays before doing nothing.
+      if (e.key === "Escape") {
+        if (batchList)               { e.preventDefault(); exitBatch(); return; }
+        if (replyOpen)               { e.preventDefault(); setReplyOpen(false); return; }
+        const ae = document.activeElement;
+        if (ae && ae instanceof HTMLElement && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) {
+          e.preventDefault(); ae.blur(); return;
+        }
+        return;
+      }
+
       const tag = e.target.tagName;
-      if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+      const inField = tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT";
+
+      // `/` focuses search from anywhere on the queue.
+      if (e.key === "/" && !inField && route === "queue") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select?.();
+        return;
+      }
+
+      if (inField) return;
       if (route !== "queue") return;
-      if (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); move(1); }
-      else if (e.key === "k" || e.key === "ArrowUp") { e.preventDefault(); move(-1); }
-      else if (e.key === "Enter") { e.preventDefault(); if (!isResolved) approve(); }
-      else if (e.key === "s") { e.preventDefault(); skip(); }
-      else if (e.key === "x") { e.preventDefault(); if (selected.canBatch) toggleCheck(selected.id); }
-      else if (e.key === "A" && e.shiftKey) { e.preventDefault(); if (checked.size) batchApprove(); }
+      if (batchList) {
+        if (e.key === "Enter" || e.key === "a") { e.preventDefault(); approveBatch(); }
+        return;
+      }
+
+      if      (e.key === "j" || e.key === "ArrowDown") { e.preventDefault(); move(1); }
+      else if (e.key === "k" || e.key === "ArrowUp")   { e.preventDefault(); move(-1); }
+      else if (e.key === "a" && !e.shiftKey)           { e.preventDefault(); if (!isResolved) approve(); }
+      else if (e.key === "Enter")                      { e.preventDefault(); if (!isResolved) approve(); }
+      else if (e.key === "s")                          { e.preventDefault(); skip(); }
+      else if (e.key === "e")                          { e.preventDefault(); openReply(); }
+      else if (e.key === "x")                          { e.preventDefault(); if (selected.canBatch) toggleCheck(selected.id); }
+      else if (e.key === "A" && e.shiftKey)            { e.preventDefault(); if (checked.size) batchApprove(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1820,6 +2661,7 @@ function App() {
           filter={filter} setFilter={setFilter}
           batchCount={checked.size}
           onBatchApprove={batchApprove}
+          searchRef={searchRef}
         />
 
         {route === "connections" ? (
@@ -1827,11 +2669,11 @@ function App() {
         ) : (
         <div className="flex-1 flex overflow-hidden">
           {/* Queue rail */}
-          <div className="hair-r flex flex-col surface" style={{ width: 440 }}>
+          <div className="hair-r flex flex-col surface" style={{ width: 400 }}>
             <div className="h-8 flex items-center px-4 hair-b surface-sink">
               <div className="eyebrow">Queue · {filtered.length}</div>
               <div className="flex-1" />
-              <div className="small" style={{ color: "var(--ink-mute)" }}>Aug 3 · Monday afternoon</div>
+              <div className="small" style={{ color: "var(--ink-mute)" }}>oldest first</div>
             </div>
             <div className="flex-1 overflow-auto scroll">
               {filtered.map(t => (
@@ -1840,7 +2682,8 @@ function App() {
                           checked={checked.has(t.id)}
                           resolved={resolved.has(t.id)}
                           onSelect={setSelectedId}
-                          onCheck={toggleCheck} />
+                          onCheck={toggleCheck}
+                          batchMode={batchMode} />
               ))}
             </div>
             <div className="hair-t px-4 py-2 flex items-center gap-3 small surface">
@@ -1860,21 +2703,49 @@ function App() {
 
           {/* Detail */}
           <div className="flex-1 flex flex-col min-w-0 overflow-hidden" style={{ background: "var(--canvas)" }}>
-            <div className="flex-1 overflow-auto scroll">
-              <div key={fadeKey} className="cross-fade">
-                <DetailHeader t={selected} />
-                <ContextRegion t={selected} />
-                <ActionRegion t={selected} />
-                <DraftRegion t={selected} draft={draft} setDraft={setDraft} />
-              </div>
+            <div ref={scrollRef} className="flex-1 overflow-auto scroll">
+              {batchList ? (
+                <BatchView ids={batchList} onExit={exitBatch} onRemove={removeFromBatch} />
+              ) : (
+                <div key={fadeKey} className="cross-fade">
+                  <DetailHeader t={selected} />
+                  <InferenceStrip
+                    reason={(() => {
+                      const base = DETECTED_REASON[selected.id];
+                      if (!base) return null;
+                      const overridden = reasonOverrides[selected.id];
+                      return overridden ? { ...base, label: overridden, confidence: undefined } : base;
+                    })()}
+                    confirmedLabel={confirmedReasons[selected.id]}
+                    onConfirm={(label) => setConfirmedReasons(m => ({ ...m, [selected.id]: label }))}
+                    onChangeReason={(label) => setReasonOverrides(m => ({ ...m, [selected.id]: label }))}
+                  />
+                  {similarIds.length >= 1 && !isResolved && (
+                    <SimilarBanner count={similarIds.length} t={selected} onReviewTogether={startBatchReview} />
+                  )}
+                  <ContextRegion t={selected} setDraft={setDraft} />
+                  <ActionRegion t={selected} />
+                  <DraftRegion
+                    ref={replyRef}
+                    t={selected}
+                    draft={draft}
+                    setDraft={setDraft}
+                    expanded={replyOpen}
+                    onExpand={openReply}
+                  />
+                </div>
+              )}
             </div>
             <Footer
               t={selected}
               resolved={isResolved}
               onApprove={approve}
-              onEdit={() => {}}
+              onEdit={openReply}
               onOverride={() => {}}
               onSkip={skip}
+              batchList={batchList}
+              onApproveBatch={approveBatch}
+              onExitBatch={exitBatch}
             />
           </div>
         </div>
