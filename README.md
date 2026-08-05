@@ -1,38 +1,57 @@
 # Nooly Support Platform
 
-A single-screen mockup of the CX approval queue — the surface where a Nooly team member reviews AI-drafted replies and staged Shopify actions, then approves, edits, or overrides them.
+Internal CX tool. Reviewer sees AI-drafted replies and staged Shopify actions, approves / edits / overrides. Invite-only, tenant-scoped, Google sign-in.
 
-## What's here
+## Status
 
-- `approval-queue.html` — a single self-contained React + Tailwind file. Renders the Queue and Connections routes. Open it directly, or serve the directory and visit `/approval-queue.html`.
-- `.claude/launch.json` — Claude Code preview config; runs `python3 -m http.server 8765` so the mockup can be previewed inside the IDE.
+**Live:**
+- Next.js 16 (App Router, TS, Tailwind v4) on Neon Postgres
+- Auth.js v5 with Google, invite-only via `memberships` / `pending_invites`
+- Sign-in and no-access pages built to spec (see `app/signin`, `app/no-access`)
+- Middleware protecting all app routes; tenant + role attached to session
+- Static React queue mockup preserved at `/mockup/approval-queue.html` — the reference for the queue port
 
-## Run it
+**Not yet built:**
+- Real queue pages (currently just the placeholder in `app/queue/page.tsx`)
+- Timeline + event log, reopened tickets, Open Loops route — per `docs/roadmap.md`
+- Patterns and Connections pages
+- Incremental Gmail authorization (mailbox scopes requested at Connect time, not at sign-in)
+- Shopify integration (schema + action executor + outcome verifier)
+- Cron endpoints for outcome checks
 
-Open the HTML file directly:
+## Quick start
 
 ```bash
-open approval-queue.html
+git clone git@github.com:rachidmacer/nooly-support-platform.git
+cd nooly-support-platform
+npm install
+cp .env.example .env         # fill in values — see docs/local-dev.md
+npm run db:migrate
+npm run db:seed              # seeds a pending owner invite (edit scripts/seed.mjs first)
+npm run dev
 ```
 
-Or serve the directory (no build step):
+Then http://localhost:3000/signin. Full env + Google Cloud setup steps in [docs/local-dev.md](docs/local-dev.md).
 
-```bash
-python3 -m http.server 8765
-# then visit http://localhost:8765/approval-queue.html
+## Repo tour
+
+```
+app/
+  (auth)/SigninCanvas.tsx    Dark live-queue canvas shared by /signin and /no-access
+  api/auth/[...nextauth]/    Auth.js route handlers
+  no-access/                  Signed in but no membership
+  queue/                      Placeholder — where the real queue will live
+  signin/                     Invite-only Google sign-in
+  layout.tsx, page.tsx, globals.css
+drizzle/                      Generated migrations. Do not hand-edit.
+lib/
+  auth.ts, auth.config.ts     Auth.js config + edge-safe subset for middleware
+  db.ts, schema.ts            Drizzle client + full schema
+middleware.ts                 Route protection
+public/mockup/                Original React queue mockup (reference for the port)
+scripts/
+  migrate.mjs, seed.mjs       DB scripts (run via npm run db:*)
+get-refresh-token.mjs         One-time Gmail OAuth script (only for the mailbox integration)
 ```
 
-## What the mockup covers
-
-- **Two-pane approval queue** — twelve real fixture tickets, seven distinct action states (routine reship, request-info, no-action, escalate, reroute, low-confidence match, guardrail warning).
-- **Customer context panel** with support-history flags (repeat-claim vs zero prior replacements, unmatched email, churn risk on first-subscription order).
-- **Connections page** — active integrations, capability gaps with escalation counts, available/coming-soon grids, pinned security block.
-- **Plain-language copy** throughout — no tool names, no jargon, dollar impact visible on every action.
-
-## Design tokens
-
-Light paper canvas · acid-green accent reserved for pending approval · alarm red reserved for irreversible actions and unverified matches · Geist for UI, Geist Mono for machine-generated content · hairline borders instead of shadows.
-
-## Keyboard
-
-`J`/`K` or arrows — move · `Enter` — approve · `X` — select for batch · `Shift+A` — approve selected · `S` — come back to it · `E` — edit reply · `O` — do something else.
+Component map, request flows, and design-token conventions in [docs/architecture.md](docs/architecture.md). Priority-ordered next steps in [docs/roadmap.md](docs/roadmap.md).
