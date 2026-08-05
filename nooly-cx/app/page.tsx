@@ -22,107 +22,11 @@ export default function Home() {
 
 	return (
 		<div className="flex min-h-screen flex-col bg-[#FAF7EF] font-sans">
-			<style>{`
-        @keyframes ticker-scroll {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-        .ticker-track {
-          animation: ticker-scroll 26s linear infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .ticker-track { animation: none; }
-        }
-      `}</style>
-
 			{/* Marquee */}
-			<div className="overflow-hidden border-b border-black bg-[#F5D949] py-2">
-				<div className="ticker-track flex w-max items-center gap-8 whitespace-nowrap text-xs font-bold tracking-wide text-black">
-					{[...TICKER_ITEMS, ...TICKER_ITEMS].map((item, i) => (
-						<span key={i} className="flex items-center gap-8">
-							{item}
-							<span aria-hidden="true">✳</span>
-						</span>
-					))}
-				</div>
-			</div>
-
-			{/* Nav */}
-			<nav className="flex items-center justify-between border-b border-black/10 bg-white px-6 py-4 sm:px-10">
-				<div className="flex items-center gap-3">
-					<span className="text-2xl font-black tracking-tight text-black">
-						NOOLY
-					</span>
-					<span className="rounded-full bg-black px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-[#F5D949]">
-						Admin
-					</span>
-				</div>
-				<div className="flex items-center gap-2 text-xs font-medium text-zinc-600">
-					<span className="h-2 w-2 rounded-full bg-emerald-500" />
-					All systems operational
-				</div>
-			</nav>
 
 			{/* Main */}
 			<main className="flex flex-1 flex-col lg:flex-row">
-				{/* Left: brand panel */}
-				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20">
-					<div>
-						<p className="mb-6 font-mono text-xs uppercase tracking-[0.2em] text-[#F5D949]">
-							Support Console · Internal
-						</p>
-						<h1 className="max-w-md text-4xl font-black uppercase leading-[1.05] tracking-tight sm:text-5xl">
-							One login.
-							<br />
-							Every cup of
-							<br />
-							support.
-						</h1>
-						<p className="mt-6 max-w-sm text-base leading-7 text-zinc-400">
-							Sign in to look up orders, manage subscriptions, and help
-							customers get their syrup sorted — same bottle, no boring tickets.
-						</p>
-					</div>
-
-					{/* Support Facts — nutrition-label nod */}
-					<div className="mt-14 w-full max-w-xs border-2 border-white bg-black font-mono text-white">
-						<div className="border-b-4 border-white px-4 py-2">
-							<p className="text-lg font-black uppercase tracking-tight">
-								Support Facts
-							</p>
-							<p className="text-[10px] text-zinc-400">Rolling 24 hours</p>
-						</div>
-						<div className="divide-y divide-white/30 text-xs">
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>Tickets in queue</span>
-								<span className="font-bold">18</span>
-							</div>
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>Avg. response time</span>
-								<span className="font-bold">4 min</span>
-							</div>
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>CSAT this week</span>
-								<span className="font-bold">97%</span>
-							</div>
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>Batch 006 escalations</span>
-								<span className="font-bold">0</span>
-							</div>
-						</div>
-						<div className="border-t-4 border-white px-4 py-2 text-[10px] text-zinc-400">
-							*Values refresh on sign in. Not a substitute for reading the
-							actual ticket.
-						</div>
-					</div>
-
-					<div
-						aria-hidden="true"
-						className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-[#F5D949]/10 blur-3xl"
-					/>
-				</section>
-
-				{/* Right: login panel */}
+				{/* Left: Login panel */}
 				<section className="flex flex-1 items-center justify-center px-6 py-14 sm:px-10">
 					<div className="w-full max-w-sm">
 						<div className="mb-8">
@@ -216,6 +120,63 @@ export default function Home() {
 							</a>
 						</p>
 					</div>
+				</section>
+
+				{/* Right: Queue panel */}
+				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20">
+					<div>
+						<p className="mb-6 font-mono text-xs uppercase tracking-[0.2em] text-[#F5D949]">
+							Support Console · Internal
+						</p>
+						<h1 className="max-w-md text-4xl font-black uppercase leading-[1.05] tracking-tight sm:text-5xl">
+							One login.
+							<br />
+							Every cup of
+							<br />
+							support.
+						</h1>
+						<p className="mt-6 max-w-sm text-base leading-7 text-zinc-400">
+							Sign in to look up orders, manage subscriptions, and help
+							customers get their syrup sorted — same bottle, no boring tickets.
+						</p>
+					</div>
+
+					{/* Support Facts — nutrition-label nod */}
+					<div className="mt-14 w-full max-w-xs border-2 border-white bg-black font-mono text-white">
+						<div className="border-b-4 border-white px-4 py-2">
+							<p className="text-lg font-black uppercase tracking-tight">
+								Support Facts
+							</p>
+							<p className="text-[10px] text-zinc-400">Rolling 24 hours</p>
+						</div>
+						<div className="divide-y divide-white/30 text-xs">
+							<div className="flex items-center justify-between px-4 py-1.5">
+								<span>Tickets in queue</span>
+								<span className="font-bold">18</span>
+							</div>
+							<div className="flex items-center justify-between px-4 py-1.5">
+								<span>Avg. response time</span>
+								<span className="font-bold">4 min</span>
+							</div>
+							<div className="flex items-center justify-between px-4 py-1.5">
+								<span>CSAT this week</span>
+								<span className="font-bold">97%</span>
+							</div>
+							<div className="flex items-center justify-between px-4 py-1.5">
+								<span>Batch 006 escalations</span>
+								<span className="font-bold">0</span>
+							</div>
+						</div>
+						<div className="border-t-4 border-white px-4 py-2 text-[10px] text-zinc-400">
+							*Values refresh on sign in. Not a substitute for reading the
+							actual ticket.
+						</div>
+					</div>
+
+					<div
+						aria-hidden="true"
+						className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-[#F5D949]/10 blur-3xl"
+					/>
 				</section>
 			</main>
 		</div>
