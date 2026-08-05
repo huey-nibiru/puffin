@@ -37,13 +37,11 @@ export default function SignInClient({
   };
 
   return (
-    <main className="min-h-screen w-full" style={{ background: "var(--canvas)" }}>
-      <div className="flex min-h-screen">
-        {/* Left — form column, ~42% */}
-        <section
-          className="flex flex-1 items-center justify-center px-6"
-          style={{ flexBasis: "42%" }}
-        >
+    <main className="signin-shell" style={{ background: "var(--canvas)" }}>
+      <div className="signin-grid">
+        {/* Left — form column, ~42%. Optical center at ~46% vertical
+            (not dead-centered) so the block reads lighter than it is. */}
+        <section className="signin-form-col">
           <div className="w-full" style={{ maxWidth: 380 }}>
             <div style={{ fontSize: 14, fontWeight: 550, color: "var(--ink)", letterSpacing: "-0.011em" }}>
               Nooly Support
@@ -122,26 +120,44 @@ export default function SignInClient({
           </div>
         </section>
 
-        {/* Right — canvas, hidden below 900px */}
-        <aside
-          className="relative hidden overflow-hidden"
-          style={{ flexBasis: "58%", background: "var(--canvas)" }}
-        >
-          <div className="hidden min-[900px]:block h-full w-full">
-            <SigninCanvas />
-          </div>
+        {/* Right — dark panel, full bleed, hard edge against the form.
+            No radius, no shadow, no gap. */}
+        <aside className="signin-panel">
+          <SigninCanvas />
         </aside>
 
-        {/* Tailwind's arbitrary-min syntax renders inline; the class above
-            has no effect unless matched. We enforce it here with a media
-            query so the panel truly hides below 900px. */}
         <style>{`
-          @media (max-width: 899px) {
-            aside { display: none !important; }
-            section { flex-basis: 100% !important; }
+          .signin-shell {
+            min-height: 100vh;
+            width: 100%;
           }
-          @media (min-width: 900px) {
-            aside { display: block !important; }
+          .signin-grid {
+            display: grid;
+            grid-template-columns: 42fr 58fr;
+            min-height: 100vh;
+          }
+          .signin-form-col {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0 24px;
+            padding-bottom: 8vh;                 /* pulls block up to ~46% */
+          }
+          .signin-panel {
+            position: relative;
+            overflow: hidden;
+            background: #0D0E0C;                 /* fallback until inner renders */
+          }
+          @media (max-width: 899px) {
+            .signin-grid {
+              grid-template-columns: 1fr;
+              grid-template-rows: 180px 1fr;
+            }
+            .signin-form-col {
+              padding: 32px 24px 24px;
+              justify-content: flex-start;
+            }
+            .signin-panel { height: 180px; }
           }
         `}</style>
       </div>

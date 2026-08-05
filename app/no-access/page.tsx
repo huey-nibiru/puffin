@@ -12,12 +12,9 @@ export default async function NoAccessPage() {
   const email = session.user.email ?? "your Google account";
 
   return (
-    <main className="min-h-screen w-full" style={{ background: "var(--canvas)" }}>
-      <div className="flex min-h-screen">
-        <section
-          className="flex flex-1 items-center justify-center px-6"
-          style={{ flexBasis: "42%" }}
-        >
+    <main className="signin-shell" style={{ background: "var(--canvas)" }}>
+      <div className="signin-grid">
+        <section className="signin-form-col">
           <div className="w-full" style={{ maxWidth: 380 }}>
             <div style={{ fontSize: 14, fontWeight: 550, color: "var(--ink)", letterSpacing: "-0.011em" }}>
               Nooly Support
@@ -72,17 +69,39 @@ export default async function NoAccessPage() {
           </div>
         </section>
 
-        <aside
-          className="relative overflow-hidden"
-          style={{ flexBasis: "58%", background: "var(--canvas)" }}
-        >
+        <aside className="signin-panel">
           <SigninCanvas />
         </aside>
 
         <style>{`
+          .signin-shell { min-height: 100vh; width: 100%; }
+          .signin-grid {
+            display: grid;
+            grid-template-columns: 42fr 58fr;
+            min-height: 100vh;
+          }
+          .signin-form-col {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0 24px;
+            padding-bottom: 8vh;
+          }
+          .signin-panel {
+            position: relative;
+            overflow: hidden;
+            background: #0D0E0C;
+          }
           @media (max-width: 899px) {
-            aside { display: none !important; }
-            section { flex-basis: 100% !important; }
+            .signin-grid {
+              grid-template-columns: 1fr;
+              grid-template-rows: 180px 1fr;
+            }
+            .signin-form-col {
+              padding: 32px 24px 24px;
+              justify-content: flex-start;
+            }
+            .signin-panel { height: 180px; }
           }
         `}</style>
       </div>
