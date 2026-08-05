@@ -32,9 +32,7 @@ export default function Home() {
 				</section>
 
 				{/* Right: Queue panel */}
-				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20">
-					{/* Support Facts — nutrition-label nod */}
-				</section>
+				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20"></section>
 			</main>
 		</div>
 	);
