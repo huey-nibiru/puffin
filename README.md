@@ -5,6 +5,7 @@ Internal CX tool. Reviewer sees AI-drafted replies and staged Shopify actions, a
 ## Status
 
 **Live:**
+
 - Next.js 16 (App Router, TS, Tailwind v4) on Neon Postgres
 - Auth.js v5 with Google, invite-only via `memberships` / `pending_invites`
 - Sign-in and no-access pages built to spec (see `app/signin`, `app/no-access`)
@@ -12,6 +13,7 @@ Internal CX tool. Reviewer sees AI-drafted replies and staged Shopify actions, a
 - Static React queue mockup preserved at `/mockup/approval-queue.html` — the reference for the queue port
 
 **Not yet built:**
+
 - Real queue pages (currently just the placeholder in `app/queue/page.tsx`)
 - Timeline + event log, reopened tickets, Open Loops route — per `docs/roadmap.md`
 - Patterns and Connections pages
@@ -23,7 +25,7 @@ Internal CX tool. Reviewer sees AI-drafted replies and staged Shopify actions, a
 
 ```bash
 git clone git@github.com:rachidmacer/nooly-support-platform.git
-cd nooly-support-platform
+cd nooly-support-platform/support-docs/
 npm install
 cp .env.example .env         # fill in values — see docs/local-dev.md
 npm run db:migrate
