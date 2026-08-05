@@ -22,8 +22,6 @@ export default function Home() {
 
 	return (
 		<div className="flex min-h-screen flex-col bg-[#FAF7EF] font-sans">
-			{/* Marquee */}
-
 			{/* Main */}
 			<main className="flex flex-1 flex-col lg:flex-row">
 				{/* Left: Login panel */}
@@ -31,10 +29,10 @@ export default function Home() {
 					<div className="w-full max-w-sm">
 						<div className="mb-8">
 							<h2 className="text-2xl font-bold tracking-tight text-black">
-								Sign in to Admin
+								Nooly Support
 							</h2>
 							<p className="mt-1 text-sm text-zinc-600">
-								Use your Nooly staff account to continue.
+								Access is by invitation.
 							</p>
 						</div>
 
@@ -124,59 +122,7 @@ export default function Home() {
 
 				{/* Right: Queue panel */}
 				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20">
-					<div>
-						<p className="mb-6 font-mono text-xs uppercase tracking-[0.2em] text-[#F5D949]">
-							Support Console · Internal
-						</p>
-						<h1 className="max-w-md text-4xl font-black uppercase leading-[1.05] tracking-tight sm:text-5xl">
-							One login.
-							<br />
-							Every cup of
-							<br />
-							support.
-						</h1>
-						<p className="mt-6 max-w-sm text-base leading-7 text-zinc-400">
-							Sign in to look up orders, manage subscriptions, and help
-							customers get their syrup sorted — same bottle, no boring tickets.
-						</p>
-					</div>
-
 					{/* Support Facts — nutrition-label nod */}
-					<div className="mt-14 w-full max-w-xs border-2 border-white bg-black font-mono text-white">
-						<div className="border-b-4 border-white px-4 py-2">
-							<p className="text-lg font-black uppercase tracking-tight">
-								Support Facts
-							</p>
-							<p className="text-[10px] text-zinc-400">Rolling 24 hours</p>
-						</div>
-						<div className="divide-y divide-white/30 text-xs">
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>Tickets in queue</span>
-								<span className="font-bold">18</span>
-							</div>
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>Avg. response time</span>
-								<span className="font-bold">4 min</span>
-							</div>
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>CSAT this week</span>
-								<span className="font-bold">97%</span>
-							</div>
-							<div className="flex items-center justify-between px-4 py-1.5">
-								<span>Batch 006 escalations</span>
-								<span className="font-bold">0</span>
-							</div>
-						</div>
-						<div className="border-t-4 border-white px-4 py-2 text-[10px] text-zinc-400">
-							*Values refresh on sign in. Not a substitute for reading the
-							actual ticket.
-						</div>
-					</div>
-
-					<div
-						aria-hidden="true"
-						className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-[#F5D949]/10 blur-3xl"
-					/>
 				</section>
 			</main>
 		</div>
