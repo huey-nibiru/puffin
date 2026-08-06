@@ -1,0 +1,10 @@
+{
+  "_init": {
+    "features": [
+      "database",
+      "auth"
+    ]
+  },
+  "orgId": "org-rough-cell-20663126",
+  "projectId": "proud-forest-02097543"
+}
