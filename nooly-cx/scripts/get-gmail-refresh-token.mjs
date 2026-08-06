@@ -5,16 +5,18 @@
 //
 // Prereqs:
 //   • GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in nooly-cx/.env
-//   • The OAuth client must list http://localhost:3000/oauth2callback
-//     as an authorized redirect URI
+//   • The OAuth client must list http://localhost:3001/oauth2callback
+//     as an authorized redirect URI (port 3001 avoids clashing with next dev)
 
 import "dotenv/config";
 import http from "node:http";
 import { exec } from "node:child_process";
 import { google } from "googleapis";
 
-const REDIRECT_URI = "http://localhost:3000/oauth2callback";
-const PORT = 3000;
+const REDIRECT_URI =
+	process.env.GMAIL_OAUTH_REDIRECT_URI ??
+	"http://localhost:3001/oauth2callback";
+const PORT = Number(process.env.GMAIL_OAUTH_PORT ?? 3001);
 const SCOPES = [
 	"https://www.googleapis.com/auth/gmail.readonly",
 	"https://www.googleapis.com/auth/gmail.modify",
