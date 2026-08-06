@@ -17,3 +17,4 @@ next-env.d.ts
 
 # TypeScript
 *.tsbuildinfo
+nooly-cx/.notes
