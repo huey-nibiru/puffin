@@ -1,13 +1,21 @@
-"use client";
+import { redirect } from "next/navigation";
+import Login from "@/app/auth/login";
+import { auth } from "@/lib/auth";
 
-import { useState } from "react";
+export default async function LoginPage() {
+	const session = await auth();
 
-export default function Home() {
+	if (session?.hasAccess) {
+		redirect("/main/home");
+	}
+
+	if (session?.user && !session.hasAccess) {
+		redirect("/no-access");
+	}
+
 	return (
 		<div className="flex min-h-screen flex-col bg-[#FAF7EF] font-sans">
-			{/* Main */}
 			<main className="flex flex-1 flex-col lg:flex-row">
-				{/* Left: Login panel */}
 				<section className="flex flex-1 items-center justify-center px-6 py-14 sm:px-10">
 					<div className="w-full max-w-sm">
 						<div className="mb-8">
@@ -19,11 +27,7 @@ export default function Home() {
 							</p>
 						</div>
 
-						<button
-							type="button"
-							className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-zinc-300 bg-white px-5 text-sm font-medium text-black transition-colors hover:bg-zinc-50">
-							Continue with Google
-						</button>
+						<Login callbackUrl="/main/home" />
 
 						<p className="mt-8 text-center text-xs leading-5 text-zinc-500">
 							Need Access? Ask your team owner.{" "}
@@ -31,8 +35,7 @@ export default function Home() {
 					</div>
 				</section>
 
-				{/* Right: Queue panel */}
-				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20"></section>
+				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20" />
 			</main>
 		</div>
 	);
