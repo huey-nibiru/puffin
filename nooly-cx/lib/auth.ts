@@ -1,5 +1,5 @@
 import NextAuth from "next-auth";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { authConfig } from "./auth.config";
@@ -20,7 +20,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 					status: users.status,
 				})
 				.from(users)
-				.where(and(eq(users.email, email), eq(users.status, "invited")))
+				.where(
+					and(
+						eq(users.email, email),
+						or(eq(users.status, "invited"), eq(users.status, "active")),
+					),
+				)
 				.limit(1);
 
 			if (!row) return "/no-access";
@@ -31,6 +36,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 					name: profile?.name ?? user.name ?? undefined,
 					googleId: profile?.sub ?? undefined,
 					avatarUrl: profile?.picture ?? user.image ?? undefined,
+					status: row.status === "invited" ? "active" : row.status,
 					lastLoginAt: new Date(),
 					updatedAt: new Date(),
 				})
@@ -55,7 +61,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 					status: users.status,
 				})
 				.from(users)
-				.where(and(eq(users.email, email), eq(users.status, "invited")))
+				.where(
+					and(
+						eq(users.email, email),
+						or(eq(users.status, "invited"), eq(users.status, "active")),
+					),
+				)
 				.limit(1);
 
 			token.sub = row?.id ?? token.sub;
