@@ -6,11 +6,17 @@ export default async function LoginPage() {
 	const session = await auth();
 
 	if (session?.hasAccess) {
-		redirect("/main/home");
+		redirect("/main/");
 	}
 
 	if (session?.user && !session.hasAccess) {
-		redirect("/no-access");
+		return (
+			<div className="flex min-h-screen items-center justify-center bg-white">
+				<p className="text-sm font-medium tracking-wide text-black">
+					ACCESS DENIED
+				</p>
+			</div>
+		);
 	}
 
 	return (
@@ -27,7 +33,7 @@ export default async function LoginPage() {
 							</p>
 						</div>
 
-						<Login callbackUrl="/main/home" />
+						<Login callbackUrl="/main/" />
 
 						<p className="mt-8 text-center text-xs leading-5 text-zinc-500">
 							Need Access? Ask your team owner.{" "}
