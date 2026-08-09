@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import Login from "@/app/auth/login";
+import LoginCanvas from "@/app/auth/login-canvas";
 import { auth } from "@/lib/auth";
 
 export default async function LoginPage() {
@@ -41,7 +42,9 @@ export default async function LoginPage() {
 					</div>
 				</section>
 
-				<section className="relative flex flex-1 flex-col justify-between overflow-hidden bg-black px-8 py-14 text-white sm:px-14 lg:py-20" />
+				<section className="relative min-h-[280px] flex-1 overflow-hidden">
+					<LoginCanvas />
+				</section>
 			</main>
 		</div>
 	);
