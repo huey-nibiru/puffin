@@ -323,15 +323,16 @@ export default function LoginCanvas() {
 
         @media (max-width: 1023px) {
           .login-canvas-rail {
-            height: 240px;
-            bottom: 8px;
+            height: 300px;
+            bottom: -100px;
           }
 
           .login-canvas-row {
-            height: 60px;
+            height: 50px;
             padding: 0 12px;
-            left: 20px;
-            right: -60px;
+            left: 0px;
+            right: 0px;
+            transform: translateY(30px);
           }
 
           .login-canvas-name {
@@ -358,47 +359,98 @@ export default function LoginCanvas() {
 
           @keyframes login-canvas-row-cycle {
             0% {
-              transform: translateY(70px);
+              transform: translateY(60px);
               opacity: 0;
             }
-            5% {
-              transform: translateY(50px);
+            3% {
+              transform: translateY(45px);
               opacity: 0.35;
             }
-            10% {
+            6% {
               transform: translateY(0);
               opacity: 1;
             }
-            30% {
+            15% {
               transform: translateY(0);
               opacity: 1;
             }
-            35% {
-              transform: translateY(-60px);
+            19% {
+              transform: translateY(-57px);
               opacity: 1;
             }
-            60% {
-              transform: translateY(-60px);
+            32% {
+              transform: translateY(-57px);
               opacity: 1;
             }
-            65% {
-              transform: translateY(-120px);
+            36% {
+              transform: translateY(-114px);
+              opacity: 1;
+            }
+            49% {
+              transform: translateY(-114px);
+              opacity: 1;
+            }
+            53% {
+              transform: translateY(-171px);
+              opacity: 1;
+            }
+            66% {
+              transform: translateY(-171px);
+              opacity: 1;
+            }
+            70% {
+              transform: translateY(-228px);
               opacity: 1;
             }
             82% {
-              transform: translateY(-120px);
+              transform: translateY(-228px);
               opacity: 1;
             }
-            90% {
-              transform: translateY(-180px);
-              opacity: 0.4;
+            88% {
+              transform: translateY(-228px);
+              opacity: 0;
             }
-            95% {
-              transform: translateY(-220px);
+            92% {
+              transform: translateY(-270px);
+              opacity: 0;
+            }
+            96% {
+              transform: translateY(-300px);
               opacity: 0;
             }
             100% {
-              transform: translateY(70px);
+              transform: translateY(60px);
+              opacity: 0;
+            }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+            .login-canvas-row:nth-child(1) {
+              transform: translateY(-228px);
+            }
+
+            .login-canvas-row:nth-child(1) .login-canvas-highlight {
+              opacity: 0.7;
+            }
+
+            .login-canvas-row:nth-child(2) {
+              transform: translateY(-171px);
+            }
+
+            .login-canvas-row:nth-child(3) {
+              transform: translateY(-114px);
+            }
+
+            .login-canvas-row:nth-child(4) {
+              transform: translateY(-57px);
+            }
+
+            .login-canvas-row:nth-child(5) {
+              transform: translateY(0);
+            }
+
+            .login-canvas-row:nth-child(6) {
+              transform: translateY(60px);
               opacity: 0;
             }
           }
@@ -415,33 +467,35 @@ export default function LoginCanvas() {
             opacity: 1;
           }
 
-          .login-canvas-row:nth-child(1) {
-            transform: translateY(-304px);
-          }
+          @media (min-width: 1024px) {
+            .login-canvas-row:nth-child(1) {
+              transform: translateY(-304px);
+            }
 
-          .login-canvas-row:nth-child(1) .login-canvas-highlight {
-            opacity: 0.7;
-          }
+            .login-canvas-row:nth-child(1) .login-canvas-highlight {
+              opacity: 0.7;
+            }
 
-          .login-canvas-row:nth-child(2) {
-            transform: translateY(-228px);
-          }
+            .login-canvas-row:nth-child(2) {
+              transform: translateY(-228px);
+            }
 
-          .login-canvas-row:nth-child(3) {
-            transform: translateY(-152px);
-          }
+            .login-canvas-row:nth-child(3) {
+              transform: translateY(-152px);
+            }
 
-          .login-canvas-row:nth-child(4) {
-            transform: translateY(-76px);
-          }
+            .login-canvas-row:nth-child(4) {
+              transform: translateY(-76px);
+            }
 
-          .login-canvas-row:nth-child(5) {
-            transform: translateY(0);
-          }
+            .login-canvas-row:nth-child(5) {
+              transform: translateY(0);
+            }
 
-          .login-canvas-row:nth-child(6) {
-            transform: translateY(80px);
-            opacity: 0;
+            .login-canvas-row:nth-child(6) {
+              transform: translateY(80px);
+              opacity: 0;
+            }
           }
         }
       `}</style>
