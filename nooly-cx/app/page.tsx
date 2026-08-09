@@ -42,7 +42,7 @@ export default async function LoginPage() {
 					</div>
 				</section>
 
-				<section className="relative min-h-[280px] flex-1 overflow-hidden">
+				<section className="relative min-h-[500px] flex-1 overflow-hidden">
 					<LoginCanvas />
 				</section>
 			</main>
