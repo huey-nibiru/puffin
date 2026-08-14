@@ -1,8 +1,13 @@
-import { TicketsList } from "@/app/tickets/tickets-list";
+import { TicketQueueView } from "@/app/ticket-queue/ticket-queue-view";
+import { QUEUE_FILTERS, type QueueFilter } from "@/app/ticket-queue/queue-types";
 import { auth } from "@/lib/auth";
-import { NavBar } from "./nav-bar";
+import { Sidebar } from "@/app/ticket-queue/sidebar";
 
-export default async function MainPage() {
+type MainPageProps = {
+	searchParams: Promise<{ ticket?: string; filter?: string; q?: string }>;
+};
+
+export default async function MainPage({ searchParams }: MainPageProps) {
 	const session = await auth();
 
 	if (!session?.hasAccess) {
@@ -15,21 +20,24 @@ export default async function MainPage() {
 		);
 	}
 
-	return (
-		<div className="flex min-h-screen flex-col bg-[#FAF7EF] font-sans">
-			<NavBar />
-			<main className="flex flex-1 flex-col px-6 py-14 sm:px-10">
-				<div className="mx-auto w-full max-w-4xl">
-					<h1 className="text-2xl font-bold tracking-tight text-black">
-						Nooly Support
-					</h1>
-					<p className="mt-2 text-sm text-zinc-600">
-						Signed in as {session?.user?.email ?? "unknown"}
-					</p>
+	const params = await searchParams;
+	const filter: QueueFilter = QUEUE_FILTERS.includes(params.filter as QueueFilter)
+		? (params.filter as QueueFilter)
+		: "all";
 
-					<TicketsList />
-				</div>
-			</main>
+	return (
+		<div className="flex h-screen bg-[#FAF7EF] font-sans">
+			<Sidebar activeLabel="Queue" />
+
+			<div className="flex min-h-0 flex-1 flex-col">
+				<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+					<TicketQueueView
+						selectedTicketId={params.ticket}
+						filter={filter}
+						search={params.q}
+					/>
+				</main>
+			</div>
 		</div>
 	);
 }
