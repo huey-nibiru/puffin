@@ -1,4 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
 
 type NavItem = {
 	label: string;
@@ -125,6 +130,20 @@ function SettingsIcon({ className }: { className?: string }) {
 	);
 }
 
+function CollapseIcon({ className, collapsed }: { className?: string; collapsed: boolean }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d={collapsed ? "M6 4L10 8L6 12" : "M10 4L6 8L10 12"}
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
 // TODO: point these at your real routes.
 const NAV_ITEMS: NavItem[] = [
 	{ label: "Queue", href: "/main", icon: InboxIcon },
@@ -140,13 +159,53 @@ type SidebarProps = {
 };
 
 export function Sidebar({ activeLabel = "Queue" }: SidebarProps) {
+	const [collapsed, setCollapsed] = useState(false);
+
+	useEffect(() => {
+		try {
+			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+	}, []);
+
+	function toggleCollapsed() {
+		setCollapsed((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
 	return (
-		<aside className="flex h-full w-56 shrink-0 flex-col bg-[#f2f3ef]">
-			<div className="flex items-center gap-2 px-4 py-4">
-				<span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#F5D949] text-sm font-bold text-black">
+		<aside
+			className={`flex h-full shrink-0 flex-col bg-[#f2f3ef] transition-[width] duration-200 ${
+				collapsed ? "w-14" : "w-56"
+			}`}>
+			<div
+				className={`flex py-4 ${
+					collapsed
+						? "flex-col items-center gap-1 px-2"
+						: "items-center gap-2 px-4"
+				}`}>
+				<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F5D949] text-sm font-bold text-black">
 					N
 				</span>
-				<span className="text-sm font-semibold text-black">Nooly Support</span>
+				<button
+					type="button"
+					onClick={toggleCollapsed}
+					aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+					title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/60 hover:text-black">
+					<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
+				</button>
+				{!collapsed && (
+					<span className="truncate text-sm font-semibold text-black">Nooly Support</span>
+				)}
 			</div>
 
 			<nav className="flex flex-1 flex-col gap-0.5 px-2 py-2">
@@ -156,13 +215,16 @@ export function Sidebar({ activeLabel = "Queue" }: SidebarProps) {
 						<Link
 							key={label}
 							href={href}
-							className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
+							title={collapsed ? label : undefined}
+							className={`flex items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
+								collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
+							} ${
 								isActive
-									? "bg-white/10 text-black"
-									: "text-zinc-400 hover:bg-white/5 hover:text-black"
+									? "bg-white text-black"
+									: "text-zinc-400 hover:bg-white/60 hover:text-black"
 							}`}>
-							<Icon className="h-4 w-4" />
-							{label}
+							<Icon className="h-4 w-4 shrink-0" />
+							{!collapsed && <span className="truncate">{label}</span>}
 						</Link>
 					);
 				})}
