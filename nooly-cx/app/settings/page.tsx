@@ -21,7 +21,9 @@ export default async function SettingsPage() {
 
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
 				<div className="border-b border-zinc-200 px-6 py-4 sm:px-10">
-					<h1 className="text-lg font-bold tracking-tight text-black">Settings</h1>
+					<h1 className="text-lg font-bold tracking-tight text-black">
+						Settings
+					</h1>
 				</div>
 
 				<div className="flex-1 px-6 py-6 sm:px-10">
