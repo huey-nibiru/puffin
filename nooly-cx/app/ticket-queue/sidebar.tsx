@@ -16,7 +16,15 @@ function InboxIcon({ className }: { className?: string }) {
 				strokeLinecap="round"
 				strokeLinejoin="round"
 			/>
-			<rect x="2" y="3.5" width="12" height="9" rx="1.4" stroke="currentColor" strokeWidth="1.4" />
+			<rect
+				x="2"
+				y="3.5"
+				width="12"
+				height="9"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
 		</svg>
 	);
 }
@@ -24,9 +32,26 @@ function InboxIcon({ className }: { className?: string }) {
 function ArchiveIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<rect x="2" y="3" width="12" height="3" rx="0.8" stroke="currentColor" strokeWidth="1.4" />
-			<path d="M3 6.5V11.5C3 12.05 3.45 12.5 4 12.5H12C12.55 12.5 13 12.05 13 11.5V6.5" stroke="currentColor" strokeWidth="1.4" />
-			<path d="M6.5 9H9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+			<rect
+				x="2"
+				y="3"
+				width="12"
+				height="3"
+				rx="0.8"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M3 6.5V11.5C3 12.05 3.45 12.5 4 12.5H12C12.55 12.5 13 12.05 13 11.5V6.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6.5 9H9.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
 		</svg>
 	);
 }
@@ -34,11 +59,40 @@ function ArchiveIcon({ className }: { className?: string }) {
 function PatternIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<circle cx="4.5" cy="4.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
-			<circle cx="11.5" cy="4.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
-			<circle cx="4.5" cy="11.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
-			<circle cx="11.5" cy="11.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
-			<path d="M6 5.5L10 10M10 6L6 10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+			<circle
+				cx="4.5"
+				cy="4.5"
+				r="1.6"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<circle
+				cx="11.5"
+				cy="4.5"
+				r="1.6"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<circle
+				cx="4.5"
+				cy="11.5"
+				r="1.6"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<circle
+				cx="11.5"
+				cy="11.5"
+				r="1.6"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6 5.5L10 10M10 6L6 10"
+				stroke="currentColor"
+				strokeWidth="1.2"
+				strokeLinecap="round"
+			/>
 		</svg>
 	);
 }
@@ -87,12 +141,12 @@ type SidebarProps = {
 
 export function Sidebar({ activeLabel = "Queue" }: SidebarProps) {
 	return (
-		<aside className="flex h-full w-56 shrink-0 flex-col bg-black">
+		<aside className="flex h-full w-56 shrink-0 flex-col bg-[#f2f3ef]">
 			<div className="flex items-center gap-2 px-4 py-4">
 				<span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#F5D949] text-sm font-bold text-black">
 					N
 				</span>
-				<span className="text-sm font-semibold text-white">Nooly Support</span>
+				<span className="text-sm font-semibold text-black">Nooly Support</span>
 			</div>
 
 			<nav className="flex flex-1 flex-col gap-0.5 px-2 py-2">
@@ -104,8 +158,8 @@ export function Sidebar({ activeLabel = "Queue" }: SidebarProps) {
 							href={href}
 							className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
 								isActive
-									? "bg-white/10 text-white"
-									: "text-zinc-400 hover:bg-white/5 hover:text-white"
+									? "bg-white/10 text-black"
+									: "text-zinc-400 hover:bg-white/5 hover:text-black"
 							}`}>
 							<Icon className="h-4 w-4" />
 							{label}

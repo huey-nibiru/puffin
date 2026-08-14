@@ -20,7 +20,7 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 	}
 
 	return (
-		<div className="flex h-full flex-1 flex-col overflow-hidden bg-white">
+		<div className="flex h-full flex-1 flex-col overflow-hidden bg-[#f2f3ef]">
 			<div className="flex-1 overflow-y-auto px-6 py-5">
 				{/* Header */}
 				<div className="flex items-baseline justify-between">
@@ -33,7 +33,9 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 						</span>
 					</div>
 					{ticket.slaLabel && (
-						<span className="font-mono text-xs text-zinc-400">{ticket.slaLabel}</span>
+						<span className="font-mono text-xs text-zinc-400">
+							{ticket.slaLabel}
+						</span>
 					)}
 				</div>
 
@@ -59,20 +61,24 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 				</div>
 
 				{/* Message + order */}
-				<div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+				<div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2 ">
 					<div>
 						<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 							Customer message
 						</p>
-						<div className="mt-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+						<div className="mt-2 rounded-xl border border-zinc-200 bg-white p-4 ">
 							<div className="flex items-center gap-2">
 								<span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-600">
 									{initials(ticket.customerName ?? ticket.customerEmail)}
 								</span>
-								<p className="text-sm font-medium text-black">{ticket.customerMessagePreview}</p>
+								<p className="text-sm font-medium text-black">
+									{ticket.customerMessagePreview}
+								</p>
 							</div>
 							{ticket.customerMessageBody !== ticket.customerMessagePreview && (
-								<p className="mt-3 text-sm text-zinc-600">{ticket.customerMessageBody}</p>
+								<p className="mt-3 text-sm text-zinc-600">
+									{ticket.customerMessageBody}
+								</p>
 							)}
 						</div>
 					</div>
@@ -83,21 +89,27 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 								Their order
 							</p>
 							{ticket.order && (
-								<p className="text-[11px] text-zinc-400">Matched to this order</p>
+								<p className="text-[11px] text-zinc-400">
+									Matched to this order
+								</p>
 							)}
 						</div>
-						<div className="mt-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+						<div className="mt-2 rounded-xl border border-zinc-200 bg-white p-4">
 							{ticket.order ? (
 								<>
 									<p className="text-sm font-medium text-black">
 										#{ticket.order.orderNumber}{" "}
-										<span className="font-normal text-zinc-500">· {ticket.order.status}</span>
+										<span className="font-normal text-zinc-500">
+											· {ticket.order.status}
+										</span>
 									</p>
 									<p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 										Contents
 									</p>
 									{ticket.order.contents.length === 0 ? (
-										<p className="mt-1 text-sm text-zinc-400">No line items on file.</p>
+										<p className="mt-1 text-sm text-zinc-400">
+											No line items on file.
+										</p>
 									) : (
 										<ul className="mt-1 space-y-0.5">
 											{ticket.order.contents.map((item) => (
@@ -119,18 +131,24 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 				</div>
 
 				{/* Customer */}
-				<details className="group mt-6 rounded-xl border border-zinc-200 open:pb-3">
-					<summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
+				<details className="group mt-6 rounded-xl border border-zinc-200 open:pb-3 bg-white">
+					<summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 bg-white">
 						<div>
-							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">Customer</p>
+							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+								Customer
+							</p>
 							<p className="mt-1 text-sm font-semibold text-black">
 								{ticket.customerName ?? ticket.customerEmail}
 							</p>
 							<p className="text-xs text-zinc-500">
-								{ticket.isFirstTimeCustomer ? "First-time customer" : "Returning customer"}
+								{ticket.isFirstTimeCustomer
+									? "First-time customer"
+									: "Returning customer"}
 							</p>
 						</div>
-						<span className="text-zinc-400 transition-transform group-open:rotate-180">⌄</span>
+						<span className="text-zinc-400 transition-transform group-open:rotate-180">
+							⌄
+						</span>
 					</summary>
 					<div className="border-t border-zinc-100 px-4 pt-3 text-sm text-zinc-600">
 						{ticket.customerEmail}
@@ -143,8 +161,10 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 						What happens when you approve
 					</p>
 					<div className="mt-2 rounded-xl border border-zinc-200">
-						<div className="px-4 py-4">
-							<p className="text-sm font-semibold text-black">{ticket.approvalOutcome.headline}</p>
+						<div className="px-4 py-4 bg-white">
+							<p className="text-sm font-semibold text-black">
+								{ticket.approvalOutcome.headline}
+							</p>
 							{ticket.approvalOutcome.description.map((line, index) => (
 								<p
 									key={index}
@@ -155,18 +175,24 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 						</div>
 
 						{ticket.approvalOutcome.warning && (
-							<div className="border-t border-zinc-100 px-4 py-4">
+							<div className="border-t border-zinc-100 px-4 py-4 bg-white">
 								<div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
 									<WarningTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
 									<div>
 										<p className="text-sm font-semibold text-red-700">
 											{ticket.approvalOutcome.warning.title}
 										</p>
-										<p className="text-xs text-red-500/80">{ticket.approvalOutcome.warning.subtitle}</p>
+										<p className="text-xs text-red-500/80">
+											{ticket.approvalOutcome.warning.subtitle}
+										</p>
 									</div>
 								</div>
-								<p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Why</p>
-								<p className="mt-1 text-sm text-zinc-600">{ticket.approvalOutcome.warning.why}</p>
+								<p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+									Why
+								</p>
+								<p className="mt-1 text-sm text-zinc-600">
+									{ticket.approvalOutcome.warning.why}
+								</p>
 							</div>
 						)}
 					</div>
@@ -179,7 +205,9 @@ export async function TicketDetailPanel({ ticketId }: TicketDetailPanelProps) {
 					</p>
 					<div className="mt-2 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-700">
 						{ticket.replyDraft ?? (
-							<span className="text-zinc-400">No reply drafted yet — use "Edit the reply" below to write one.</span>
+							<span className="text-zinc-400">
+								No reply drafted yet — use "Edit the reply" below to write one.
+							</span>
 						)}
 					</div>
 				</div>

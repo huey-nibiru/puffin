@@ -1,5 +1,8 @@
 import { TicketQueueView } from "@/app/ticket-queue/ticket-queue-view";
-import { QUEUE_FILTERS, type QueueFilter } from "@/app/ticket-queue/queue-types";
+import {
+	QUEUE_FILTERS,
+	type QueueFilter,
+} from "@/app/ticket-queue/queue-types";
 import { auth } from "@/lib/auth";
 import { Sidebar } from "@/app/ticket-queue/sidebar";
 
@@ -21,7 +24,9 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 	}
 
 	const params = await searchParams;
-	const filter: QueueFilter = QUEUE_FILTERS.includes(params.filter as QueueFilter)
+	const filter: QueueFilter = QUEUE_FILTERS.includes(
+		params.filter as QueueFilter,
+	)
 		? (params.filter as QueueFilter)
 		: "all";
 
