@@ -30,6 +30,31 @@ export const userStatusEnum = pgEnum("user_status", [
 	"revoked",
 ]);
 
+// Where an ingested email stands in the triage pipeline, BEFORE it becomes
+// (or doesn't become) a ticket.
+export const emailClassificationStatusEnum = pgEnum(
+	"email_classification_status",
+	[
+		"unclassified", // just ingested from Gmail, not yet run through triage
+		"processing", // AI is actively triaging it
+		"ignored", // AI decided this isn't a support issue
+		"needs_review", // AI wasn't confident enough either way; human decides
+		"linked_to_ticket", // promoted — see ticket_id
+	],
+);
+
+// Why an email was triaged as "ignored". Kept around for auditing/tuning the
+// classifier, not just for silently dropping the row.
+export const emailIgnoreReasonEnum = pgEnum("email_ignore_reason", [
+	"order_confirmation",
+	"marketing",
+	"spam",
+	"vendor",
+	"out_of_office",
+	"duplicate",
+	"other",
+]);
+
 // Why the customer emailed in. Kept close to the categories called out in
 // the sprint plan (damage, WISMO, missing items, broken discount codes).
 export const ticketCategoryEnum = pgEnum("ticket_category", [
@@ -43,9 +68,11 @@ export const ticketCategoryEnum = pgEnum("ticket_category", [
 	"other",
 ]);
 
+// A ticket only exists once triage has already decided an email is a real
+// support issue, so the lifecycle starts at "analyzing" rather than "new" —
+// the pre-ticket "just ingested" state now lives on emails.classificationStatus.
 export const ticketStatusEnum = pgEnum("ticket_status", [
-	"new", // just ingested from Gmail, not yet analyzed
-	"analyzing", // AI is working on it
+	"analyzing", // AI is working out category/order match/proposed action
 	"awaiting_approval", // AI proposed an action, waiting on a human
 	"approved", // human approved the action, execution pending
 	"rejected", // human rejected the AI's proposed action
@@ -97,12 +124,6 @@ export const actionStatusEnum = pgEnum("action_status", [
 	"executing",
 	"executed",
 	"failed",
-]);
-
-// Direction of an email in the thread tied to a ticket.
-export const replyDirectionEnum = pgEnum("reply_direction", [
-	"inbound", // from the customer
-	"outbound", // from the agent/system
 ]);
 
 export const replyStatusEnum = pgEnum("reply_status", [
@@ -228,7 +249,9 @@ export const ordersCache = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/*  TICKETS  (one per customer issue, sourced from an inbound Gmail message)  */
+/*  TICKETS  (business object — created only once triage confirms an email   */
+/*  is a genuine support issue; this is what flows through the approval      */
+/*  pipeline)                                                                 */
 /* -------------------------------------------------------------------------- */
 
 export const tickets = pgTable(
@@ -236,32 +259,29 @@ export const tickets = pgTable(
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
 
-		// Dedup guard: Gmail ingestion is idempotent against this.
-		gmailMessageId: varchar("gmail_message_id", { length: 255 }).notNull(),
+		// Convenience pointer to the Gmail thread this ticket originated from.
+		// Not a dedup key — that lives on emails.gmailMessageId — but lets you
+		// jump straight to "everything in this thread" without a join.
 		gmailThreadId: varchar("gmail_thread_id", { length: 255 }).notNull(),
 
 		customerEmail: varchar("customer_email", { length: 320 }).notNull(),
 		customerName: varchar("customer_name", { length: 255 }),
 		subject: text("subject"),
 
-		// Raw inbound email content that kicked off the ticket.
-		bodyText: text("body_text"),
-		bodyHtml: text("body_html"),
-
 		category: ticketCategoryEnum("category"),
-		status: ticketStatusEnum("status").notNull().default("new"),
+		status: ticketStatusEnum("status").notNull().default("analyzing"),
 		priority: ticketPriorityEnum("priority").notNull().default("normal"),
 
-		// Best-guess order match from orders_cache (nullable — not every email
-		// references an order, and matching can fail/be ambiguous).
+		// Confirmed order match, copied over from the originating email's
+		// candidate match at promotion time (see emails.candidateOrderId).
 		orderId: uuid("order_id").references(() => ordersCache.id),
 		orderMatchConfidence: numeric("order_match_confidence", {
 			precision: 4,
 			scale: 3,
 		}), // 0.000–1.000
 
-		// What the AI made of the email, kept separate from the raw body so the
-		// UI can show "AI read this as..." without re-running analysis.
+		// What the AI made of the issue, kept separate from the raw email body
+		// so the UI can show "AI read this as..." without re-running analysis.
 		aiSummary: text("ai_summary"),
 		aiCategoryConfidence: numeric("ai_category_confidence", {
 			precision: 4,
@@ -271,7 +291,10 @@ export const tickets = pgTable(
 		// Human assigned to review/approve this ticket's proposed action.
 		assignedTo: uuid("assigned_to").references(() => users.id),
 
-		receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+		// Received time of the originating email — when the underlying issue
+		// actually showed up, as opposed to createdAt (when the ticket row was
+		// created, which may lag behind triage).
+		openedAt: timestamp("opened_at", { withTimezone: true }).notNull(),
 		resolvedAt: timestamp("resolved_at", { withTimezone: true }),
 
 		createdAt: timestamp("created_at", { withTimezone: true })
@@ -282,10 +305,83 @@ export const tickets = pgTable(
 			.defaultNow(),
 	},
 	(table) => [
-		uniqueIndex("tickets_gmail_message_id_idx").on(table.gmailMessageId),
 		index("tickets_status_idx").on(table.status),
 		index("tickets_customer_email_idx").on(table.customerEmail),
 		index("tickets_gmail_thread_id_idx").on(table.gmailThreadId),
+		index("tickets_assigned_to_idx").on(table.assignedTo),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  EMAILS  (raw ingestion layer — one row per inbound Gmail message, before  */
+/*  triage decides ticket vs. ignore)                                        */
+/* -------------------------------------------------------------------------- */
+
+export const emails = pgTable(
+	"emails",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+
+		// Dedup guard: Gmail ingestion is idempotent against this.
+		gmailMessageId: varchar("gmail_message_id", { length: 255 }).notNull(),
+		gmailThreadId: varchar("gmail_thread_id", { length: 255 }).notNull(),
+
+		fromEmail: varchar("from_email", { length: 320 }).notNull(),
+		fromName: varchar("from_name", { length: 255 }),
+		toEmail: varchar("to_email", { length: 320 }),
+		subject: text("subject"),
+
+		bodyText: text("body_text"),
+		bodyHtml: text("body_html"),
+
+		receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+
+		// Triage state. Starts unclassified on ingestion; the classifier moves
+		// it to ignored / needs_review / linked_to_ticket.
+		classificationStatus: emailClassificationStatusEnum("classification_status")
+			.notNull()
+			.default("unclassified"),
+		ignoreReason: emailIgnoreReasonEnum("ignore_reason"),
+
+		// Why the AI made the ignore/ticket call — kept even for ignored emails
+		// so false negatives can be audited and the classifier tuned over time.
+		aiClassificationReasoning: text("ai_classification_reasoning"),
+		aiClassificationConfidence: numeric("ai_classification_confidence", {
+			precision: 4,
+			scale: 3,
+		}),
+
+		// Tentative order match found during triage — informs the classify
+		// decision itself (e.g. "mentions a real order" is a strong support
+		// signal). The confirmed match on the resulting ticket is copied from
+		// here, not re-derived.
+		candidateOrderId: uuid("candidate_order_id").references(
+			() => ordersCache.id,
+		),
+		orderMatchConfidence: numeric("order_match_confidence", {
+			precision: 4,
+			scale: 3,
+		}),
+
+		// Set once this email is promoted into a ticket. Null for ignored
+		// emails and for emails still awaiting triage.
+		ticketId: uuid("ticket_id").references(() => tickets.id, {
+			onDelete: "set null",
+		}),
+
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("emails_gmail_message_id_idx").on(table.gmailMessageId),
+		index("emails_gmail_thread_id_idx").on(table.gmailThreadId),
+		index("emails_classification_status_idx").on(table.classificationStatus),
+		index("emails_ticket_id_idx").on(table.ticketId),
+		index("emails_from_email_idx").on(table.fromEmail),
 	],
 );
 
@@ -338,7 +434,9 @@ export const actions = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/*  REPLIES  (the actual email thread — inbound + outbound messages)          */
+/*  REPLIES  (outbound-only — agent/system messages sent on a ticket. Inbound */
+/*  messages live in `emails`; a ticket's full timeline is the union of its   */
+/*  emails and its replies, ordered by receivedAt/sentAt.)                    */
 /* -------------------------------------------------------------------------- */
 
 export const replies = pgTable(
@@ -351,15 +449,14 @@ export const replies = pgTable(
 			.references(() => tickets.id, { onDelete: "cascade" }),
 
 		// Set when this reply was generated as a consequence of an approved
-		// action (e.g. the "your refund has been issued" email). Null for the
-		// customer's original inbound message or unrelated follow-ups.
+		// action (e.g. the "your refund has been issued" email). Null for
+		// ad-hoc outbound replies not tied to a specific action.
 		actionId: uuid("action_id").references(() => actions.id),
 
-		direction: replyDirectionEnum("direction").notNull(),
 		status: replyStatusEnum("status").notNull().default("draft"),
 
 		// Null until actually sent via Gmail; used as a dedup guard the same
-		// way tickets.gmailMessageId is.
+		// way emails.gmailMessageId is.
 		gmailMessageId: varchar("gmail_message_id", { length: 255 }),
 
 		fromEmail: varchar("from_email", { length: 320 }).notNull(),
@@ -399,12 +496,12 @@ export const auditLog = pgTable(
 		id: uuid("id").defaultRandom().primaryKey(),
 
 		// Loosely-typed pointer rather than an FK, since a single audit trail
-		// spans multiple entity tables (users, tickets, actions, replies...).
+		// spans multiple entity tables (users, emails, tickets, actions, replies...).
 		entityType: varchar("entity_type", { length: 64 }).notNull(),
 		entityId: uuid("entity_id").notNull(),
 
-		// e.g. "user.invited", "user.approved", "action.approved",
-		// "action.executed", "reply.sent"
+		// e.g. "user.invited", "email.classified", "ticket.created",
+		// "action.approved", "action.executed", "reply.sent"
 		event: varchar("event", { length: 128 }).notNull(),
 
 		actorType: actorTypeEnum("actor_type").notNull(),
@@ -443,6 +540,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
 
 export const ordersCacheRelations = relations(ordersCache, ({ many }) => ({
 	tickets: many(tickets),
+	emails: many(emails),
 }));
 
 export const ticketsRelations = relations(tickets, ({ one, many }) => ({
@@ -454,8 +552,20 @@ export const ticketsRelations = relations(tickets, ({ one, many }) => ({
 		fields: [tickets.assignedTo],
 		references: [users.id],
 	}),
+	emails: many(emails),
 	actions: many(actions),
 	replies: many(replies),
+}));
+
+export const emailsRelations = relations(emails, ({ one }) => ({
+	ticket: one(tickets, {
+		fields: [emails.ticketId],
+		references: [tickets.id],
+	}),
+	candidateOrder: one(ordersCache, {
+		fields: [emails.candidateOrderId],
+		references: [ordersCache.id],
+	}),
 }));
 
 export const actionsRelations = relations(actions, ({ one, many }) => ({
@@ -504,6 +614,9 @@ export type NewOrderCache = typeof ordersCache.$inferInsert;
 
 export type Ticket = typeof tickets.$inferSelect;
 export type NewTicket = typeof tickets.$inferInsert;
+
+export type Email = typeof emails.$inferSelect;
+export type NewEmail = typeof emails.$inferInsert;
 
 export type Action = typeof actions.$inferSelect;
 export type NewAction = typeof actions.$inferInsert;

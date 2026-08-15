@@ -1,5 +1,5 @@
 {
-  "id": "a1dd5f80-370d-48a0-8adb-2ffc9b4a6c64",
+  "id": "b26b9b37-92e6-4663-a0a1-fb15857b0814",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -303,6 +303,242 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.emails": {
+      "name": "emails",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "gmail_message_id": {
+          "name": "gmail_message_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gmail_thread_id": {
+          "name": "gmail_thread_id",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_email": {
+          "name": "from_email",
+          "type": "varchar(320)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_name": {
+          "name": "from_name",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "to_email": {
+          "name": "to_email",
+          "type": "varchar(320)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body_text": {
+          "name": "body_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body_html": {
+          "name": "body_html",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "classification_status": {
+          "name": "classification_status",
+          "type": "email_classification_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unclassified'"
+        },
+        "ignore_reason": {
+          "name": "ignore_reason",
+          "type": "email_ignore_reason",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ai_classification_reasoning": {
+          "name": "ai_classification_reasoning",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ai_classification_confidence": {
+          "name": "ai_classification_confidence",
+          "type": "numeric(4, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "candidate_order_id": {
+          "name": "candidate_order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "order_match_confidence": {
+          "name": "order_match_confidence",
+          "type": "numeric(4, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "emails_gmail_message_id_idx": {
+          "name": "emails_gmail_message_id_idx",
+          "columns": [
+            {
+              "expression": "gmail_message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "emails_gmail_thread_id_idx": {
+          "name": "emails_gmail_thread_id_idx",
+          "columns": [
+            {
+              "expression": "gmail_thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "emails_classification_status_idx": {
+          "name": "emails_classification_status_idx",
+          "columns": [
+            {
+              "expression": "classification_status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "emails_ticket_id_idx": {
+          "name": "emails_ticket_id_idx",
+          "columns": [
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "emails_from_email_idx": {
+          "name": "emails_from_email_idx",
+          "columns": [
+            {
+              "expression": "from_email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "emails_candidate_order_id_orders_cache_id_fk": {
+          "name": "emails_candidate_order_id_orders_cache_id_fk",
+          "tableFrom": "emails",
+          "tableTo": "orders_cache",
+          "columnsFrom": [
+            "candidate_order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "emails_ticket_id_tickets_id_fk": {
+          "name": "emails_ticket_id_tickets_id_fk",
+          "tableFrom": "emails",
+          "tableTo": "tickets",
+          "columnsFrom": [
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.orders_cache": {
       "name": "orders_cache",
       "schema": "",
@@ -573,13 +809,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "direction": {
-          "name": "direction",
-          "type": "reply_direction",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
         "status": {
           "name": "status",
           "type": "reply_status",
@@ -770,12 +999,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "gmail_message_id": {
-          "name": "gmail_message_id",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": true
-        },
         "gmail_thread_id": {
           "name": "gmail_thread_id",
           "type": "varchar(255)",
@@ -800,18 +1023,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "body_text": {
-          "name": "body_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "body_html": {
-          "name": "body_html",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "category": {
           "name": "category",
           "type": "ticket_category",
@@ -825,7 +1036,7 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'new'"
+          "default": "'analyzing'"
         },
         "priority": {
           "name": "priority",
@@ -865,8 +1076,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "received_at": {
-          "name": "received_at",
+        "opened_at": {
+          "name": "opened_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
@@ -893,21 +1104,6 @@
         }
       },
       "indexes": {
-        "tickets_gmail_message_id_idx": {
-          "name": "tickets_gmail_message_id_idx",
-          "columns": [
-            {
-              "expression": "gmail_message_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "tickets_status_idx": {
           "name": "tickets_status_idx",
           "columns": [
@@ -943,6 +1139,21 @@
           "columns": [
             {
               "expression": "gmail_thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tickets_assigned_to_idx": {
+          "name": "tickets_assigned_to_idx",
+          "columns": [
+            {
+              "expression": "assigned_to",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1142,12 +1353,28 @@
         "system"
       ]
     },
-    "public.reply_direction": {
-      "name": "reply_direction",
+    "public.email_classification_status": {
+      "name": "email_classification_status",
       "schema": "public",
       "values": [
-        "inbound",
-        "outbound"
+        "unclassified",
+        "processing",
+        "ignored",
+        "needs_review",
+        "linked_to_ticket"
+      ]
+    },
+    "public.email_ignore_reason": {
+      "name": "email_ignore_reason",
+      "schema": "public",
+      "values": [
+        "order_confirmation",
+        "marketing",
+        "spam",
+        "vendor",
+        "out_of_office",
+        "duplicate",
+        "other"
       ]
     },
     "public.reply_status": {
@@ -1210,7 +1437,6 @@
       "name": "ticket_status",
       "schema": "public",
       "values": [
-        "new",
         "analyzing",
         "awaiting_approval",
         "approved",
