@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { tickets } from "@/db/schema";
+import { emails } from "@/db/schema";
 import { getGmailClient } from "./client";
 import { parseGmailMessage } from "./parse-message";
 
@@ -42,8 +42,8 @@ export async function pollGmailInbox(): Promise<PollInboxResult> {
 			result.scanned += 1;
 
 			try {
-				const existing = await db.query.tickets.findFirst({
-					where: eq(tickets.gmailMessageId, messageRef.id),
+				const existing = await db.query.emails.findFirst({
+					where: eq(emails.gmailMessageId, messageRef.id),
 					columns: { id: true },
 				});
 
@@ -65,20 +65,20 @@ export async function pollGmailInbox(): Promise<PollInboxResult> {
 				}
 
 				const inserted = await db
-					.insert(tickets)
+					.insert(emails)
 					.values({
 						gmailMessageId: parsed.gmailMessageId,
 						gmailThreadId: parsed.gmailThreadId,
-						customerEmail: parsed.customerEmail,
-						customerName: parsed.customerName,
+						fromEmail: parsed.fromEmail,
+						fromName: parsed.fromName,
+						toEmail: parsed.toEmail,
 						subject: parsed.subject,
 						bodyText: parsed.bodyText,
 						bodyHtml: parsed.bodyHtml,
 						receivedAt: parsed.receivedAt,
-						status: "new",
 					})
-					.onConflictDoNothing({ target: tickets.gmailMessageId })
-					.returning({ id: tickets.id });
+					.onConflictDoNothing({ target: emails.gmailMessageId })
+					.returning({ id: emails.id });
 
 				if (inserted.length > 0) {
 					result.ingested += 1;

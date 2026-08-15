@@ -3,8 +3,9 @@ import type { gmail_v1 } from "googleapis";
 export type ParsedInboundEmail = {
 	gmailMessageId: string;
 	gmailThreadId: string;
-	customerEmail: string;
-	customerName: string | null;
+	fromEmail: string;
+	fromName: string | null;
+	toEmail: string | null;
 	subject: string | null;
 	bodyText: string | null;
 	bodyHtml: string | null;
@@ -100,13 +101,18 @@ export function parseGmailMessage(
 	}
 
 	const { email, name } = parseFromHeader(fromHeader);
+	const toHeader = getHeader(headers, "To");
+	const toEmail = toHeader
+		? parseFromHeader(toHeader.split(",")[0] ?? toHeader).email
+		: null;
 	const { text, html } = extractBodies(message.payload);
 
 	return {
 		gmailMessageId: message.id,
 		gmailThreadId: message.threadId,
-		customerEmail: email,
-		customerName: name,
+		fromEmail: email,
+		fromName: name,
+		toEmail,
 		subject: getHeader(headers, "Subject") ?? null,
 		bodyText: text,
 		bodyHtml: html,
