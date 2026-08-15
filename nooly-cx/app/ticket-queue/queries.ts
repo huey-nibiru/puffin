@@ -82,7 +82,7 @@ export async function getQueueTickets(
 	search?: string,
 ): Promise<QueueTicketItem[]> {
 	const rows = await db.query.tickets.findMany({
-		orderBy: (tickets, { asc }) => [asc(tickets.receivedAt)], // "oldest first", per the mockup
+		orderBy: (tickets, { asc }) => [asc(tickets.openedAt)], // "oldest first", per the mockup
 		with: {
 			actions: {
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
@@ -101,7 +101,7 @@ export async function getQueueTickets(
 			ticketNumber: ticket.id.slice(0, 5), // TODO: swap for a real ticket number column if you add one
 			customerName: ticket.customerName,
 			customerEmail: ticket.customerEmail,
-			receivedAt: ticket.receivedAt.toISOString(),
+			receivedAt: ticket.openedAt.toISOString(),
 			queueStatus: toQueueStatus(ticket, pendingAction),
 			orderMatched,
 			hasWarning: !orderMatched,
@@ -155,7 +155,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		customerName: ticket.customerName,
 		customerEmail: ticket.customerEmail,
 		isFirstTimeCustomer: (ticket as { isFirstTimeCustomer?: boolean }).isFirstTimeCustomer ?? false,
-		receivedAt: ticket.receivedAt.toISOString(),
+		receivedAt: ticket.openedAt.toISOString(),
 		subjectTag: ticket.subject ?? "General inquiry",
 		customerMessagePreview: messageBody.slice(0, 60),
 		customerMessageBody: messageBody,
