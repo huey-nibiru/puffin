@@ -130,7 +130,13 @@ function SettingsIcon({ className }: { className?: string }) {
 	);
 }
 
-function CollapseIcon({ className, collapsed }: { className?: string; collapsed: boolean }) {
+function CollapseIcon({
+	className,
+	collapsed,
+}: {
+	className?: string;
+	collapsed: boolean;
+}) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
 			<path
@@ -204,7 +210,9 @@ export function Sidebar({ activeLabel = "Queue" }: SidebarProps) {
 					<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
 				</button>
 				{!collapsed && (
-					<span className="truncate text-sm font-semibold text-black">Nooly Support</span>
+					<span className="truncate text-sm font-semibold text-black">
+						Nooly Support
+					</span>
 				)}
 			</div>
 
