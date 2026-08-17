@@ -5,7 +5,6 @@ import {
 	tickets,
 	auditLog,
 	type Ticket,
-	type TicketCategoryEnum,
 } from "@/db/schema";
 
 interface PromoteOptions {
@@ -87,7 +86,7 @@ export async function promoteEmailToTicket(
 					customerEmail: email.fromEmail,
 					customerName: email.fromName,
 					subject: email.subject,
-					category: (options.category ?? null) as TicketCategoryEnum | null,
+					category: (options.category ?? null) as Ticket["category"],
 					priority: options.priority ?? "normal",
 					orderId: email.candidateOrderId,
 					orderMatchConfidence: email.orderMatchConfidence,
