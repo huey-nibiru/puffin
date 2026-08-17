@@ -13,8 +13,7 @@ const AUTO_DECIDE_THRESHOLD = 0.75;
 
 const CLASSIFY_TOOL: Anthropic.Tool = {
 	name: "submit_classification",
-	description:
-		"Submit the triage decision for a single inbound support email.",
+	description: "Submit the triage decision for a single inbound support email.",
 	input_schema: {
 		type: "object",
 		properties: {
@@ -109,9 +108,10 @@ export interface ClassificationResult {
  * If the model is confident, auto-decides (ignored / linked_to_ticket via
  * promotion). If not, leaves it in needs_review for a human to confirm.
  */
-export async function classifyEmail(
-	emailId: string,
-): Promise<ClassificationResult> {
+export async function classifyEmail(emailId: string): Promise<{
+	email: Email;
+	classification: ClassificationResult;
+}> {
 	const [email] = await db
 		.select()
 		.from(emails)
@@ -140,7 +140,13 @@ export async function classifyEmail(
 	await db
 		.update(emails)
 		.set({
-			classificationStatus: nextStatus,
+			// Don't claim linked_to_ticket yet — promoteEmailToTicket is what
+			// actually sets that, atomically with creating the ticket. If we
+			// set it here and promotion then fails, the email is stuck
+			// permanently "done" with no ticket and never retried, since
+			// runTriage only picks up rows still in "unclassified".
+			classificationStatus:
+				nextStatus === "linked_to_ticket" ? "processing" : nextStatus,
 			ignoreReason: result.isSupportRequest
 				? null
 				: (result.ignoreReason as Email["ignoreReason"]),
@@ -157,14 +163,33 @@ export async function classifyEmail(
 	// reviewer action instead — this is the human-in-the-loop line for
 	// triage, mirroring how actions.status gates on approval.
 	if (nextStatus === "linked_to_ticket") {
-		await promoteEmailToTicket(emailId, {
-			category: result.category as any,
-			priority: result.priority,
-			aiCategoryConfidence: result.confidence,
-		});
+		try {
+			await promoteEmailToTicket(emailId, {
+				category: result.category as any,
+				priority: result.priority,
+				aiCategoryConfidence: result.confidence,
+			});
+		} catch (err) {
+			// Promotion failed (DB error, transient issue, etc.) — revert to
+			// unclassified rather than leaving a false "linked_to_ticket"
+			// with no actual ticket. Next triage run will retry it.
+			await db
+				.update(emails)
+				.set({ classificationStatus: "unclassified", updatedAt: new Date() })
+				.where(eq(emails.id, emailId));
+			throw err;
+		}
 	}
 
-	return result;
+	const [final] = await db
+		.select()
+		.from(emails)
+		.where(eq(emails.id, emailId))
+		.limit(1);
+
+	if (!final) throw new Error(`Email ${emailId} not found after classification`);
+
+	return { email: final, classification: result };
 }
 
 async function runClassifier(

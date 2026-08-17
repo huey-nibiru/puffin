@@ -27,11 +27,11 @@ export async function runTriage(): Promise<{
 
 	for (const { id } of pending) {
 		try {
-			const result = await classifyEmail(id);
+			const { classification } = await classifyEmail(id);
 			processed++;
 			console.log(
 				`Triage successful for email ${id}, isSupportRequest:`,
-				result.isSupportRequest,
+				classification.isSupportRequest,
 			);
 		} catch (err) {
 			failed++;
