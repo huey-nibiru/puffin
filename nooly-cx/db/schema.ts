@@ -100,7 +100,15 @@ export const shopifyFinancialStatusEnum = pgEnum("shopify_financial_status", [
 
 export const shopifyFulfillmentStatusEnum = pgEnum(
 	"shopify_fulfillment_status",
-	["fulfilled", "partial", "unfulfilled", "restocked"],
+	[
+		"fulfilled",
+		"partially_fulfilled",
+		"unfulfilled",
+		"restocked",
+		"scheduled",
+		"on_hold",
+		"request_declined",
+	],
 );
 
 // What the AI is proposing to do about a ticket.
@@ -216,6 +224,9 @@ export const ordersCache = pgTable(
 		// Full Shopify line-item export (name, sku, qty, price, fulfillment
 		// status per item, etc.) — kept as jsonb rather than a separate table
 		// since it's read-only reference data, not something we mutate.
+		// Vendor is intentionally NOT a top-level order column below: the
+		// orders export lists "Vendor" per line item (a single order can
+		// mix vendors), so it belongs inside each line item object here.
 		lineItems: jsonb("line_items").notNull().default([]),
 
 		billingAddress: jsonb("billing_address"),
@@ -224,6 +235,40 @@ export const ordersCache = pgTable(
 		tags: text("tags"),
 		riskLevel: varchar("risk_level", { length: 32 }),
 		note: text("note"),
+
+		// Freeform key/value pairs a merchant or app attached to the order
+		// (the export's "Note Attributes" column) — e.g. gift messages,
+		// custom checkout fields. Shape: [{ name: string, value: string }].
+		noteAttributes: jsonb("note_attributes").notNull().default([]),
+
+		// Whether the customer opted into marketing emails at checkout.
+		acceptsMarketing: boolean("accepts_marketing"),
+
+		// Where the order originated — "web", "pos", "iphone", etc.
+		source: varchar("source", { length: 64 }),
+
+		paymentMethod: varchar("payment_method", { length: 255 }),
+		paymentReference: varchar("payment_reference", { length: 255 }),
+		// Some orders carry more than one payment reference (e.g. split
+		// tenders); the export's plural "Payment References" column.
+		paymentReferences: text("payment_references"),
+		paymentId: varchar("payment_id", { length: 255 }),
+		paymentTermsName: varchar("payment_terms_name", { length: 255 }),
+		nextPaymentDueAt: timestamp("next_payment_due_at", {
+			withTimezone: true,
+		}),
+
+		// Per-jurisdiction tax breakdown (the export's "Tax 1..5 Name/Value"
+		// columns). Shape: [{ name: string, value: string }].
+		taxLines: jsonb("tax_lines").notNull().default([]),
+		duties: numeric("duties", { precision: 10, scale: 2 }),
+
+		receiptNumber: varchar("receipt_number", { length: 64 }),
+
+		// POS-specific fields — null for online-store orders.
+		employee: varchar("employee", { length: 255 }),
+		location: varchar("location", { length: 255 }),
+		deviceId: varchar("device_id", { length: 64 }),
 
 		shopifyCreatedAt: timestamp("shopify_created_at", { withTimezone: true }),
 		paidAt: timestamp("paid_at", { withTimezone: true }),

@@ -5,7 +5,7 @@ CREATE TYPE "public"."email_classification_status" AS ENUM('unclassified', 'proc
 CREATE TYPE "public"."email_ignore_reason" AS ENUM('order_confirmation', 'marketing', 'spam', 'vendor', 'out_of_office', 'duplicate', 'other');--> statement-breakpoint
 CREATE TYPE "public"."reply_status" AS ENUM('draft', 'sent', 'failed');--> statement-breakpoint
 CREATE TYPE "public"."shopify_financial_status" AS ENUM('pending', 'authorized', 'partially_paid', 'paid', 'partially_refunded', 'refunded', 'voided');--> statement-breakpoint
-CREATE TYPE "public"."shopify_fulfillment_status" AS ENUM('fulfilled', 'partial', 'unfulfilled', 'restocked');--> statement-breakpoint
+CREATE TYPE "public"."shopify_fulfillment_status" AS ENUM('fulfilled', 'partially_fulfilled', 'unfulfilled', 'restocked', 'scheduled', 'on_hold', 'request_declined');--> statement-breakpoint
 CREATE TYPE "public"."ticket_category" AS ENUM('damaged_item', 'refund_request', 'wismo', 'missing_item', 'discount_code_issue', 'subscription_issue', 'general_inquiry', 'other');--> statement-breakpoint
 CREATE TYPE "public"."ticket_priority" AS ENUM('low', 'normal', 'high', 'urgent');--> statement-breakpoint
 CREATE TYPE "public"."ticket_status" AS ENUM('analyzing', 'awaiting_approval', 'approved', 'rejected', 'resolved', 'closed');--> statement-breakpoint
@@ -86,6 +86,21 @@ CREATE TABLE "orders_cache" (
 	"tags" text,
 	"risk_level" varchar(32),
 	"note" text,
+	"note_attributes" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"accepts_marketing" boolean,
+	"source" varchar(64),
+	"payment_method" varchar(255),
+	"payment_reference" varchar(255),
+	"payment_references" text,
+	"payment_id" varchar(255),
+	"payment_terms_name" varchar(255),
+	"next_payment_due_at" timestamp with time zone,
+	"tax_lines" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"duties" numeric(10, 2),
+	"receipt_number" varchar(64),
+	"employee" varchar(255),
+	"location" varchar(255),
+	"device_id" varchar(64),
 	"shopify_created_at" timestamp with time zone,
 	"paid_at" timestamp with time zone,
 	"fulfilled_at" timestamp with time zone,
