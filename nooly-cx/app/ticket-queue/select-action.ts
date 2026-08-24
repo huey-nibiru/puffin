@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { actions, tickets } from "@/db/schema";
+import { actions, replies, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { isActionType, type ActionType } from "./action-types";
 
@@ -24,14 +24,7 @@ async function getPendingAction(ticketId: string) {
 	return pendingAction ?? null;
 }
 
-/** Existing behavior: swap the proposed action type via the dropdown ("Do something else"). */
-export async function selectTicketAction(ticketId: string, actionType: ActionType) {
-	await requireSession();
-
-	if (!isActionType(actionType)) {
-		throw new Error("Invalid action type");
-	}
-
+async function requireMutableTicket(ticketId: string) {
 	const [ticket] = await db
 		.select({ id: tickets.id, status: tickets.status })
 		.from(tickets)
@@ -41,6 +34,21 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 	if (!ticket) {
 		throw new Error("Ticket not found");
 	}
+	if (ticket.status === "spam" || ticket.status === "trash") {
+		throw new Error("This ticket cannot be updated");
+	}
+	return ticket;
+}
+
+/** Existing behavior: swap the proposed action type via the dropdown ("Do something else"). */
+export async function selectTicketAction(ticketId: string, actionType: ActionType) {
+	await requireSession();
+
+	if (!isActionType(actionType)) {
+		throw new Error("Invalid action type");
+	}
+
+	await requireMutableTicket(ticketId);
 
 	const pendingAction = await getPendingAction(ticketId);
 	const now = new Date();
@@ -58,19 +66,13 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 		});
 	}
 
-	if (ticket.status === "new" || ticket.status === "analyzing") {
-		await db
-			.update(tickets)
-			.set({ status: "awaiting_approval", updatedAt: now })
-			.where(eq(tickets.id, ticketId));
-	}
-
 	revalidatePath("/main");
 }
 
 /** "Confirm" in the detected-reason card, and "Handle this yourself" in the bottom bar. */
 export async function confirmTicketAction(ticketId: string, actionId: string) {
 	await requireSession();
+	await requireMutableTicket(ticketId);
 	const now = new Date();
 
 	await db
@@ -78,33 +80,62 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 		.set({ status: "approved", updatedAt: now })
 		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)));
 
-	await db
-		.update(tickets)
-		.set({ status: "approved", updatedAt: now })
-		.where(eq(tickets.id, ticketId));
-
 	revalidatePath("/main");
 }
 
 /** "Edit the reply" — overwrite the drafted reply before it goes out. */
 export async function updateReplyDraft(ticketId: string, actionId: string, body: string) {
 	await requireSession();
+	await requireMutableTicket(ticketId);
 
-	// TODO: this assumes `actions.replyDraft` (or a `replies` table row) is
-	// where the draft lives. Point this at your real column/table.
-	await db
-		.update(actions)
-		.set({ replyDraft: body, updatedAt: new Date() } as never)
-		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)));
+	const now = new Date();
+	const [existingReply] = await db
+		.select({ id: replies.id })
+		.from(replies)
+		.where(
+			and(
+				eq(replies.ticketId, ticketId),
+				eq(replies.actionId, actionId),
+				eq(replies.status, "draft"),
+			),
+		)
+		.limit(1);
+
+	if (existingReply) {
+		await db
+			.update(replies)
+			.set({ bodyText: body, updatedAt: now })
+			.where(eq(replies.id, existingReply.id));
+	} else {
+		const [ticket] = await db
+			.select({ customerEmail: tickets.customerEmail, subject: tickets.subject })
+			.from(tickets)
+			.where(eq(tickets.id, ticketId))
+			.limit(1);
+		if (ticket) {
+			await db.insert(replies).values({
+				ticketId,
+				actionId,
+				status: "draft",
+				fromEmail: "hello@drinknooly.com",
+				toEmail: ticket.customerEmail,
+				subject: ticket.subject,
+				bodyText: body,
+				draftedBy: "user",
+			});
+		}
+	}
 
 	revalidatePath("/main");
 }
 
-/** "Come back to this" — no status change, just bumps it for a later pass. */
+/** "Come back to this" — park the ticket until it should resurface. */
 export async function deferTicket(ticketId: string) {
 	await requireSession();
-	// TODO: if you want deferred tickets to resurface differently in the
-	// queue (e.g. sorted last, or with a "snoozed" badge), track that here
-	// — for now this is a no-op placeholder so the button has somewhere to go.
+	await requireMutableTicket(ticketId);
+	await db
+		.update(tickets)
+		.set({ status: "snoozed", updatedAt: new Date() })
+		.where(eq(tickets.id, ticketId));
 	revalidatePath("/main");
 }

@@ -56,28 +56,24 @@ export const emailIgnoreReasonEnum = pgEnum("email_ignore_reason", [
 ]);
 
 // Why the customer emailed in. Kept close to the categories called out in
-// the sprint plan (damage, WISMO, missing items, broken discount codes).
+// the sprint plan (damage, WISMO, refund request, missing items, general inquiry).
 export const ticketCategoryEnum = pgEnum("ticket_category", [
 	"damaged_item",
 	"refund_request",
 	"wismo", // "where is my order"
 	"missing_item",
-	"discount_code_issue",
-	"subscription_issue",
 	"general_inquiry",
 	"other",
 ]);
 
-// A ticket only exists once triage has already decided an email is a real
-// support issue, so the lifecycle starts at "analyzing" rather than "new" —
-// the pre-ticket "just ingested" state now lives on emails.classificationStatus.
+// Queue lifecycle. Action approval still lives on actions.status — this
+// column is only "where the ticket sits" in the working view.
 export const ticketStatusEnum = pgEnum("ticket_status", [
-	"analyzing", // AI is working out category/order match/proposed action
-	"awaiting_approval", // AI proposed an action, waiting on a human
-	"approved", // human approved the action, execution pending
-	"rejected", // human rejected the AI's proposed action
-	"resolved", // action executed and customer replied to
-	"closed",
+	"open", // needs attention, live in the queue
+	"closed", // resolved or doesn't need a reply; out of the working view
+	"snoozed", // set aside until it resurfaces (waiting on customer/supplier/etc.)
+	"spam", // marked as spam; excluded from the queue and must not trigger rules
+	"trash", // removed from normal views; must not trigger rules
 ]);
 
 export const ticketPriorityEnum = pgEnum("ticket_priority", [
@@ -314,7 +310,7 @@ export const tickets = pgTable(
 		subject: text("subject"),
 
 		category: ticketCategoryEnum("category"),
-		status: ticketStatusEnum("status").notNull().default("analyzing"),
+		status: ticketStatusEnum("status").notNull().default("open"),
 		priority: ticketPriorityEnum("priority").notNull().default("normal"),
 
 		// Confirmed order match, copied over from the originating email's

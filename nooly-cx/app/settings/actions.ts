@@ -1,0 +1,158 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { db } from "@/db";
+import { auditLog, users, type User } from "@/db/schema";
+import { auth } from "@/lib/auth";
+
+export type InviteState = {
+	error?: string;
+	success?: string;
+};
+
+const USER_STATUSES = ["invited", "active", "revoked"] as const;
+type UserStatus = (typeof USER_STATUSES)[number];
+
+function isUserStatus(value: string): value is UserStatus {
+	return (USER_STATUSES as readonly string[]).includes(value);
+}
+
+function normalizeEmail(value: string): string {
+	return value.trim().toLowerCase();
+}
+
+function isValidEmail(email: string): boolean {
+	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+async function requireAdmin(): Promise<Pick<User, "id">> {
+	const session = await auth();
+	if (!session?.hasAccess || !session.user?.id) {
+		throw new Error("Unauthorized");
+	}
+
+	const [user] = await db
+		.select({ id: users.id, role: users.role })
+		.from(users)
+		.where(eq(users.id, session.user.id))
+		.limit(1);
+
+	if (!user || user.role !== "admin") {
+		throw new Error("Unauthorized");
+	}
+
+	return user;
+}
+
+export async function inviteUser(
+	_prev: InviteState,
+	formData: FormData,
+): Promise<InviteState> {
+	const admin = await requireAdmin();
+	const email = normalizeEmail(String(formData.get("email") ?? ""));
+
+	if (!isValidEmail(email)) {
+		return { error: "Enter a valid email address." };
+	}
+
+	const now = new Date();
+	const [existing] = await db
+		.select({ id: users.id, status: users.status })
+		.from(users)
+		.where(eq(users.email, email))
+		.limit(1);
+
+	if (existing) {
+		if (existing.status !== "revoked") {
+			return { error: "This email is already on the team." };
+		}
+
+		await db
+			.update(users)
+			.set({
+				status: "invited",
+				invitedBy: admin.id,
+				invitedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(users.id, existing.id));
+
+		await db.insert(auditLog).values({
+			entityType: "user",
+			entityId: existing.id,
+			event: "user.invited",
+			actorType: "user",
+			actorId: admin.id,
+			metadata: { email, reinvited: true },
+		});
+
+		revalidatePath("/settings");
+		return { success: `Re-invited ${email}.` };
+	}
+
+	const [created] = await db
+		.insert(users)
+		.values({
+			email,
+			role: "agent",
+			status: "invited",
+			invitedBy: admin.id,
+			invitedAt: now,
+		})
+		.returning({ id: users.id });
+
+	if (!created) {
+		return { error: "Couldn't create the invite." };
+	}
+
+	await db.insert(auditLog).values({
+		entityType: "user",
+		entityId: created.id,
+		event: "user.invited",
+		actorType: "user",
+		actorId: admin.id,
+		metadata: { email },
+	});
+
+	revalidatePath("/settings");
+	return { success: `Invite sent to ${email}.` };
+}
+
+export async function updateAgentStatus(userId: string, status: string) {
+	const admin = await requireAdmin();
+
+	if (!isUserStatus(status)) {
+		throw new Error("Invalid status");
+	}
+	if (userId === admin.id) {
+		throw new Error("You can't change your own status");
+	}
+
+	const [target] = await db
+		.select({ id: users.id, status: users.status })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1);
+
+	if (!target) {
+		throw new Error("User not found");
+	}
+
+	const now = new Date();
+	await db
+		.update(users)
+		.set({ status, updatedAt: now })
+		.where(eq(users.id, userId));
+
+	await db.insert(auditLog).values({
+		entityType: "user",
+		entityId: userId,
+		event: "user.status_changed",
+		actorType: "user",
+		actorId: admin.id,
+		metadata: { from: target.status, to: status },
+	});
+
+	revalidatePath("/settings");
+}

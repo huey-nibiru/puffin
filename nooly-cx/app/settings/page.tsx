@@ -1,11 +1,21 @@
+import { eq, asc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
+import { db } from "@/db";
+import { users } from "@/db/schema";
 import { Sidebar } from "@/app/ticket-queue/sidebar";
 import { signOutAction } from "@/app/main/sign-out-action";
+import { InviteForm } from "./invite-form";
+import { AgentsTable } from "./agents-table";
+
+const ROLE_LABELS = {
+	admin: "Admin",
+	agent: "Agent",
+} as const;
 
 export default async function SettingsPage() {
 	const session = await auth();
 
-	if (!session?.hasAccess) {
+	if (!session?.hasAccess || !session.user?.id) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-white">
 				<p className="text-sm font-medium tracking-wide text-black">
@@ -15,9 +25,44 @@ export default async function SettingsPage() {
 		);
 	}
 
+	const [currentUser] = await db
+		.select({
+			id: users.id,
+			name: users.name,
+			email: users.email,
+			role: users.role,
+		})
+		.from(users)
+		.where(eq(users.id, session.user.id))
+		.limit(1);
+
+	if (!currentUser) {
+		return (
+			<div className="flex min-h-screen items-center justify-center bg-white">
+				<p className="text-sm font-medium tracking-wide text-black">
+					ACCESS DENIED
+				</p>
+			</div>
+		);
+	}
+
+	const isAdmin = currentUser.role === "admin";
+	const agents = isAdmin
+		? await db
+				.select({
+					id: users.id,
+					name: users.name,
+					email: users.email,
+					role: users.role,
+					status: users.status,
+				})
+				.from(users)
+				.orderBy(asc(users.email))
+		: [];
+
 	return (
 		<div className="flex h-screen bg-[#FAF7EF] font-sans">
-			<Sidebar activeLabel="Settings" />
+			<Sidebar activeView="settings" />
 
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
 				<div className="border-b border-zinc-200 px-6 py-4 sm:px-10">
@@ -26,16 +71,69 @@ export default async function SettingsPage() {
 					</h1>
 				</div>
 
-				<div className="flex-1 px-6 py-6 sm:px-10">
-					<form action={signOutAction}>
-						<button
-							type="submit"
-							className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-zinc-50">
-							Sign out
-						</button>
-					</form>
+				<div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10">
+					<div className="max-w-2xl space-y-8">
+						<section>
+							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+								You
+							</p>
+							<div className="mt-2 rounded-xl border border-zinc-200 bg-white">
+								<div className="space-y-3 p-4">
+									<ProfileField label="Name" value={currentUser.name ?? "—"} />
+									<ProfileField label="Email" value={currentUser.email} />
+									<ProfileField
+										label="Role"
+										value={ROLE_LABELS[currentUser.role]}
+									/>
+								</div>
+							</div>
+							<form action={signOutAction} className="mt-4">
+								<button
+									type="submit"
+									className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-zinc-50">
+									Sign out
+								</button>
+							</form>
+						</section>
+
+						{isAdmin && (
+							<>
+								<section>
+									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+										Invite an agent
+									</p>
+									<div className="mt-2 rounded-xl border border-zinc-200 bg-white p-4">
+										<InviteForm />
+									</div>
+								</section>
+
+								<section>
+									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+										Agents
+									</p>
+									<div className="mt-2 rounded-xl border border-zinc-200 bg-white px-4">
+										<AgentsTable
+											agents={agents}
+											currentUserId={currentUser.id}
+										/>
+									</div>
+								</section>
+							</>
+						)}
+					</div>
 				</div>
 			</main>
+		</div>
+	);
+}
+
+function ProfileField({ label, value }: { label: string; value: string }) {
+	return (
+		<div>
+			<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+				{label}
+			</p>
+			<p className="mt-0.5 text-sm text-zinc-700">{value}</p>
 		</div>
 	);
 }

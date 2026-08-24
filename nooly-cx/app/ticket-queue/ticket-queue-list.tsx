@@ -1,19 +1,17 @@
 import { getQueueTickets } from "./queries";
 import { TicketQueueRow } from "./ticket-queue-row";
-import type { QueueFilter } from "./queue-types";
+import type { TicketView } from "./queue-types";
 
 type TicketQueueListProps = {
 	selectedTicketId?: string;
-	filter?: QueueFilter;
-	search?: string;
+	view?: TicketView;
 };
 
 export async function TicketQueueList({
 	selectedTicketId,
-	filter = "all",
-	search,
+	view = "open",
 }: TicketQueueListProps) {
-	const tickets = await getQueueTickets(filter, search);
+	const tickets = await getQueueTickets(view);
 
 	return (
 		<div className="flex h-full w-full max-w-[380px] shrink-0 flex-col border-r border-zinc-200 bg-white">
@@ -33,8 +31,7 @@ export async function TicketQueueList({
 							key={ticket.id}
 							ticket={ticket}
 							isSelected={ticket.id === selectedTicketId}
-							filter={filter}
-							search={search}
+							view={view}
 						/>
 					))}
 				</ul>

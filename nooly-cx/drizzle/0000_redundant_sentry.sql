@@ -6,9 +6,9 @@ CREATE TYPE "public"."email_ignore_reason" AS ENUM('order_confirmation', 'market
 CREATE TYPE "public"."reply_status" AS ENUM('draft', 'sent', 'failed');--> statement-breakpoint
 CREATE TYPE "public"."shopify_financial_status" AS ENUM('pending', 'authorized', 'partially_paid', 'paid', 'partially_refunded', 'refunded', 'voided');--> statement-breakpoint
 CREATE TYPE "public"."shopify_fulfillment_status" AS ENUM('fulfilled', 'partially_fulfilled', 'unfulfilled', 'restocked', 'scheduled', 'on_hold', 'request_declined');--> statement-breakpoint
-CREATE TYPE "public"."ticket_category" AS ENUM('damaged_item', 'refund_request', 'wismo', 'missing_item', 'discount_code_issue', 'subscription_issue', 'general_inquiry', 'other');--> statement-breakpoint
+CREATE TYPE "public"."ticket_category" AS ENUM('damaged_item', 'refund_request', 'wismo', 'missing_item', 'general_inquiry', 'other');--> statement-breakpoint
 CREATE TYPE "public"."ticket_priority" AS ENUM('low', 'normal', 'high', 'urgent');--> statement-breakpoint
-CREATE TYPE "public"."ticket_status" AS ENUM('analyzing', 'awaiting_approval', 'approved', 'rejected', 'resolved', 'closed');--> statement-breakpoint
+CREATE TYPE "public"."ticket_status" AS ENUM('open', 'closed', 'snoozed', 'spam', 'trash');--> statement-breakpoint
 CREATE TYPE "public"."user_role" AS ENUM('admin', 'agent');--> statement-breakpoint
 CREATE TYPE "public"."user_status" AS ENUM('invited', 'active', 'revoked');--> statement-breakpoint
 CREATE TABLE "actions" (
@@ -136,7 +136,7 @@ CREATE TABLE "tickets" (
 	"customer_name" varchar(255),
 	"subject" text,
 	"category" "ticket_category",
-	"status" "ticket_status" DEFAULT 'analyzing' NOT NULL,
+	"status" "ticket_status" DEFAULT 'open' NOT NULL,
 	"priority" "ticket_priority" DEFAULT 'normal' NOT NULL,
 	"order_id" uuid,
 	"order_match_confidence" numeric(4, 3),

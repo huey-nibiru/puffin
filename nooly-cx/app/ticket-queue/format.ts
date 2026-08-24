@@ -27,3 +27,41 @@ export function formatReceivedAt(isoDate: string) {
 		minute: "2-digit",
 	}).format(new Date(isoDate));
 }
+
+/** e.g. "Mar 12, 2024 · 1y 5mo" — first-order date plus elapsed time. */
+export function formatCustomerSince(isoDate: string, now: Date = new Date()): string {
+	const start = new Date(isoDate);
+	const dateLabel = new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+		year: "numeric",
+	}).format(start);
+
+	let months =
+		(now.getFullYear() - start.getFullYear()) * 12 +
+		(now.getMonth() - start.getMonth());
+	if (now.getDate() < start.getDate()) months -= 1;
+
+	if (months < 1) {
+		const days = Math.max(
+			0,
+			Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
+		);
+		if (days === 0) return `${dateLabel} · today`;
+		return `${dateLabel} · ${days}d`;
+	}
+
+	const years = Math.floor(months / 12);
+	const leftoverMonths = months % 12;
+	if (years > 0 && leftoverMonths > 0) return `${dateLabel} · ${years}y ${leftoverMonths}mo`;
+	if (years > 0) return `${dateLabel} · ${years}y`;
+	return `${dateLabel} · ${leftoverMonths}mo`;
+}
+
+export function formatCurrency(amount: number, currency = "USD"): string {
+	return new Intl.NumberFormat("en-US", {
+		style: "currency",
+		currency,
+		minimumFractionDigits: 2,
+	}).format(amount);
+}

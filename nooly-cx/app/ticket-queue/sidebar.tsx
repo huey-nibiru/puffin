@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { TicketView } from "./queue-types";
 
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
 
@@ -9,6 +10,7 @@ type NavItem = {
 	label: string;
 	href: string;
 	icon: (props: { className?: string }) => React.ReactNode;
+	view?: TicketView | "settings";
 };
 
 function InboxIcon({ className }: { className?: string }) {
@@ -34,83 +36,87 @@ function InboxIcon({ className }: { className?: string }) {
 	);
 }
 
-function ArchiveIcon({ className }: { className?: string }) {
+function SnoozedIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<rect
-				x="2"
-				y="3"
-				width="12"
-				height="3"
-				rx="0.8"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
 			<path
-				d="M3 6.5V11.5C3 12.05 3.45 12.5 4 12.5H12C12.55 12.5 13 12.05 13 11.5V6.5"
+				d="M13 10.5A5.5 5.5 0 0 1 6.5 4 5.5 5.5 0 1 0 13 10.5Z"
 				stroke="currentColor"
 				strokeWidth="1.4"
-			/>
-			<path
-				d="M6.5 9H9.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
+				strokeLinejoin="round"
 			/>
 		</svg>
 	);
 }
 
-function PatternIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<circle
-				cx="4.5"
-				cy="4.5"
-				r="1.6"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-			<circle
-				cx="11.5"
-				cy="4.5"
-				r="1.6"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-			<circle
-				cx="4.5"
-				cy="11.5"
-				r="1.6"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-			<circle
-				cx="11.5"
-				cy="11.5"
-				r="1.6"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-			<path
-				d="M6 5.5L10 10M10 6L6 10"
-				stroke="currentColor"
-				strokeWidth="1.2"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
-function ConnectionsIcon({ className }: { className?: string }) {
+function ClosedIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
 			<path
-				d="M6.5 9.5L9.5 6.5M6.8 4.3L7.8 3.3C8.7 2.4 10.2 2.4 11.1 3.3C12 4.2 12 5.7 11.1 6.6L10.1 7.6M9.2 11.7L8.2 12.7C7.3 13.6 5.8 13.6 4.9 12.7C4 11.8 4 10.3 4.9 9.4L5.9 8.4"
+				d="M3.5 8.5L6.5 11.5L12.5 4.5"
 				stroke="currentColor"
 				strokeWidth="1.4"
 				strokeLinecap="round"
 				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function SpamIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M8 2.5L14.5 13.5H1.5L8 2.5Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M8 6.5V9.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<circle cx="8" cy="11.5" r="0.75" fill="currentColor" />
+		</svg>
+	);
+}
+function TrashIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="4"
+				y="6"
+				width="8"
+				height="6"
+				rx="1"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6.5 7.5V11"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M9.5 7.5V11"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3 6H13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M6 4H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
 			/>
 		</svg>
 	);
@@ -150,21 +156,20 @@ function CollapseIcon({
 	);
 }
 
-// TODO: point these at your real routes.
 const NAV_ITEMS: NavItem[] = [
-	{ label: "Queue", href: "/main", icon: InboxIcon },
-	{ label: "Resolved", href: "/resolved", icon: ArchiveIcon },
-	{ label: "Patterns", href: "/patterns", icon: PatternIcon },
-	{ label: "Connections", href: "/connections", icon: ConnectionsIcon },
-	{ label: "Settings", href: "/settings", icon: SettingsIcon },
+	{ label: "Open", href: "/main?view=open", icon: InboxIcon, view: "open" },
+	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
+	{ label: "Snoozed", href: "/main?view=snoozed", icon: SnoozedIcon, view: "snoozed" },
+	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
+	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
+	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },
 ];
 
 type SidebarProps = {
-	/** Which nav item to highlight as active. Defaults to "Queue". */
-	activeLabel?: string;
+	activeView?: TicketView | "settings";
 };
 
-export function Sidebar({ activeLabel = "Queue" }: SidebarProps) {
+export function Sidebar({ activeView = "open" }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
 
 	useEffect(() => {
@@ -217,8 +222,8 @@ export function Sidebar({ activeLabel = "Queue" }: SidebarProps) {
 			</div>
 
 			<nav className="flex flex-1 flex-col gap-0.5 px-2 py-2">
-				{NAV_ITEMS.map(({ label, href, icon: Icon }) => {
-					const isActive = label === activeLabel;
+				{NAV_ITEMS.map(({ label, href, icon: Icon, view }) => {
+					const isActive = view === activeView;
 					return (
 						<Link
 							key={label}

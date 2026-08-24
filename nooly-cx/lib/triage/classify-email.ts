@@ -1,9 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emails, type Email } from "@/db/schema";
+import {
+	ACTION_TYPES,
+	isActionType,
+	type ActionType,
+} from "@/app/ticket-queue/action-types";
 import { findCandidateOrders } from "./find-candidate-orders";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
+import { createProposedAction } from "./create-proposed-action";
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
 
@@ -20,7 +26,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 			is_support_request: {
 				type: "boolean",
 				description:
-					"True if this is a genuine customer support issue (WISMO, damage, missing item, discount code problem, subscription issue, refund request, general inquiry). False for marketing, order confirmations/receipts, vendor mail, spam, out-of-office autoreplies, etc.",
+					"True if this is a genuine customer support issue (WISMO, damage, missing item, refund request, general inquiry). False for marketing, order confirmations/receipts, vendor mail, spam, out-of-office autoreplies, etc.",
 			},
 			ignore_reason: {
 				type: ["string", "null"],
@@ -44,8 +50,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 					"refund_request",
 					"wismo",
 					"missing_item",
-					"discount_code_issue",
-					"subscription_issue",
+
 					"general_inquiry",
 					"other",
 					null,
@@ -78,6 +83,17 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 				description:
 					"1-3 sentences on why you made this call. Shown to a human reviewer, so be concrete.",
 			},
+			proposed_action: {
+				type: ["string", "null"],
+				enum: [...ACTION_TYPES, null],
+				description:
+					"Required (non-null) when is_support_request is true. The action a human would confirm. Null when false.",
+			},
+			reply_draft: {
+				type: ["string", "null"],
+				description:
+					"Required (non-null) when is_support_request is true. A ready-to-send plain-text reply to the customer based on the Gmail thread. Warm, concise, 2-6 sentences. Do not invent order numbers, tracking, or refunds already issued. Sign as The Nooly Team. Null when is_support_request is false.",
+			},
 		},
 		required: [
 			"is_support_request",
@@ -88,6 +104,8 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 			"category",
 			"matched_order_id",
 			"order_match_confidence",
+			"proposed_action",
+			"reply_draft",
 		],
 	},
 };
@@ -101,6 +119,8 @@ export interface ClassificationResult {
 	orderMatchConfidence: number | null;
 	confidence: number;
 	reasoning: string;
+	proposedAction: ActionType | null;
+	replyDraft: string | null;
 }
 
 /**
@@ -126,8 +146,19 @@ export async function classifyEmail(emailId: string): Promise<{
 		.where(eq(emails.id, emailId));
 
 	const candidates = await findCandidateOrders(email);
+	const threadEmails = await db
+		.select({
+			fromEmail: emails.fromEmail,
+			fromName: emails.fromName,
+			subject: emails.subject,
+			bodyText: emails.bodyText,
+			receivedAt: emails.receivedAt,
+		})
+		.from(emails)
+		.where(eq(emails.gmailThreadId, email.gmailThreadId))
+		.orderBy(asc(emails.receivedAt));
 
-	const result = await runClassifier(email, candidates);
+	const result = await runClassifier(email, candidates, threadEmails);
 
 	const autoDecide = result.confidence >= AUTO_DECIDE_THRESHOLD;
 
@@ -164,11 +195,23 @@ export async function classifyEmail(emailId: string): Promise<{
 	// triage, mirroring how actions.status gates on approval.
 	if (nextStatus === "linked_to_ticket") {
 		try {
-			await promoteEmailToTicket(emailId, {
+			const ticket = await promoteEmailToTicket(emailId, {
 				category: result.category as any,
 				priority: result.priority,
 				aiCategoryConfidence: result.confidence,
+				aiSummary: result.reasoning,
 			});
+			if (result.proposedAction) {
+				await createProposedAction({
+					ticketId: ticket.id,
+					type: result.proposedAction,
+					replyDraft: result.replyDraft,
+					aiReasoning: result.reasoning,
+					aiConfidence: result.confidence,
+					customerEmail: email.fromEmail,
+					subject: email.subject,
+				});
+			}
 		} catch (err) {
 			// Promotion failed (DB error, transient issue, etc.) — revert to
 			// unclassified rather than leaving a false "linked_to_ticket"
@@ -187,7 +230,8 @@ export async function classifyEmail(emailId: string): Promise<{
 		.where(eq(emails.id, emailId))
 		.limit(1);
 
-	if (!final) throw new Error(`Email ${emailId} not found after classification`);
+	if (!final)
+		throw new Error(`Email ${emailId} not found after classification`);
 
 	return { email: final, classification: result };
 }
@@ -195,16 +239,36 @@ export async function classifyEmail(emailId: string): Promise<{
 async function runClassifier(
 	email: Email,
 	candidates: Awaited<ReturnType<typeof findCandidateOrders>>,
+	threadEmails: {
+		fromEmail: string;
+		fromName: string | null;
+		subject: string | null;
+		bodyText: string | null;
+		receivedAt: Date;
+	}[],
 ): Promise<ClassificationResult> {
+	const threadText = threadEmails
+		.map((message) => {
+			const who = `${message.fromEmail}${message.fromName ? ` (${message.fromName})` : ""}`;
+			return [
+				`[${message.receivedAt.toISOString()}] From: ${who}`,
+				`Subject: ${message.subject ?? "(no subject)"}`,
+				message.bodyText ?? "(no body text)",
+			].join("\n");
+		})
+		.join("\n\n---\n\n");
+
 	const response = await anthropic.messages.create({
 		model: "claude-sonnet-5",
-		max_tokens: 1024,
+		max_tokens: 2048,
 		system:
 			"You triage inbound customer emails for a DTC coffee syrup brand's support inbox. " +
 			"Decide whether each email is a genuine support issue or something to ignore " +
 			"(receipts, marketing, spam, vendor mail, autoreplies). Be conservative: if genuinely " +
 			"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
-			"rather than forcing a high-confidence answer either way.",
+			"rather than forcing a high-confidence answer either way. " +
+			"When it is a support request, also pick the correct proposed_action and write reply_draft " +
+			"from the full Gmail thread. The draft is what an agent would send after approving the action.",
 		tools: [CLASSIFY_TOOL],
 		tool_choice: { type: "tool", name: "submit_classification" },
 		messages: [
@@ -215,6 +279,9 @@ async function runClassifier(
 					`Subject: ${email.subject ?? "(no subject)"}`,
 					"",
 					email.bodyText ?? "(no body text)",
+					"",
+					"--- Full Gmail thread (oldest first) ---",
+					threadText || "(no thread messages)",
 					"",
 					"--- Candidate orders (pick one by id, or null if none fit) ---",
 					candidates.length
@@ -255,5 +322,11 @@ async function runClassifier(
 		orderMatchConfidence: input.order_match_confidence ?? null,
 		confidence: input.confidence,
 		reasoning: input.reasoning,
+		proposedAction: isActionType(input.proposed_action)
+			? input.proposed_action
+			: input.is_support_request
+				? "send_info_reply"
+				: null,
+		replyDraft: input.reply_draft ?? null,
 	};
 }

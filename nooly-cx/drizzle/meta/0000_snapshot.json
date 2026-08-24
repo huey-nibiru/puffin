@@ -1,5 +1,5 @@
 {
-  "id": "e17bdcf8-4550-4c83-ba79-f142f84e81d4",
+  "id": "6ba59710-131b-4442-a6b5-ab823c2f760c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1128,7 +1128,7 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'analyzing'"
+          "default": "'open'"
         },
         "priority": {
           "name": "priority",
@@ -1512,8 +1512,6 @@
         "refund_request",
         "wismo",
         "missing_item",
-        "discount_code_issue",
-        "subscription_issue",
         "general_inquiry",
         "other"
       ]
@@ -1532,12 +1530,11 @@
       "name": "ticket_status",
       "schema": "public",
       "values": [
-        "analyzing",
-        "awaiting_approval",
-        "approved",
-        "rejected",
-        "resolved",
-        "closed"
+        "open",
+        "closed",
+        "snoozed",
+        "spam",
+        "trash"
       ]
     },
     "public.user_role": {

@@ -11,8 +11,13 @@ import type { ActionType } from "./action-types";
 /** Drives the black "NEEDS YOU" pill vs. the quieter status labels. */
 export type QueueStatus = "needs_you" | "waiting" | "not_support" | "reply_only";
 
-export const QUEUE_FILTERS = ["all", "needs_review", "low_risk", "escalations"] as const;
-export type QueueFilter = (typeof QUEUE_FILTERS)[number];
+/** Sidebar views on /main — each maps 1:1 to tickets.status. */
+export const TICKET_VIEWS = ["open", "closed", "snoozed", "spam", "trash"] as const;
+export type TicketView = (typeof TICKET_VIEWS)[number];
+
+export function isTicketView(value: string | undefined): value is TicketView {
+	return TICKET_VIEWS.includes(value as TicketView);
+}
 
 export type QueueTicketItem = {
 	id: string;
@@ -33,8 +38,21 @@ export type QueueTicketItem = {
 export type TicketOrderSummary = {
 	orderNumber: string;
 	status: string;
-	contents: { name: string; quantity: number }[];
+	contents: { name: string; quantity: number; price: number | null }[];
 } | null;
+
+export type CustomerProfile = {
+	name: string | null;
+	email: string;
+	phone: string | null;
+	customerSince: string | null;
+	orderCount: number;
+	mostPopularItem: string | null;
+	tags: string[];
+	ticketCount: number;
+	replacementsSent: number;
+	refundsSent: number;
+};
 
 export type TicketDetail = {
 	id: string;
@@ -46,11 +64,9 @@ export type TicketDetail = {
 	subjectTag: string;
 	customerMessagePreview: string;
 	customerMessageBody: string;
+	customerProfile: CustomerProfile;
 	order: TicketOrderSummary;
-	detectedReason: {
-		summary: string;
-		detail: string;
-	};
+	category: string | null;
 	approvalOutcome: {
 		headline: string;
 		description: string[];

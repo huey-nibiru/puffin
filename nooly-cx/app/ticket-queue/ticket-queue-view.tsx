@@ -1,28 +1,23 @@
-import { getQueueWaitingOnYouCount } from "./queries";
-import { TicketQueueTopBar } from "./ticket-queue-topbar";
 import { TicketQueueList } from "./ticket-queue-list";
 import { TicketDetailPanel } from "./ticket-detail-panel";
-import type { QueueFilter } from "./queue-types";
+import type { TicketView } from "./queue-types";
 
 type TicketQueueViewProps = {
 	selectedTicketId?: string;
-	filter?: QueueFilter;
-	search?: string;
+	view?: TicketView;
 };
 
 /**
- * Drop this into your `/main` (or wherever the queue lives) page component,
- * inside your existing app shell — this renders the queue-specific chrome
- * only (top bar + list + detail), not the outer black sidebar nav.
+ * Queue chrome only (list + detail), not the outer sidebar.
  */
-export async function TicketQueueView({ selectedTicketId, filter = "all", search }: TicketQueueViewProps) {
-	const waitingOnYouCount = await getQueueWaitingOnYouCount();
-
+export async function TicketQueueView({
+	selectedTicketId,
+	view = "open",
+}: TicketQueueViewProps) {
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
-			<TicketQueueTopBar activeFilter={filter} search={search} waitingOnYouCount={waitingOnYouCount} />
 			<div className="flex min-h-0 flex-1">
-				<TicketQueueList selectedTicketId={selectedTicketId} filter={filter} search={search} />
+				<TicketQueueList selectedTicketId={selectedTicketId} view={view} />
 				{selectedTicketId ? (
 					<TicketDetailPanel ticketId={selectedTicketId} />
 				) : (

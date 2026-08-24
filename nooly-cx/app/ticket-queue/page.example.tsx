@@ -3,23 +3,15 @@
 // (auth checks, layout, etc.).
 
 import { TicketQueueView } from "./ticket-queue-view";
-import { QUEUE_FILTERS, type QueueFilter } from "./queue-types";
+import { isTicketView, type TicketView } from "./queue-types";
 
 type PageProps = {
-	searchParams: Promise<{ ticket?: string; filter?: string; q?: string }>;
+	searchParams: Promise<{ ticket?: string; view?: string }>;
 };
 
 export default async function QueuePage({ searchParams }: PageProps) {
 	const params = await searchParams;
-	const filter: QueueFilter = QUEUE_FILTERS.includes(params.filter as QueueFilter)
-		? (params.filter as QueueFilter)
-		: "all";
+	const view: TicketView = isTicketView(params.view) ? params.view : "open";
 
-	return (
-		<TicketQueueView
-			selectedTicketId={params.ticket}
-			filter={filter}
-			search={params.q}
-		/>
-	);
+	return <TicketQueueView selectedTicketId={params.ticket} view={view} />;
 }

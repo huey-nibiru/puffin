@@ -2,25 +2,22 @@ import Link from "next/link";
 import { cn } from "./cn";
 import { formatWaitingSince } from "./format";
 import { WarningTriangleIcon } from "./icons";
-import type { QueueFilter, QueueStatus, QueueTicketItem } from "./queue-types";
+import type { QueueStatus, QueueTicketItem, TicketView } from "./queue-types";
 
 type TicketQueueRowProps = {
 	ticket: QueueTicketItem;
 	isSelected: boolean;
-	filter: QueueFilter;
-	search?: string;
+	view: TicketView;
 };
 
 export function TicketQueueRow({
 	ticket,
 	isSelected,
-	filter,
-	search,
+	view,
 }: TicketQueueRowProps) {
 	const params = new URLSearchParams();
+	params.set("view", view);
 	params.set("ticket", ticket.id);
-	params.set("filter", filter);
-	if (search) params.set("q", search);
 
 	return (
 		<li>
@@ -38,7 +35,7 @@ export function TicketQueueRow({
 						</p>
 						{ticket.orderMatched ? (
 							<span className="shrink-0 font-mono text-[11px] text-zinc-400">
-								#{ticket.ticketNumber}
+								{ticket.ticketNumber}
 							</span>
 						) : (
 							<span className="shrink-0 text-[11px] italic text-zinc-400">

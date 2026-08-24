@@ -1,11 +1,19 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import type { Action, Ticket } from "@/db/schema";
-import type { ActionType } from "./action-types";
+import { actions, ordersCache, tickets, type Action, type Ticket } from "@/db/schema";
+import {
+	ACTION_APPROVAL_DESCRIPTIONS,
+	ACTION_TYPE_LABELS,
+	type ActionType,
+} from "./action-types";
+import { formatCustomerSince } from "./format";
 import type {
-	QueueFilter,
+	CustomerProfile,
 	QueueStatus,
 	QueueTicketItem,
 	TicketDetail,
+	TicketOrderSummary,
+	TicketView,
 } from "./queue-types";
 
 /**
@@ -20,23 +28,61 @@ import type {
  * ─────────────────────────────────────────────────────────────────────────
  */
 
+const NOOLY_WROTE_HEADER =
+	/^On .+ Nooly Syrup\s*<hello@drinknooly\.com>\s*wrote:\s*$/im;
+
+function stripQuotedReplyLines(body: string): string {
+	const headerMatch = NOOLY_WROTE_HEADER.exec(body);
+	const withoutNoolyQuote = headerMatch
+		? body.slice(0, headerMatch.index)
+		: body;
+	return withoutNoolyQuote
+		.split(/\r?\n/)
+		.filter((line) => !line.trimStart().startsWith(">"))
+		.join("\n")
+		.trim();
+}
+
 function pickPendingAction(actions: Action[]): Action | null {
 	const pending = actions.find((action) => action.status === "pending_approval");
 	return pending ?? actions[0] ?? null;
 }
 
 function toQueueStatus(ticket: Ticket, pendingAction: Action | null): QueueStatus {
-	// TODO: replace with real signals once you have them (e.g. a
-	// `requiresHuman` flag on the action, or a `category` column on the
-	// ticket for "not support" routing). This is a reasonable first pass
-	// using only fields we know exist today.
-	if (ticket.status === "awaiting_approval") return "needs_you";
+	if (pendingAction?.status === "pending_approval") return "needs_you";
 	if (pendingAction?.type === "escalate_to_human") return "needs_you";
 	if (pendingAction?.type === "send_info_reply" || pendingAction?.type === "send_tracking_info") {
 		return "reply_only";
 	}
 	if (pendingAction?.type === "no_action_needed") return "not_support";
 	return "waiting";
+}
+
+function toApprovalOutcome(
+	actionType: ActionType | null,
+	orderMatched: boolean,
+): TicketDetail["approvalOutcome"] {
+	const warning = orderMatched
+		? null
+		: {
+				title: "No order match",
+				subtitle: "Confirm the customer manually",
+				why: "We couldn't confidently match this ticket to a Shopify order.",
+			};
+
+	if (!actionType) {
+		return {
+			headline: "No action awaiting approval",
+			description: ["Choose an action to continue."],
+			warning,
+		};
+	}
+
+	return {
+		headline: ACTION_TYPE_LABELS[actionType],
+		description: ACTION_APPROVAL_DESCRIPTIONS[actionType],
+		warning,
+	};
 }
 
 function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
@@ -63,25 +109,11 @@ const ACTION_TYPE_TAG_LABELS: Partial<Record<ActionType, string>> = {
 	no_action_needed: "No action needed",
 };
 
-function matchesFilter(item: QueueTicketItem, filter: QueueFilter): boolean {
-	switch (filter) {
-		case "needs_review":
-			return item.queueStatus === "needs_you";
-		case "escalations":
-			return !item.orderMatched || item.hasWarning;
-		case "low_risk":
-			return item.orderMatched && !item.hasWarning && item.queueStatus !== "needs_you";
-		case "all":
-		default:
-			return true;
-	}
-}
-
 export async function getQueueTickets(
-	filter: QueueFilter = "all",
-	search?: string,
+	view: TicketView = "open",
 ): Promise<QueueTicketItem[]> {
 	const rows = await db.query.tickets.findMany({
+		where: (tickets, { eq }) => eq(tickets.status, view),
 		orderBy: (tickets, { asc }) => [asc(tickets.openedAt)], // "oldest first", per the mockup
 		with: {
 			actions: {
@@ -98,7 +130,7 @@ export async function getQueueTickets(
 
 		return {
 			id: ticket.id,
-			ticketNumber: ticket.id.slice(0, 5), // TODO: swap for a real ticket number column if you add one
+			ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
 			customerName: ticket.customerName,
 			customerEmail: ticket.customerEmail,
 			receivedAt: ticket.openedAt.toISOString(),
@@ -110,22 +142,138 @@ export async function getQueueTickets(
 		};
 	});
 
-	const filtered = items.filter((item) => matchesFilter(item, filter));
-
-	if (!search?.trim()) return filtered;
-
-	const needle = search.trim().toLowerCase();
-	return filtered.filter(
-		(item) =>
-			item.customerName?.toLowerCase().includes(needle) ||
-			item.customerEmail.toLowerCase().includes(needle) ||
-			item.ticketNumber.toLowerCase().includes(needle),
-	);
+	return items;
 }
 
-export async function getQueueWaitingOnYouCount(): Promise<number> {
-	const items = await getQueueTickets("all");
-	return items.filter((item) => item.queueStatus === "needs_you").length;
+type CachedLineItem = {
+	name?: string;
+	quantity?: number;
+	price?: string | number | null;
+};
+
+function toOrderSummary(
+	order:
+		| {
+				orderName: string;
+				financialStatus: string | null;
+				fulfillmentStatus: string | null;
+				lineItems: unknown;
+		  }
+		| null
+		| undefined,
+): TicketOrderSummary {
+	if (!order) return null;
+
+	const items = (order.lineItems ?? []) as CachedLineItem[];
+	const status =
+		order.fulfillmentStatus ?? order.financialStatus ?? "unknown";
+
+	return {
+		orderNumber: order.orderName.replace(/^#/, ""),
+		status: status.replace(/_/g, " "),
+		contents: items
+			.filter((item): item is CachedLineItem & { name: string } => Boolean(item.name?.trim()))
+			.map((item) => {
+				const price = Number(item.price);
+				return {
+					name: item.name.trim(),
+					quantity: item.quantity ?? 1,
+					price: Number.isFinite(price) ? price : null,
+				};
+			}),
+	};
+}
+
+function parseOrderTags(raw: string | null): string[] {
+	if (!raw?.trim()) return [];
+	return raw
+		.split(",")
+		.map((tag) => tag.trim())
+		.filter(Boolean);
+}
+
+async function getCustomerProfile(
+	customerEmail: string,
+	customerName: string | null,
+): Promise<CustomerProfile> {
+	const email = customerEmail.toLowerCase();
+
+	const [orders, ticketRows, replacementRows] = await Promise.all([
+		db
+			.select({
+				phone: ordersCache.phone,
+				tags: ordersCache.tags,
+				refundedAmount: ordersCache.refundedAmount,
+				lineItems: ordersCache.lineItems,
+				shopifyCreatedAt: ordersCache.shopifyCreatedAt,
+			})
+			.from(ordersCache)
+			.where(sql`lower(${ordersCache.email}) = ${email}`),
+		db
+			.select({ id: tickets.id })
+			.from(tickets)
+			.where(sql`lower(${tickets.customerEmail}) = ${email}`),
+		db
+			.select({ ticketId: actions.ticketId })
+			.from(actions)
+			.innerJoin(tickets, eq(actions.ticketId, tickets.id))
+			.where(
+				and(
+					sql`lower(${tickets.customerEmail}) = ${email}`,
+					eq(actions.type, "issue_replacement"),
+					inArray(actions.status, ["approved", "executing", "executed"]),
+				),
+			),
+	]);
+
+	const firstOrderAt = orders.reduce<Date | null>((earliest, order) => {
+		if (!order.shopifyCreatedAt) return earliest;
+		if (!earliest || order.shopifyCreatedAt < earliest) return order.shopifyCreatedAt;
+		return earliest;
+	}, null);
+
+	const latestPhone = [...orders]
+		.sort((a, b) => {
+			const aTime = a.shopifyCreatedAt?.getTime() ?? 0;
+			const bTime = b.shopifyCreatedAt?.getTime() ?? 0;
+			return bTime - aTime;
+		})
+		.find((order) => order.phone)?.phone ?? null;
+
+	const itemCounts = new Map<string, number>();
+	for (const order of orders) {
+		const items = (order.lineItems ?? []) as CachedLineItem[];
+		for (const item of items) {
+			const name = item.name?.trim();
+			if (!name) continue;
+			itemCounts.set(name, (itemCounts.get(name) ?? 0) + (item.quantity ?? 1));
+		}
+	}
+	const mostPopularItem =
+		[...itemCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ??
+		null;
+
+	const tags = [
+		...new Set(orders.flatMap((order) => parseOrderTags(order.tags))),
+	];
+
+	const refundsSent = orders.reduce((sum, order) => {
+		const amount = Number(order.refundedAmount ?? 0);
+		return sum + (Number.isFinite(amount) ? amount : 0);
+	}, 0);
+
+	return {
+		name: customerName,
+		email: customerEmail,
+		phone: latestPhone,
+		customerSince: firstOrderAt ? formatCustomerSince(firstOrderAt.toISOString()) : null,
+		orderCount: orders.length,
+		mostPopularItem,
+		tags,
+		ticketCount: ticketRows.length,
+		replacementsSent: new Set(replacementRows.map((row) => row.ticketId)).size,
+		refundsSent,
+	};
 }
 
 export async function getTicketDetail(ticketId: string): Promise<TicketDetail | null> {
@@ -135,56 +283,58 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 			actions: {
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
 			},
-			// TODO: order: true, replies: true — once those relations exist
+			emails: {
+				orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+			},
+			order: true,
+			replies: {
+				orderBy: (replies, { desc }) => [desc(replies.createdAt)],
+			},
 		},
 	});
 
 	if (!ticket) return null;
 
 	const pendingAction = pickPendingAction(ticket.actions);
-	const orderMatched = Boolean((ticket as { orderId?: string | null }).orderId);
+	const order = toOrderSummary(ticket.order);
+	const orderMatched = Boolean(order);
 
-	// TODO: pull this from the ticket's raw inbound email body once that
-	// column is available (e.g. `ticket.messageBody`). Falling back to the
-	// subject so the panel still renders something meaningful today.
-	const messageBody = (ticket as { messageBody?: string }).messageBody ?? ticket.subject ?? "";
+	// Tickets store gmail_thread_id; body_text lives on the originating
+	// emails row (linked via emails.ticket_id, same Gmail thread).
+	let messageBody = stripQuotedReplyLines(ticket.emails[0]?.bodyText ?? "");
+	if (!messageBody) {
+		const threadEmail = await db.query.emails.findFirst({
+			where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
+			orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+			columns: { bodyText: true },
+		});
+		messageBody = stripQuotedReplyLines(threadEmail?.bodyText ?? "");
+	}
+	if (!messageBody) {
+		messageBody = ticket.subject ?? "";
+	}
+
+	const customerProfile = await getCustomerProfile(
+		ticket.customerEmail,
+		ticket.customerName,
+	);
 
 	return {
 		id: ticket.id,
-		ticketNumber: ticket.id.slice(0, 5),
+		ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
 		customerName: ticket.customerName,
 		customerEmail: ticket.customerEmail,
-		isFirstTimeCustomer: (ticket as { isFirstTimeCustomer?: boolean }).isFirstTimeCustomer ?? false,
+		isFirstTimeCustomer: customerProfile.orderCount <= 1,
 		receivedAt: ticket.openedAt.toISOString(),
 		subjectTag: ticket.subject ?? "General inquiry",
 		customerMessagePreview: messageBody.slice(0, 60),
 		customerMessageBody: messageBody,
-		order: orderMatched
-			? {
-					// TODO: replace with the real orders_cache row
-					orderNumber: ticket.id.slice(0, 5),
-					status: "unknown",
-					contents: [],
-				}
-			: null,
-		detectedReason: {
-			// TODO: this is the AI classifier's output — wire to wherever
-			// that gets persisted (likely a column on `actions`).
-			summary: pendingAction ? (ACTION_TYPE_TAG_LABELS[pendingAction.type] ?? pendingAction.type) : "Needs triage",
-			detail: orderMatched ? "Matched to order" : "No order match",
-		},
-		approvalOutcome: {
-			headline: pendingAction?.type === "escalate_to_human" ? "Needs your judgment" : "Ready to send",
-			description: [],
-			warning: orderMatched
-				? null
-				: {
-						title: "No order match",
-						subtitle: "Confirm the customer manually",
-						why: "We couldn't confidently match this ticket to a Shopify order.",
-					},
-		},
-		replyDraft: (pendingAction as { replyDraft?: string } | null)?.replyDraft ?? null,
+		customerProfile,
+		order,
+		category: ticket.category,
+		approvalOutcome: toApprovalOutcome(pendingAction?.type ?? null, orderMatched),
+		replyDraft:
+			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
 		selectedActionType: pendingAction?.type ?? null,
 		actionId: pendingAction?.id ?? null,
 		slaLabel: null, // TODO: compute from your SLA target once you track one

@@ -1,13 +1,13 @@
 import { TicketQueueView } from "@/app/ticket-queue/ticket-queue-view";
-import {
-	QUEUE_FILTERS,
-	type QueueFilter,
-} from "@/app/ticket-queue/queue-types";
+import { isTicketView, type TicketView } from "@/app/ticket-queue/queue-types";
 import { auth } from "@/lib/auth";
 import { Sidebar } from "@/app/ticket-queue/sidebar";
 
 type MainPageProps = {
-	searchParams: Promise<{ ticket?: string; filter?: string; q?: string }>;
+	searchParams: Promise<{
+		ticket?: string;
+		view?: string;
+	}>;
 };
 
 export default async function MainPage({ searchParams }: MainPageProps) {
@@ -24,23 +24,15 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 	}
 
 	const params = await searchParams;
-	const filter: QueueFilter = QUEUE_FILTERS.includes(
-		params.filter as QueueFilter,
-	)
-		? (params.filter as QueueFilter)
-		: "all";
+	const view: TicketView = isTicketView(params.view) ? params.view : "open";
 
 	return (
 		<div className="flex h-screen bg-[#FAF7EF] font-sans">
-			<Sidebar activeLabel="Queue" />
+			<Sidebar activeView={view} />
 
 			<div className="flex min-h-0 flex-1 flex-col">
 				<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
-					<TicketQueueView
-						selectedTicketId={params.ticket}
-						filter={filter}
-						search={params.q}
-					/>
+					<TicketQueueView selectedTicketId={params.ticket} view={view} />
 				</main>
 			</div>
 		</div>
