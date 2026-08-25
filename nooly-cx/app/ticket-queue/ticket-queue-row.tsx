@@ -26,7 +26,7 @@ export function TicketQueueRow({
 				className={cn(
 					"block border-b border-zinc-100 py-3 pl-3.5 pr-4 transition-colors last:border-b-0",
 					getRailClass(ticket),
-					isSelected ? "bg-zinc-50" : "hover:bg-zinc-50/60",
+					isSelected ? "bg-zinc-200" : "hover:bg-zinc-50/60",
 				)}>
 				<div className="flex items-start justify-between gap-3">
 					<div className="flex min-w-0 items-baseline gap-2">
