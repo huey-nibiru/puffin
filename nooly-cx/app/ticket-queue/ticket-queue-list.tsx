@@ -14,7 +14,7 @@ export async function TicketQueueList({
 	const tickets = await getQueueTickets(view);
 
 	return (
-		<div className="flex h-full w-full max-w-[380px] shrink-0 flex-col border-r border-zinc-200 bg-white">
+		<div className="flex h-full w-[380px] shrink-0 flex-col border-r border-zinc-200 bg-white">
 			<div className="flex items-center justify-between px-4 py-2.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 				<span>Queue · {tickets.length}</span>
 				<span>Oldest first</span>

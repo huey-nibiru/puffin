@@ -6,13 +6,14 @@ import {
 	ACTION_TYPE_LABELS,
 	type ActionType,
 } from "./action-types";
-import { formatCustomerSince } from "./format";
+import { formatCustomerSince, getLatestMessage } from "./format";
 import type {
 	CustomerProfile,
 	QueueStatus,
 	QueueTicketItem,
 	TicketDetail,
 	TicketOrderSummary,
+	TicketThreadMessage,
 	TicketView,
 } from "./queue-types";
 
@@ -314,6 +315,14 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		messageBody = ticket.subject ?? "";
 	}
 
+	let inboundEmails = ticket.emails;
+	if (inboundEmails.length === 0) {
+		inboundEmails = await db.query.emails.findMany({
+			where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
+			orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+		});
+	}
+
 	const customerProfile = await getCustomerProfile(
 		ticket.customerEmail,
 		ticket.customerName,
@@ -329,6 +338,12 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		subjectTag: ticket.subject ?? "General inquiry",
 		customerMessagePreview: messageBody.slice(0, 60),
 		customerMessageBody: messageBody,
+		messages: toThreadMessages(
+			inboundEmails,
+			ticket.replies,
+			messageBody,
+			ticket.openedAt,
+		),
 		customerProfile,
 		order,
 		category: ticket.category,
@@ -339,4 +354,55 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		actionId: pendingAction?.id ?? null,
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
+}
+
+function toThreadMessages(
+	inboundEmails: { id: string; bodyText: string | null; receivedAt: Date }[],
+	ticketReplies: {
+		id: string;
+		status: string;
+		bodyText: string | null;
+		sentAt: Date | null;
+		createdAt: Date;
+	}[],
+	fallbackBody: string,
+	openedAt: Date,
+): TicketThreadMessage[] {
+	const messages: TicketThreadMessage[] = [];
+
+	for (const email of inboundEmails) {
+		const body =
+			getLatestMessage(email.bodyText) ||
+			stripQuotedReplyLines(email.bodyText ?? "");
+		if (!body) continue;
+		messages.push({
+			id: email.id,
+			role: "customer",
+			body,
+			sentAt: email.receivedAt.toISOString(),
+		});
+	}
+
+	for (const reply of ticketReplies) {
+		if (reply.status !== "sent" || !reply.bodyText?.trim()) continue;
+		messages.push({
+			id: reply.id,
+			role: "support",
+			body: reply.bodyText,
+			sentAt: (reply.sentAt ?? reply.createdAt).toISOString(),
+		});
+	}
+
+	messages.sort((a, b) => a.sentAt.localeCompare(b.sentAt));
+
+	if (messages.length === 0 && fallbackBody) {
+		messages.push({
+			id: "fallback",
+			role: "customer",
+			body: fallbackBody,
+			sentAt: openedAt.toISOString(),
+		});
+	}
+
+	return messages;
 }

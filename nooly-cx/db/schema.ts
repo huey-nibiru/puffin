@@ -56,7 +56,7 @@ export const emailIgnoreReasonEnum = pgEnum("email_ignore_reason", [
 ]);
 
 // Why the customer emailed in. Kept close to the categories called out in
-// the sprint plan (damage, WISMO, refund request, missing items, general inquiry).
+// the sprint plan (damage, WISMO, refund request, missing items, general).
 export const ticketCategoryEnum = pgEnum("ticket_category", [
 	"damaged_item",
 	"refund_request",

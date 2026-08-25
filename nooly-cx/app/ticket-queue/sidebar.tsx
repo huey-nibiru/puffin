@@ -158,8 +158,8 @@ function CollapseIcon({
 
 const NAV_ITEMS: NavItem[] = [
 	{ label: "Open", href: "/main?view=open", icon: InboxIcon, view: "open" },
-	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
 	{ label: "Snoozed", href: "/main?view=snoozed", icon: SnoozedIcon, view: "snoozed" },
+	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
 	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
 	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
 	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },

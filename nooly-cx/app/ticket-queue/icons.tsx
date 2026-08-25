@@ -71,3 +71,16 @@ export function SparkleIcon({ className }: IconProps) {
 		</svg>
 	);
 }
+
+export function SendIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M2.5 8L13.5 2.5L8.5 13.5L7.5 9L2.5 8Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}

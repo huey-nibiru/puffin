@@ -65,3 +65,31 @@ export function formatCurrency(amount: number, currency = "USD"): string {
 		minimumFractionDigits: 2,
 	}).format(amount);
 }
+
+/** Latest customer-written body, with quoted thread history stripped. */
+export function getLatestMessage(body: string | null | undefined): string {
+	if (!body) return "";
+
+	const quoteStartPatterns = [
+		/^[ \t]*>.*$/m,
+		/^[ \t]*On .{0,150} wrote:[ \t]*$/m,
+		/^[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}/im,
+		/^[ \t]*From:[ \t].+\n(?:[ \t]*Sent|[ \t]*Date):/im,
+	];
+
+	let cutIndex = body.length;
+	for (const pattern of quoteStartPatterns) {
+		const match = body.match(pattern);
+		if (match && match.index !== undefined && match.index < cutIndex) {
+			cutIndex = match.index;
+		}
+	}
+
+	let latest = body.slice(0, cutIndex).trimEnd();
+	latest = latest.replace(
+		/\n?[ \t]*Sent from my (iPhone|iPad|Android|Galaxy|Samsung)[^\n]*$/i,
+		"",
+	);
+
+	return latest.trim();
+}

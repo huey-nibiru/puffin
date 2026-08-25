@@ -54,6 +54,13 @@ export type CustomerProfile = {
 	refundsSent: number;
 };
 
+export type TicketThreadMessage = {
+	id: string;
+	role: "customer" | "support";
+	body: string;
+	sentAt: string;
+};
+
 export type TicketDetail = {
 	id: string;
 	ticketNumber: string;
@@ -64,6 +71,7 @@ export type TicketDetail = {
 	subjectTag: string;
 	customerMessagePreview: string;
 	customerMessageBody: string;
+	messages: TicketThreadMessage[];
 	customerProfile: CustomerProfile;
 	order: TicketOrderSummary;
 	category: string | null;

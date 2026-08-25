@@ -52,10 +52,7 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 		"We'll look up tracking for the matched order.",
 		"Then we'll send the reply above.",
 	],
-	send_info_reply: [
-		"No store change.",
-		"We'll send the reply above.",
-	],
+	send_info_reply: ["No store change.", "We'll send the reply above."],
 	escalate_to_human: [
 		"Nothing will run automatically.",
 		"You'll handle this ticket yourself.",

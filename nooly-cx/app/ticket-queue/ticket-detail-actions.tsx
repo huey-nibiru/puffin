@@ -90,7 +90,7 @@ export function TicketDetailActions({
 	return (
 		<div className="sticky bottom-0 border-t border-zinc-200 bg-white">
 			{mode === "editing_reply" && (
-				<div className="border-b border-zinc-200 bg-zinc-50 px-6 py-4">
+				<div className="border-b border-zinc-200 bg-zinc-50 px-5 py-4">
 					<textarea
 						value={draft}
 						onChange={(event) => setDraft(event.target.value)}
@@ -117,7 +117,7 @@ export function TicketDetailActions({
 			)}
 
 			{mode === "choosing_action" && (
-				<div className="border-b border-zinc-200 bg-white px-6 py-3">
+				<div className="border-b border-zinc-200 bg-white px-5 py-3">
 					<p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 						Choose a different action
 					</p>
