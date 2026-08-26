@@ -114,7 +114,6 @@ export const actionTypeEnum = pgEnum("action_type", [
 	"send_tracking_info",
 	"send_info_reply", // no account changes, just an informational reply
 	"escalate_to_human",
-	"no_action_needed",
 	"other",
 ]);
 

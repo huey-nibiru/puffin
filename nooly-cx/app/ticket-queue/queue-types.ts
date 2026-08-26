@@ -9,7 +9,7 @@ import type { ActionType } from "./action-types";
  */
 
 /** Drives the black "NEEDS YOU" pill vs. the quieter status labels. */
-export type QueueStatus = "needs_you" | "waiting" | "not_support" | "reply_only";
+export type QueueStatus = "needs_you" | "waiting" | "reply_only";
 
 /** Sidebar views on /main — each maps 1:1 to tickets.status. */
 export const TICKET_VIEWS = ["open", "closed", "snoozed", "spam", "trash"] as const;

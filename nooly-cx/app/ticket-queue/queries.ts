@@ -55,7 +55,6 @@ function toQueueStatus(ticket: Ticket, pendingAction: Action | null): QueueStatu
 	if (pendingAction?.type === "send_info_reply" || pendingAction?.type === "send_tracking_info") {
 		return "reply_only";
 	}
-	if (pendingAction?.type === "no_action_needed") return "not_support";
 	return "waiting";
 }
 
@@ -129,7 +128,6 @@ const ACTION_TYPE_TAG_LABELS: Partial<Record<ActionType, string>> = {
 	send_tracking_info: "Send tracking",
 	send_info_reply: "Send info reply",
 	escalate_to_human: "Send to you",
-	no_action_needed: "No action needed",
 };
 
 export async function getQueueTickets(

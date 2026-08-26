@@ -75,10 +75,7 @@ function getRailClass(ticket: QueueTicketItem) {
 	if (ticket.hasWarning) {
 		return "border-l-[3px] border-dashed border-red-400 shadow-[inset_10px_0_16px_-12px_rgba(248,113,113,0.9)]";
 	}
-	if (
-		ticket.queueStatus === "not_support" ||
-		ticket.queueStatus === "reply_only"
-	) {
+	if (ticket.queueStatus === "reply_only") {
 		return "border-l-[3px] border-transparent";
 	}
 	return "border-l-[3px] border-[#D9F24A] shadow-[inset_10px_0_16px_-12px_rgba(217,242,74,0.9)]";
@@ -95,7 +92,6 @@ function StatusLabel({ status }: { status: QueueStatus }) {
 
 	const label: Record<Exclude<QueueStatus, "needs_you">, string> = {
 		waiting: "Waiting",
-		not_support: "Not support",
 		reply_only: "Reply only",
 	};
 
