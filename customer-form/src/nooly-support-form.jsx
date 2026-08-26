@@ -14,6 +14,7 @@ import {
 const INK = "#171512";
 const CREAM = "#FAF7EF";
 const YELLOW = "#F5D949";
+const TICKETS_API = "/api/tickets";
 
 const CATEGORIES = [
   { id: "damaged_item", label: "Damaged item", icon: PackageX },
@@ -45,17 +46,10 @@ function Drip({ n = 7 }) {
   );
 }
 
-function genTicketId() {
-  const now = new Date();
-  const y = String(now.getFullYear()).slice(2);
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `NCX-${y}${m}-${rand}`;
-}
-
 export default function NoolySupportForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
   const [category, setCategory] = useState(null);
   const [body, setBody] = useState("");
   const [files, setFiles] = useState([]);
@@ -99,19 +93,40 @@ export default function NoolySupportForm() {
     return Object.keys(e).length === 0;
   };
 
-  const handleSubmit = (evt) => {
+  const handleSubmit = async (evt) => {
     evt.preventDefault();
     if (!validate()) return;
     setSubmitting(true);
-    setTimeout(() => {
+    setErrors({});
+    try {
+      const response = await fetch(TICKETS_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          email,
+          orderNumber,
+          category,
+          body,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ticketNumber) {
+        setErrors({ submit: data.error || "Could not send ticket. Try again." });
+        return;
+      }
+      setTicketId(data.ticketNumber);
+    } catch {
+      setErrors({ submit: "Could not send ticket. Try again." });
+    } finally {
       setSubmitting(false);
-      setTicketId(genTicketId());
-    }, 900);
+    }
   };
 
   const reset = () => {
     setName("");
     setEmail("");
+    setOrderNumber("");
     setCategory(null);
     setBody("");
     setFiles([]);
@@ -241,6 +256,31 @@ export default function NoolySupportForm() {
                 </p>
               )}
             </div>
+          </div>
+
+          {/* Order number */}
+          <div className="mb-5">
+            <label
+              className="block uppercase text-xs font-bold tracking-widest mb-2"
+              style={{ color: INK }}
+            >
+              Order number
+              <span className="normal-case font-normal opacity-50 tracking-normal">
+                {" "}
+                (optional — found in your confirmation email)
+              </span>
+            </label>
+            <input
+              type="text"
+              value={orderNumber}
+              onChange={(e) => setOrderNumber(e.target.value)}
+              placeholder="#NOOLY-10482"
+              className="w-full rounded-xl px-4 py-3 text-sm outline-none border-2 bg-white"
+              style={{
+                borderColor: "rgba(23,21,18,0.15)",
+                color: INK,
+              }}
+            />
           </div>
 
           {/* Category */}
@@ -373,6 +413,12 @@ export default function NoolySupportForm() {
               </ul>
             )}
           </div>
+
+          {errors.submit && (
+            <p className="text-xs mb-3" style={{ color: "#C1443B" }}>
+              {errors.submit}
+            </p>
+          )}
 
           <button
             type="submit"

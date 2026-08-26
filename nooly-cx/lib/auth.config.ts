@@ -23,8 +23,10 @@ export const authConfig = {
 			const isPublic =
 				pathname === "/" ||
 				pathname === "/no-access" ||
+				pathname === "/support" ||
 				pathname.startsWith("/api/auth") ||
-				pathname.startsWith("/api/cron");
+				pathname.startsWith("/api/cron") ||
+				pathname.startsWith("/api/tickets");
 			if (isPublic) return true;
 			return !!auth?.user;
 		},

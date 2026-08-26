@@ -135,7 +135,7 @@ export async function getQueueTickets(
 ): Promise<QueueTicketItem[]> {
 	const rows = await db.query.tickets.findMany({
 		where: (tickets, { eq }) => eq(tickets.status, view),
-		orderBy: (tickets, { asc }) => [asc(tickets.openedAt)], // "oldest first", per the mockup
+		orderBy: (tickets, { desc }) => [desc(tickets.openedAt)],
 		with: {
 			actions: {
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],

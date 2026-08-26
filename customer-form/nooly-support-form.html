@@ -429,18 +429,13 @@
     }
   };
 
-  const genTicketId = () => {
-    const now = new Date();
-    const y = String(now.getFullYear()).slice(2);
-    const m = String(now.getMonth() + 1).padStart(2, "0");
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    return `NCX-${y}${m}-${rand}`;
-  };
+  const TICKETS_API = "http://localhost:3000/api/tickets";
 
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = document.getElementById("name").value.trim();
     const email = document.getElementById("email").value.trim();
+    const orderNumber = document.getElementById("orderNumber").value.trim();
     const body = document.getElementById("body").value.trim();
     let valid = true;
 
@@ -456,13 +451,26 @@
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Sending...";
-    setTimeout(() => {
-      document.getElementById("ticketId").textContent = genTicketId();
+    try {
+      const response = await fetch(TICKETS_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, orderNumber, category: selectedCategory, body }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ticketNumber) {
+        showError("body", data.error || "Could not send ticket. Try again.");
+        return;
+      }
+      document.getElementById("ticketId").textContent = data.ticketNumber;
       document.getElementById("formScreen").style.display = "none";
       document.getElementById("confirmScreen").classList.add("show");
+    } catch {
+      showError("body", "Could not send ticket. Try again.");
+    } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = "Send ticket";
-    }, 900);
+    }
   });
 
   document.getElementById("againBtn").addEventListener("click", () => {
