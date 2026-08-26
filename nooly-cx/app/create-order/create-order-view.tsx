@@ -2,7 +2,15 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Image from "next/image";
-import { CATALOG, FLAVOR_PRICE, FLAVORS, PUMP_PRICE, STOCK_UP_TIERS, SYRUP_PUMP, type CatalogProduct } from "./catalog";
+import {
+	CATALOG,
+	FLAVOR_PRICE,
+	FLAVORS,
+	PUMP_PRICE,
+	STOCK_UP_TIERS,
+	SYRUP_PUMP,
+	type CatalogProduct,
+} from "./catalog";
 import { createOrderLink, type OrderLinkDraft } from "./create-order-link";
 import { calculateOrderTotals, formatMoney } from "./pricing";
 
@@ -21,7 +29,8 @@ export function CreateOrderView() {
 	const [isPending, startTransition] = useTransition();
 
 	const bottleCount = useMemo(
-		() => FLAVORS.reduce((sum, product) => sum + (quantities[product.id] ?? 0), 0),
+		() =>
+			FLAVORS.reduce((sum, product) => sum + (quantities[product.id] ?? 0), 0),
 		[quantities],
 	);
 	const pumpCount = quantities[SYRUP_PUMP.id] ?? 0;
@@ -84,8 +93,8 @@ export function CreateOrderView() {
 				</p>
 			</div>
 
-			<div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row">
-				<div className="flex-1 px-6 py-6 sm:px-10">
+			<div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+				<div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 pb-24 sm:px-10 sm:pb-28">
 					<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 						Flavors · {formatMoney(FLAVOR_PRICE)} each
 					</p>
@@ -113,8 +122,8 @@ export function CreateOrderView() {
 					</div>
 				</div>
 
-				<aside className="w-full shrink-0 border-t border-zinc-200 bg-white lg:w-[360px] lg:border-l lg:border-t-0">
-					<div className="sticky top-0 space-y-6 px-6 py-6">
+				<aside className="w-full shrink-0 overflow-y-auto border-t border-zinc-200 bg-white lg:h-full lg:w-[360px] lg:border-l lg:border-t-0">
+					<div className="space-y-6 px-6 py-6">
 						<div>
 							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 								Stock Up
@@ -279,7 +288,9 @@ function ProductCard({
 				<div className="flex items-start justify-between gap-3">
 					<div>
 						<p className="text-sm font-semibold text-black">{product.name}</p>
-						<p className="mt-0.5 text-sm text-zinc-500">{formatMoney(product.price)}</p>
+						<p className="mt-0.5 text-sm text-zinc-500">
+							{formatMoney(product.price)}
+						</p>
 					</div>
 					<div className="flex items-center gap-2">
 						<button
