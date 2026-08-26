@@ -62,6 +62,7 @@ function toQueueStatus(ticket: Ticket, pendingAction: Action | null): QueueStatu
 function toApprovalOutcome(
 	actionType: ActionType | null,
 	orderMatched: boolean,
+	refundPercent: number | null,
 ): TicketDetail["approvalOutcome"] {
 	const warning = orderMatched
 		? null
@@ -79,11 +80,35 @@ function toApprovalOutcome(
 		};
 	}
 
+	if (actionType === "issue_refund") {
+		const percent = refundPercent ?? 100;
+		const refundLine =
+			percent === 100
+				? "A full refund will be issued on the matched Shopify order."
+				: percent === 0
+					? "A 0% refund will be recorded — confirm this is intentional."
+					: `A ${percent}% refund will be issued on the matched Shopify order.`;
+		return {
+			headline: ACTION_TYPE_LABELS[actionType],
+			description: [refundLine, "Then we'll send the reply above."],
+			warning,
+		};
+	}
+
 	return {
 		headline: ACTION_TYPE_LABELS[actionType],
 		description: ACTION_APPROVAL_DESCRIPTIONS[actionType],
 		warning,
 	};
+}
+
+function parseRefundPercent(payload: unknown): number | null {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return null;
+	}
+	const value = (payload as { refundPercent?: unknown }).refundPercent;
+	if (typeof value !== "number" || !Number.isFinite(value)) return null;
+	return Math.min(100, Math.max(0, Math.round(value)));
 }
 
 function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
@@ -101,9 +126,6 @@ function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
 const ACTION_TYPE_TAG_LABELS: Partial<Record<ActionType, string>> = {
 	issue_refund: "Issue refund",
 	issue_replacement: "Send replacement",
-	resend_item: "Resend item",
-	apply_discount_code: "Apply discount",
-	fix_discount_code: "Fix discount code",
 	send_tracking_info: "Send tracking",
 	send_info_reply: "Send info reply",
 	escalate_to_human: "Send to you",
@@ -299,6 +321,10 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 	const pendingAction = pickPendingAction(ticket.actions);
 	const order = toOrderSummary(ticket.order);
 	const orderMatched = Boolean(order);
+	const refundPercent =
+		pendingAction?.type === "issue_refund"
+			? parseRefundPercent(pendingAction.payload)
+			: null;
 
 	// Tickets store gmail_thread_id; body_text lives on the originating
 	// emails row (linked via emails.ticket_id, same Gmail thread).
@@ -347,11 +373,16 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		customerProfile,
 		order,
 		category: ticket.category,
-		approvalOutcome: toApprovalOutcome(pendingAction?.type ?? null, orderMatched),
+		approvalOutcome: toApprovalOutcome(
+			pendingAction?.type ?? null,
+			orderMatched,
+			refundPercent,
+		),
 		replyDraft:
 			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
 		selectedActionType: pendingAction?.type ?? null,
 		actionId: pendingAction?.id ?? null,
+		refundPercent,
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
 }

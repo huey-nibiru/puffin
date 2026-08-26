@@ -8,6 +8,7 @@ type DetectedReasonCardClientProps = {
 	actionId: string | null;
 	selectedActionType: ActionType | null;
 	category: string | null;
+	refundPercent: number | null;
 };
 
 export function DetectedReasonCardClient(props: DetectedReasonCardClientProps) {
@@ -17,6 +18,7 @@ export function DetectedReasonCardClient(props: DetectedReasonCardClientProps) {
 			actionId={props.actionId}
 			selectedActionType={props.selectedActionType}
 			category={props.category}
+			refundPercent={props.refundPercent}
 		/>
 	);
 }

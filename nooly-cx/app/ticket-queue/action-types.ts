@@ -1,9 +1,6 @@
 export const ACTION_TYPES = [
 	"issue_refund",
 	"issue_replacement",
-	"resend_item",
-	"apply_discount_code",
-	"fix_discount_code",
 	"send_tracking_info",
 	"send_info_reply",
 	"escalate_to_human",
@@ -16,9 +13,6 @@ export type ActionType = (typeof ACTION_TYPES)[number];
 export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
 	issue_refund: "Issue refund",
 	issue_replacement: "Issue replacement",
-	resend_item: "Resend item",
-	apply_discount_code: "Apply discount code",
-	fix_discount_code: "Fix discount code",
 	send_tracking_info: "Send tracking info",
 	send_info_reply: "Send info reply",
 	escalate_to_human: "Escalate to human",
@@ -34,18 +28,6 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 	],
 	issue_replacement: [
 		"A replacement will be created for the matched order.",
-		"Then we'll send the reply above.",
-	],
-	resend_item: [
-		"The item will be resent from the matched order.",
-		"Then we'll send the reply above.",
-	],
-	apply_discount_code: [
-		"A discount code will be applied for this customer.",
-		"Then we'll send the reply above.",
-	],
-	fix_discount_code: [
-		"We'll correct the discount code on their order or account.",
 		"Then we'll send the reply above.",
 	],
 	send_tracking_info: [

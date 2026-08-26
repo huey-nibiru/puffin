@@ -10,7 +10,7 @@ type NavItem = {
 	label: string;
 	href: string;
 	icon: (props: { className?: string }) => React.ReactNode;
-	view?: TicketView | "settings";
+	view?: TicketView | "settings" | "create-order";
 };
 
 function InboxIcon({ className }: { className?: string }) {
@@ -136,6 +136,34 @@ function SettingsIcon({ className }: { className?: string }) {
 	);
 }
 
+function CreateOrderIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="3"
+				y="2.5"
+				width="10"
+				height="11"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6 8H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M8 6V10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 function CollapseIcon({
 	className,
 	collapsed,
@@ -162,11 +190,12 @@ const NAV_ITEMS: NavItem[] = [
 	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
 	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
 	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
+	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
 	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },
 ];
 
 type SidebarProps = {
-	activeView?: TicketView | "settings";
+	activeView?: TicketView | "settings" | "create-order";
 };
 
 export function Sidebar({ activeView = "open" }: SidebarProps) {

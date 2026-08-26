@@ -1,0 +1,308 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Image from "next/image";
+import { CATALOG, FLAVOR_PRICE, FLAVORS, PUMP_PRICE, STOCK_UP_TIERS, SYRUP_PUMP, type CatalogProduct } from "./catalog";
+import { createOrderLink, type OrderLinkDraft } from "./create-order-link";
+import { calculateOrderTotals, formatMoney } from "./pricing";
+
+function todayIsoDate() {
+	const now = new Date();
+	const month = String(now.getMonth() + 1).padStart(2, "0");
+	const day = String(now.getDate()).padStart(2, "0");
+	return `${now.getFullYear()}-${month}-${day}`;
+}
+
+export function CreateOrderView() {
+	const [quantities, setQuantities] = useState<Record<string, number>>({});
+	const [stockUp, setStockUp] = useState(false);
+	const [firstShipDate, setFirstShipDate] = useState(todayIsoDate);
+	const [status, setStatus] = useState<string | null>(null);
+	const [isPending, startTransition] = useTransition();
+
+	const bottleCount = useMemo(
+		() => FLAVORS.reduce((sum, product) => sum + (quantities[product.id] ?? 0), 0),
+		[quantities],
+	);
+	const pumpCount = quantities[SYRUP_PUMP.id] ?? 0;
+	const totals = calculateOrderTotals(bottleCount, pumpCount, stockUp);
+	const hasItems = bottleCount + pumpCount > 0;
+
+	function setQuantity(productId: string, next: number) {
+		setQuantities((current) => ({
+			...current,
+			[productId]: Math.max(0, next),
+		}));
+		setStatus(null);
+	}
+
+	function handleCreateLink() {
+		if (!hasItems) return;
+
+		const draft: OrderLinkDraft = {
+			items: CATALOG.filter((product) => (quantities[product.id] ?? 0) > 0).map(
+				(product) => ({
+					id: product.id,
+					handle: product.handle,
+					name: product.name,
+					quantity: quantities[product.id] ?? 0,
+					unitPrice: product.price,
+					kind: product.kind,
+					shopifyProductId: product.shopifyProductId,
+					shopifyVariantId: product.shopifyVariantId,
+				}),
+			),
+			stockUp,
+			firstShipDate: stockUp ? firstShipDate : null,
+			bottleCount: totals.bottleCount,
+			discountPercent: totals.discountPercent,
+			bottlesSubtotal: totals.bottlesSubtotal,
+			discountAmount: totals.discountAmount,
+			pumpTotal: totals.pumpTotal,
+			total: totals.total,
+		};
+
+		setStatus(null);
+		startTransition(async () => {
+			const result = await createOrderLink(draft);
+			setStatus(result.message);
+		});
+	}
+
+	return (
+		<div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#FAF7EF]">
+			<div className="border-b border-zinc-200/80 bg-[#FAF7EF] px-6 py-5 sm:px-10">
+				<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+					Shopify draft
+				</p>
+				<h1 className="mt-1 text-2xl font-bold tracking-tight text-black">
+					Create order
+				</h1>
+				<p className="mt-1 max-w-xl text-sm text-zinc-500">
+					Build a customer checkout from Nooly flavors. Stock Up ships every
+					three months from the first ship date.
+				</p>
+			</div>
+
+			<div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row">
+				<div className="flex-1 px-6 py-6 sm:px-10">
+					<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+						Flavors · {formatMoney(FLAVOR_PRICE)} each
+					</p>
+					<div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+						{FLAVORS.map((product) => (
+							<ProductCard
+								key={product.id}
+								product={product}
+								quantity={quantities[product.id] ?? 0}
+								onQuantityChange={(next) => setQuantity(product.id, next)}
+							/>
+						))}
+					</div>
+
+					<p className="mt-10 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+						Add-on · not eligible for Stock Up
+					</p>
+					<div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+						<ProductCard
+							product={SYRUP_PUMP}
+							quantity={pumpCount}
+							onQuantityChange={(next) => setQuantity(SYRUP_PUMP.id, next)}
+							badge="No bundle discount"
+						/>
+					</div>
+				</div>
+
+				<aside className="w-full shrink-0 border-t border-zinc-200 bg-white lg:w-[360px] lg:border-l lg:border-t-0">
+					<div className="sticky top-0 space-y-6 px-6 py-6">
+						<div>
+							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+								Stock Up
+							</p>
+							<button
+								type="button"
+								onClick={() => {
+									setStockUp((on) => !on);
+									setStatus(null);
+								}}
+								className={`mt-2 flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
+									stockUp
+										? "border-black bg-[#F5D949]"
+										: "border-zinc-200 bg-zinc-50 hover:bg-zinc-100"
+								}`}>
+								<div>
+									<p className="text-sm font-semibold text-black">
+										Auto-ship every 3 months
+									</p>
+									<p className="mt-0.5 text-[12px] text-zinc-600">
+										Discount applies to bottles only — the pump is excluded.
+									</p>
+								</div>
+								<span
+									className={`ml-3 h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors ${
+										stockUp ? "bg-black" : "bg-zinc-300"
+									}`}>
+									<span
+										className={`block h-5 w-5 rounded-full bg-white transition-transform ${
+											stockUp ? "translate-x-4" : "translate-x-0"
+										}`}
+									/>
+								</span>
+							</button>
+
+							{stockUp && (
+								<label className="mt-3 block">
+									<span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+										First ship date
+									</span>
+									<input
+										type="date"
+										value={firstShipDate}
+										onChange={(event) => setFirstShipDate(event.target.value)}
+										className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-black outline-none focus:border-zinc-400"
+									/>
+								</label>
+							)}
+
+							<ul className="mt-3 space-y-1 text-[12px] text-zinc-500">
+								{STOCK_UP_TIERS.map((tier) => (
+									<li
+										key={tier.bottles}
+										className={
+											stockUp && totals.discountPercent === tier.percent
+												? "font-semibold text-black"
+												: ""
+										}>
+										{tier.bottles} bottles · {tier.percent}% off bottles
+									</li>
+								))}
+							</ul>
+						</div>
+
+						<div>
+							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+								Order summary
+							</p>
+							<div className="mt-2 space-y-2 text-sm">
+								<div className="flex justify-between text-zinc-600">
+									<span>
+										Bottles · {totals.bottleCount} × {formatMoney(FLAVOR_PRICE)}
+									</span>
+									<span>{formatMoney(totals.bottlesSubtotal)}</span>
+								</div>
+								{stockUp && (
+									<div className="flex justify-between text-zinc-600">
+										<span>
+											Stock Up · {totals.discountPercent}% off bottles
+										</span>
+										<span>
+											{totals.discountAmount > 0
+												? `−${formatMoney(totals.discountAmount)}`
+												: formatMoney(0)}
+										</span>
+									</div>
+								)}
+								<div className="flex justify-between text-zinc-600">
+									<span>
+										Pump · {totals.pumpCount} × {formatMoney(PUMP_PRICE)}
+									</span>
+									<span>{formatMoney(totals.pumpTotal)}</span>
+								</div>
+								<div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-semibold text-black">
+									<span>Total</span>
+									<span>{formatMoney(totals.total)}</span>
+								</div>
+							</div>
+							{stockUp && bottleCount > 0 && bottleCount < 2 && (
+								<p className="mt-2 text-[12px] text-zinc-500">
+									Add a second bottle to unlock 5% off.
+								</p>
+							)}
+						</div>
+
+						<div>
+							<button
+								type="button"
+								onClick={handleCreateLink}
+								disabled={!hasItems || isPending}
+								className="w-full rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-40">
+								{isPending ? "Creating link…" : "Create order link"}
+							</button>
+							{status && (
+								<p className="mt-3 text-[13px] leading-relaxed text-zinc-600">
+									{status}
+								</p>
+							)}
+						</div>
+					</div>
+				</aside>
+			</div>
+		</div>
+	);
+}
+
+function ProductCard({
+	product,
+	quantity,
+	onQuantityChange,
+	badge,
+}: {
+	product: CatalogProduct;
+	quantity: number;
+	onQuantityChange: (next: number) => void;
+	badge?: string;
+}) {
+	const selected = quantity > 0;
+
+	return (
+		<div
+			className={`overflow-hidden rounded-2xl border bg-white transition-shadow ${
+				selected
+					? "border-black shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]"
+					: "border-zinc-200"
+			}`}>
+			<div className="relative aspect-square bg-white">
+				<Image
+					src={product.image}
+					alt={product.name}
+					fill
+					sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 25vw"
+					className="object-contain p-4"
+				/>
+				{badge && (
+					<span className="absolute left-3 top-3 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-600">
+						{badge}
+					</span>
+				)}
+			</div>
+			<div className="p-4">
+				<div className="flex items-start justify-between gap-3">
+					<div>
+						<p className="text-sm font-semibold text-black">{product.name}</p>
+						<p className="mt-0.5 text-sm text-zinc-500">{formatMoney(product.price)}</p>
+					</div>
+					<div className="flex items-center gap-2">
+						<button
+							type="button"
+							onClick={() => onQuantityChange(quantity - 1)}
+							disabled={quantity === 0}
+							aria-label={`Remove one ${product.name}`}
+							className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-lg leading-none text-black hover:bg-zinc-50 disabled:opacity-30">
+							−
+						</button>
+						<span className="w-5 text-center text-sm font-semibold tabular-nums text-black">
+							{quantity}
+						</span>
+						<button
+							type="button"
+							onClick={() => onQuantityChange(quantity + 1)}
+							aria-label={`Add one ${product.name}`}
+							className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-lg leading-none text-white hover:bg-zinc-800">
+							+
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}

@@ -25,7 +25,7 @@ export function TicketActionSelect({
 	}
 
 	return (
-		<ul className="max-h-64 w-56 overflow-y-auto py-1">
+		<ul className="w-full py-1">
 			{ACTION_TYPES.map((type) => (
 				<li key={type}>
 					<button

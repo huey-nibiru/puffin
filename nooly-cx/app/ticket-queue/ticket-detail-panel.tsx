@@ -49,6 +49,7 @@ export function TicketDetailPanel({ ticket }: TicketDetailPanelProps) {
 						actionId={ticket.actionId}
 						selectedActionType={ticket.selectedActionType}
 						category={ticket.category}
+						refundPercent={ticket.refundPercent}
 					/>
 				</div>
 
