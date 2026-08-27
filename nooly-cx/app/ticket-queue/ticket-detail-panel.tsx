@@ -49,9 +49,52 @@ export function TicketDetailPanel({ ticket }: TicketDetailPanelProps) {
 						actionId={ticket.actionId}
 						selectedActionType={ticket.selectedActionType}
 						category={ticket.category}
-						refundPercent={ticket.refundPercent}
+						refundAmount={ticket.refundAmount}
+						orderTotal={ticket.order?.total ?? null}
 					/>
 				</div>
+				<div className="mt-5">
+					<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+						What happens when you approve
+					</p>
+					<div className="mt-2 rounded-xl border border-zinc-200 bg-white">
+						<div className="rounded-t-xl px-4 py-4">
+							<p className="text-sm font-semibold text-black">
+								{ticket.approvalOutcome.headline}
+							</p>
+							{ticket.approvalOutcome.description.map((line, index) => (
+								<p
+									key={index}
+									className={`mt-1 text-sm ${index === ticket.approvalOutcome.description.length - 1 ? "font-medium text-black" : "text-zinc-600"}`}>
+									{line}
+								</p>
+							))}
+						</div>
+
+						{ticket.approvalOutcome.warning && (
+							<div className="border-t border-zinc-100 px-4 py-4 bg-white rounded-b-xl">
+								<div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
+									<WarningTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+									<div>
+										<p className="text-sm font-semibold text-red-700">
+											{ticket.approvalOutcome.warning.title}
+										</p>
+										<p className="text-xs text-red-500/80">
+											{ticket.approvalOutcome.warning.subtitle}
+										</p>
+									</div>
+								</div>
+								<p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+									Why
+								</p>
+								<p className="mt-1 text-sm text-zinc-600">
+									{ticket.approvalOutcome.warning.why}
+								</p>
+							</div>
+						)}
+					</div>
+				</div>
+				<CustomerProfileSections profile={ticket.customerProfile} />
 
 				<div className="mt-5">
 					<div className="flex items-center justify-between">
@@ -105,49 +148,6 @@ export function TicketDetailPanel({ ticket }: TicketDetailPanelProps) {
 						)}
 					</div>
 				</div>
-
-				<div className="mt-5">
-					<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-						What happens when you approve
-					</p>
-					<div className="mt-2 rounded-xl border border-zinc-200 bg-white">
-						<div className="rounded-t-xl px-4 py-4">
-							<p className="text-sm font-semibold text-black">
-								{ticket.approvalOutcome.headline}
-							</p>
-							{ticket.approvalOutcome.description.map((line, index) => (
-								<p
-									key={index}
-									className={`mt-1 text-sm ${index === ticket.approvalOutcome.description.length - 1 ? "font-medium text-black" : "text-zinc-600"}`}>
-									{line}
-								</p>
-							))}
-						</div>
-
-						{ticket.approvalOutcome.warning && (
-							<div className="border-t border-zinc-100 px-4 py-4 bg-white rounded-b-xl">
-								<div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
-									<WarningTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
-									<div>
-										<p className="text-sm font-semibold text-red-700">
-											{ticket.approvalOutcome.warning.title}
-										</p>
-										<p className="text-xs text-red-500/80">
-											{ticket.approvalOutcome.warning.subtitle}
-										</p>
-									</div>
-								</div>
-								<p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-									Why
-								</p>
-								<p className="mt-1 text-sm text-zinc-600">
-									{ticket.approvalOutcome.warning.why}
-								</p>
-							</div>
-						)}
-					</div>
-				</div>
-				<CustomerProfileSections profile={ticket.customerProfile} />
 			</div>
 
 			<TicketDetailActions
@@ -166,34 +166,23 @@ function CustomerProfileSections({ profile }: { profile: CustomerProfile }) {
 	return (
 		<div className="mt-5">
 			<div className="rounded-xl border border-zinc-200 bg-white">
-				<button
-					type="button"
-					onClick={() => setOpen((current) => !current)}
-					aria-expanded={open}
-					className={`flex w-full items-center justify-between gap-2 p-4 text-left ${
-						open ? "border-b border-zinc-100" : ""
-					}`}>
-					<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+				<div className="border-b border-zinc-100 p-4">
+					<p className="text-[11px] font-medium uppercase tracking-wide text-black">
 						Customer Profile
 					</p>
-					<ChevronDownIcon
-						className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${
-							open ? "rotate-180" : ""
-						}`}
+				</div>
+				<div
+					className={`space-y-3 px-4 py-4 ${open ? "border-b border-zinc-100" : ""}`}>
+					<ProfileField label="Name" value={profile.name ?? "—"} />
+					<ProfileField label="Email" value={profile.email} />
+					<ProfileField label="Phone" value={profile.phone ?? "—"} />
+					<ProfileField
+						label="Customer since"
+						value={profile.customerSince ?? "No orders on file"}
 					/>
-				</button>
+				</div>
 				{open && (
 					<>
-						<div className="space-y-3 border-b border-zinc-100 px-4 py-4">
-							<ProfileField label="Name" value={profile.name ?? "—"} />
-							<ProfileField label="Email" value={profile.email} />
-							<ProfileField label="Phone" value={profile.phone ?? "—"} />
-							<ProfileField
-								label="Customer since"
-								value={profile.customerSince ?? "No orders on file"}
-							/>
-						</div>
-
 						<ProfileSection label="What they spend">
 							<ProfileField label="Orders" value={String(profile.orderCount)} />
 							<ProfileField
@@ -234,6 +223,18 @@ function CustomerProfileSections({ profile }: { profile: CustomerProfile }) {
 						</ProfileSection>
 					</>
 				)}
+				<button
+					type="button"
+					onClick={() => setOpen((current) => !current)}
+					aria-expanded={open}
+					className="flex w-full items-center justify-center gap-1.5 border-t border-zinc-100 px-4 py-3 text-[13px] font-medium text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-black">
+					{open ? "Show less" : "Show more"}
+					<ChevronDownIcon
+						className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${
+							open ? "rotate-180" : ""
+						}`}
+					/>
+				</button>
 			</div>
 		</div>
 	);

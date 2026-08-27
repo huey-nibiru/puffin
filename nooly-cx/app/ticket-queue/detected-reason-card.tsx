@@ -6,8 +6,9 @@ import {
 	TICKET_CATEGORY_LABELS,
 	type ActionType,
 } from "./action-types";
+import { formatCurrency } from "./format";
 import { CheckIcon, SparkleIcon } from "./icons";
-import { confirmTicketAction, updateRefundPercent } from "./select-action";
+import { confirmTicketAction, updateRefundAmount } from "./select-action";
 import { TicketActionSelect } from "./ticket-action-select";
 
 type DetectedReasonCardProps = {
@@ -15,36 +16,67 @@ type DetectedReasonCardProps = {
 	actionId: string | null;
 	selectedActionType: ActionType | null;
 	category: string | null;
-	refundPercent: number | null;
+	refundAmount: number | null;
+	orderTotal: number | null;
 };
+
+const AMOUNT_PATTERN = /^\d*\.?\d{0,2}$/;
+
+function amountTextFrom(refundAmount: number | null, orderTotal: number | null): string {
+	const value = refundAmount ?? orderTotal;
+	if (value == null) return "";
+	return value.toFixed(2);
+}
+
+function parseAmountText(raw: string): number | null {
+	const cleaned = raw.trim();
+	if (cleaned === "" || cleaned === ".") return null;
+	const next = Number(cleaned);
+	if (!Number.isFinite(next)) return null;
+	return Math.max(0, Math.round(next * 100) / 100);
+}
 
 export function DetectedReasonCard({
 	ticketId,
 	actionId,
 	selectedActionType,
 	category,
-	refundPercent,
+	refundAmount,
+	orderTotal,
 }: DetectedReasonCardProps) {
 	const [isPending, startTransition] = useTransition();
 	const [isChoosingAction, setIsChoosingAction] = useState(false);
-	const [percent, setPercent] = useState(refundPercent ?? 100);
+	const [amountText, setAmountText] = useState(amountTextFrom(refundAmount, orderTotal));
 
 	useEffect(() => {
-		setPercent(refundPercent ?? 100);
-	}, [ticketId, actionId, refundPercent]);
+		setAmountText(amountTextFrom(refundAmount, orderTotal));
+	}, [ticketId, actionId, refundAmount, orderTotal]);
 
-	function persistPercent(next: number) {
+	function persistAmount(next: number) {
 		if (!actionId) return;
 		startTransition(async () => {
-			await updateRefundPercent(ticketId, actionId, next);
+			await updateRefundAmount(ticketId, actionId, next);
 		});
+	}
+
+	function commitAmount() {
+		const parsed = parseAmountText(amountText);
+		if (parsed == null) {
+			setAmountText(amountTextFrom(refundAmount, orderTotal));
+			return;
+		}
+		setAmountText(parsed.toFixed(2));
+		persistAmount(parsed);
 	}
 
 	function handleConfirm() {
 		if (!actionId) return;
 		startTransition(async () => {
 			if (selectedActionType === "issue_refund") {
-				await updateRefundPercent(ticketId, actionId, percent);
+				const parsed = parseAmountText(amountText);
+				if (parsed != null) {
+					await updateRefundAmount(ticketId, actionId, parsed);
+				}
 			}
 			await confirmTicketAction(ticketId, actionId);
 		});
@@ -67,61 +99,38 @@ export function DetectedReasonCard({
 				<div className="mt-3">
 					<div className="flex items-center justify-between gap-2">
 						<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-							Refund value
+							Refund amount
 						</p>
 						<label className="flex items-center gap-1">
+							<span className="text-[13px] font-semibold text-black">$</span>
 							<input
-								type="number"
-								min={0}
-								max={100}
-								step={1}
-								value={percent}
+								type="text"
+								inputMode="decimal"
+								value={amountText}
 								disabled={!actionId}
+								placeholder="0.00"
 								onChange={(event) => {
-									const next = Number(event.target.value);
-									if (!Number.isFinite(next)) return;
-									setPercent(Math.min(100, Math.max(0, Math.round(next))));
+									const next = event.target.value;
+									if (next === "" || AMOUNT_PATTERN.test(next)) {
+										setAmountText(next);
+									}
 								}}
-								onBlur={(event) => {
-									const next = Math.min(
-										100,
-										Math.max(0, Math.round(Number(event.target.value) || 0)),
-									);
-									setPercent(next);
-									persistPercent(next);
-								}}
+								onBlur={commitAmount}
 								onKeyDown={(event) => {
 									if (event.key === "Enter") {
 										event.currentTarget.blur();
 									}
 								}}
-								className="w-14 rounded-md border border-zinc-200 bg-white px-2 py-1 text-right text-[13px] font-semibold tabular-nums text-black outline-none focus:border-zinc-400"
-								aria-label="Refund percentage"
+								className="w-20 rounded-md border border-zinc-200 bg-white px-2 py-1 text-right text-[13px] font-semibold tabular-nums text-black outline-none focus:border-zinc-400"
+								aria-label="Refund amount in dollars"
 							/>
-							<span className="text-[13px] font-semibold text-black">%</span>
 						</label>
 					</div>
-					<input
-						type="range"
-						min={0}
-						max={100}
-						step={1}
-						value={percent}
-						disabled={!actionId}
-						onChange={(event) => setPercent(Number(event.target.value))}
-						onPointerUp={(event) =>
-							persistPercent(Number((event.target as HTMLInputElement).value))
-						}
-						onKeyUp={(event) =>
-							persistPercent(Number((event.target as HTMLInputElement).value))
-						}
-						className="mt-2 w-full accent-black"
-						aria-label="Refund percentage slider"
-					/>
-					<div className="mt-0.5 flex justify-between text-[11px] text-zinc-400">
-						<span>0%</span>
-						<span>100%</span>
-					</div>
+					{orderTotal != null && (
+						<p className="mt-1 text-[11px] text-zinc-400">
+							Order total {formatCurrency(orderTotal)}
+						</p>
+					)}
 				</div>
 			)}
 

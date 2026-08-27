@@ -38,6 +38,7 @@ export type QueueTicketItem = {
 export type TicketOrderSummary = {
 	orderNumber: string;
 	status: string;
+	total: number | null;
 	contents: { name: string; quantity: number; price: number | null }[];
 } | null;
 
@@ -87,8 +88,8 @@ export type TicketDetail = {
 	replyDraft: string | null;
 	selectedActionType: ActionType | null;
 	actionId: string | null;
-	/** 0–100. Set when the pending action is `issue_refund`. */
-	refundPercent: number | null;
+	/** Dollar amount. Set when the pending action is `issue_refund`. */
+	refundAmount: number | null;
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */
 	slaLabel: string | null;
 };

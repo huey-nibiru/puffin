@@ -6,7 +6,7 @@ import {
 	ACTION_TYPE_LABELS,
 	type ActionType,
 } from "./action-types";
-import { formatCustomerSince, getLatestMessage } from "./format";
+import { formatCurrency, formatCustomerSince, getLatestMessage } from "./format";
 import type {
 	CustomerProfile,
 	QueueStatus,
@@ -61,7 +61,8 @@ function toQueueStatus(ticket: Ticket, pendingAction: Action | null): QueueStatu
 function toApprovalOutcome(
 	actionType: ActionType | null,
 	orderMatched: boolean,
-	refundPercent: number | null,
+	refundAmount: number | null,
+	orderTotal: number | null,
 ): TicketDetail["approvalOutcome"] {
 	const warning = orderMatched
 		? null
@@ -80,13 +81,15 @@ function toApprovalOutcome(
 	}
 
 	if (actionType === "issue_refund") {
-		const percent = refundPercent ?? 100;
+		const amount = refundAmount ?? orderTotal;
 		const refundLine =
-			percent === 100
-				? "A full refund will be issued on the matched Shopify order."
-				: percent === 0
-					? "A 0% refund will be recorded — confirm this is intentional."
-					: `A ${percent}% refund will be issued on the matched Shopify order.`;
+			amount == null
+				? "A refund will be issued on the matched Shopify order."
+				: amount === 0
+					? "A $0.00 refund will be recorded — confirm this is intentional."
+					: orderTotal != null && amount === orderTotal
+						? `A full refund of ${formatCurrency(amount)} will be issued on the matched Shopify order.`
+						: `A ${formatCurrency(amount)} refund will be issued on the matched Shopify order.`;
 		return {
 			headline: ACTION_TYPE_LABELS[actionType],
 			description: [refundLine, "Then we'll send the reply above."],
@@ -101,13 +104,30 @@ function toApprovalOutcome(
 	};
 }
 
-function parseRefundPercent(payload: unknown): number | null {
+function roundToCents(value: number): number {
+	return Math.round(value * 100) / 100;
+}
+
+function parseRefundAmount(payload: unknown, orderTotal: number | null): number | null {
 	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
 		return null;
 	}
-	const value = (payload as { refundPercent?: unknown }).refundPercent;
-	if (typeof value !== "number" || !Number.isFinite(value)) return null;
-	return Math.min(100, Math.max(0, Math.round(value)));
+	const record = payload as { refundAmount?: unknown; refundPercent?: unknown };
+	const rawAmount = record.refundAmount;
+	const parsedAmount =
+		typeof rawAmount === "number"
+			? rawAmount
+			: typeof rawAmount === "string"
+				? Number(rawAmount)
+				: NaN;
+	if (Number.isFinite(parsedAmount)) {
+		return Math.max(0, roundToCents(parsedAmount));
+	}
+	if (typeof record.refundPercent === "number" && Number.isFinite(record.refundPercent) && orderTotal != null) {
+		const percent = Math.min(100, Math.max(0, record.refundPercent));
+		return Math.max(0, roundToCents((orderTotal * percent) / 100));
+	}
+	return null;
 }
 
 function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
@@ -178,6 +198,7 @@ function toOrderSummary(
 				orderName: string;
 				financialStatus: string | null;
 				fulfillmentStatus: string | null;
+				total: string | number | null;
 				lineItems: unknown;
 		  }
 		| null
@@ -188,10 +209,12 @@ function toOrderSummary(
 	const items = (order.lineItems ?? []) as CachedLineItem[];
 	const status =
 		order.fulfillmentStatus ?? order.financialStatus ?? "unknown";
+	const parsedTotal = order.total == null ? NaN : Number(order.total);
 
 	return {
 		orderNumber: order.orderName.replace(/^#/, ""),
 		status: status.replace(/_/g, " "),
+		total: Number.isFinite(parsedTotal) ? parsedTotal : null,
 		contents: items
 			.filter((item): item is CachedLineItem & { name: string } => Boolean(item.name?.trim()))
 			.map((item) => {
@@ -319,9 +342,9 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 	const pendingAction = pickPendingAction(ticket.actions);
 	const order = toOrderSummary(ticket.order);
 	const orderMatched = Boolean(order);
-	const refundPercent =
+	const refundAmount =
 		pendingAction?.type === "issue_refund"
-			? parseRefundPercent(pendingAction.payload)
+			? parseRefundAmount(pendingAction.payload, order?.total ?? null)
 			: null;
 
 	// Tickets store gmail_thread_id; body_text lives on the originating
@@ -374,13 +397,14 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		approvalOutcome: toApprovalOutcome(
 			pendingAction?.type ?? null,
 			orderMatched,
-			refundPercent,
+			refundAmount,
+			order?.total ?? null,
 		),
 		replyDraft:
 			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
 		selectedActionType: pendingAction?.type ?? null,
 		actionId: pendingAction?.id ?? null,
-		refundPercent,
+		refundAmount,
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
 }

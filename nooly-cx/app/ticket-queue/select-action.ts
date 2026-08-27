@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { actions, replies, tickets } from "@/db/schema";
+import { actions, ordersCache, replies, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { isActionType, type ActionType } from "./action-types";
 
@@ -29,9 +29,25 @@ function asPayload(value: unknown): Record<string, unknown> {
 	return value as Record<string, unknown>;
 }
 
-function clampRefundPercent(value: number): number {
-	if (!Number.isFinite(value)) return 100;
-	return Math.min(100, Math.max(0, Math.round(value)));
+function roundToCents(value: number): number {
+	return Math.round(value * 100) / 100;
+}
+
+function clampRefundAmount(value: number): number {
+	if (!Number.isFinite(value)) return 0;
+	return Math.max(0, roundToCents(value));
+}
+
+async function getTicketOrderTotal(ticketId: string): Promise<number | null> {
+	const [row] = await db
+		.select({ total: ordersCache.total })
+		.from(tickets)
+		.leftJoin(ordersCache, eq(tickets.orderId, ordersCache.id))
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	if (row?.total == null) return null;
+	const total = Number(row.total);
+	return Number.isFinite(total) ? roundToCents(total) : null;
 }
 
 async function requireMutableTicket(ticketId: string) {
@@ -62,11 +78,19 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 
 	const pendingAction = await getPendingAction(ticketId);
 	const now = new Date();
+	const orderTotal =
+		actionType === "issue_refund" ? await getTicketOrderTotal(ticketId) : null;
 
 	if (pendingAction) {
 		const payload = asPayload(pendingAction.payload);
-		if (actionType === "issue_refund" && payload.refundPercent == null) {
-			payload.refundPercent = 100;
+		if (actionType === "issue_refund" && payload.refundAmount == null) {
+			if (typeof payload.refundPercent === "number" && orderTotal != null) {
+				const percent = Math.min(100, Math.max(0, payload.refundPercent));
+				payload.refundAmount = roundToCents((orderTotal * percent) / 100);
+			} else if (orderTotal != null) {
+				payload.refundAmount = orderTotal;
+			}
+			delete payload.refundPercent;
 		}
 		await db
 			.update(actions)
@@ -77,18 +101,21 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 			ticketId,
 			type: actionType,
 			status: "pending_approval",
-			payload: actionType === "issue_refund" ? { refundPercent: 100 } : {},
+			payload:
+				actionType === "issue_refund" && orderTotal != null
+					? { refundAmount: orderTotal }
+					: {},
 		});
 	}
 
 	revalidatePath("/main");
 }
 
-/** Persist the 0–100 refund percentage on an `issue_refund` action. */
-export async function updateRefundPercent(
+/** Persist the dollar refund amount on an `issue_refund` action. */
+export async function updateRefundAmount(
 	ticketId: string,
 	actionId: string,
-	percent: number,
+	amount: number,
 ) {
 	await requireSession();
 	await requireMutableTicket(ticketId);
@@ -100,11 +127,12 @@ export async function updateRefundPercent(
 		.limit(1);
 
 	if (!action || action.type !== "issue_refund") {
-		throw new Error("Refund percent can only be set on an issue refund action");
+		throw new Error("Refund amount can only be set on an issue refund action");
 	}
 
 	const payload = asPayload(action.payload);
-	payload.refundPercent = clampRefundPercent(percent);
+	payload.refundAmount = clampRefundAmount(amount);
+	delete payload.refundPercent;
 
 	await db
 		.update(actions)
