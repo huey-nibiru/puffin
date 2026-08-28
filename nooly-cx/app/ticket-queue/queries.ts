@@ -6,6 +6,7 @@ import { getObjectUrl } from "@/lib/s3/client";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
+	TICKET_CATEGORY_LABELS,
 	type ActionType,
 } from "./action-types";
 import { formatCurrency, formatCustomerSince, getLatestMessage } from "./format";
@@ -133,10 +134,10 @@ function parseRefundAmount(payload: unknown, orderTotal: number | null): number 
 }
 
 function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
-	// TODO: swap for real detected-intent tags once classification writes
-	// them somewhere queryable. Falling back to subject line for now.
 	const tags: string[] = [];
-	if (ticket.subject) tags.push(ticket.subject);
+	if (ticket.category) {
+		tags.push(TICKET_CATEGORY_LABELS[ticket.category] ?? ticket.category);
+	}
 	if (pendingAction) tags.push(ACTION_TYPE_TAG_LABELS[pendingAction.type] ?? pendingAction.type);
 	return tags;
 }
@@ -299,6 +300,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 			replies: {
 				orderBy: (replies, { desc }) => [desc(replies.createdAt)],
 			},
+			attachments: true,
 		},
 	});
 
@@ -330,7 +332,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		messageBody = stripQuotedReplyLines(threadEmail?.bodyText ?? "");
 	}
 	if (!messageBody) {
-		messageBody = ticket.subject ?? "";
+		messageBody = ticket.message ?? "";
 	}
 
 	let inboundEmails = ticket.emails;
@@ -354,12 +356,15 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		customerEmail: ticket.customerEmail,
 		isFirstTimeCustomer: customerProfile.orderCount <= 1,
 		receivedAt: ticket.openedAt.toISOString(),
-		subjectTag: ticket.subject ?? "General inquiry",
+		subjectTag: ticket.category
+			? (TICKET_CATEGORY_LABELS[ticket.category] ?? ticket.category)
+			: "General inquiry",
 		customerMessagePreview: messageBody.slice(0, 60),
 		customerMessageBody: messageBody,
 		messages: await toThreadMessages(
 			inboundEmails,
 			ticket.replies,
+			ticket.attachments.filter((file) => !file.emailId),
 			messageBody,
 			ticket.openedAt,
 		),
@@ -398,7 +403,17 @@ async function toThreadMessages(
 		id: string;
 		status: string;
 		bodyText: string | null;
+		bodyHtml: string | null;
 		sentAt: Date | null;
+		createdAt: Date;
+	}[],
+	outboundAttachments: {
+		id: string;
+		emailId: string | null;
+		s3Bucket: string;
+		s3Key: string;
+		contentType: string;
+		originalFilename: string | null;
 		createdAt: Date;
 	}[],
 	fallbackBody: string,
@@ -431,13 +446,48 @@ async function toThreadMessages(
 		});
 	}
 
-	for (const reply of ticketReplies) {
-		if (reply.status !== "sent" || !reply.bodyText?.trim()) continue;
+	const usedOutbound = new Set<string>();
+	const sentReplies = ticketReplies
+		.filter((reply) => reply.status === "sent")
+		.slice()
+		.sort(
+			(a, b) =>
+				(a.sentAt ?? a.createdAt).getTime() - (b.sentAt ?? b.createdAt).getTime(),
+		);
+
+	for (const reply of sentReplies) {
+		const sentAt = reply.sentAt ?? reply.createdAt;
+		const replyFiles = outboundAttachments.filter((file) => {
+			if (usedOutbound.has(file.id)) return false;
+			const created = file.createdAt.getTime();
+			return (
+				created >= reply.createdAt.getTime() - 2000 &&
+				created <= sentAt.getTime() + 120_000
+			);
+		});
+		for (const file of replyFiles) usedOutbound.add(file.id);
+
+		const fileAttachments = await Promise.all(
+			replyFiles.map(async (file) => ({
+				id: file.id,
+				filename: file.originalFilename || file.s3Key.split("/").pop() || "attachment",
+				contentType: file.contentType,
+				url: await getObjectUrl(file.s3Bucket, file.s3Key).catch((err) => {
+					console.error("[toThreadMessages] failed to sign outbound attachment URL:", err);
+					return null;
+				}),
+			})),
+		);
+
+		const body = reply.bodyText?.trim() ?? "";
+		if (!body && fileAttachments.length === 0) continue;
 		messages.push({
 			id: reply.id,
 			role: "support",
-			body: reply.bodyText,
-			sentAt: (reply.sentAt ?? reply.createdAt).toISOString(),
+			body,
+			html: reply.bodyHtml,
+			sentAt: sentAt.toISOString(),
+			attachments: fileAttachments,
 		});
 	}
 

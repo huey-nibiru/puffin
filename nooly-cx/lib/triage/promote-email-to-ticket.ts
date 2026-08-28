@@ -86,7 +86,7 @@ export async function promoteEmailToTicket(
 					gmailThreadId: email.gmailThreadId,
 					customerEmail: email.fromEmail,
 					customerName: email.fromName,
-					subject: email.subject,
+					message: email.bodyText,
 					category: (options.category ?? null) as Ticket["category"],
 					priority: options.priority ?? "normal",
 					orderId: email.candidateOrderId,

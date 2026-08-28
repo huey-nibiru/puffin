@@ -43,12 +43,14 @@ export async function POST(request: Request) {
 		orderNumber:
 			typeof payload.orderNumber === "string" ? payload.orderNumber : null,
 		category: typeof payload.category === "string" ? payload.category : "",
-		subject:
+		message:
 			typeof payload.body === "string"
 				? payload.body
-				: typeof payload.subject === "string"
-					? payload.subject
-					: "",
+				: typeof payload.message === "string"
+					? payload.message
+					: typeof payload.subject === "string"
+						? payload.subject
+						: "",
 	});
 
 	if (!result.ok) {

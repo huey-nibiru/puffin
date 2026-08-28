@@ -169,7 +169,10 @@ export const tickets = pgTable(
 
 		customerEmail: varchar("customer_email", { length: 320 }).notNull(),
 		customerName: varchar("customer_name", { length: 255 }),
-		subject: text("subject"),
+
+		// Body of the originating email (emails.body_text), copied at
+		// promotion. Not the Gmail subject line — that stays on emails.
+		message: text("message"),
 
 		category: ticketCategoryEnum("category"),
 		status: ticketStatusEnum("status").notNull().default("open"),

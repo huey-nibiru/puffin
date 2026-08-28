@@ -3,16 +3,19 @@
 import { and, desc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { emails, replies, tickets } from "@/db/schema";
+import { attachments, emails, replies, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import {
 	SUPPORT_FROM_EMAIL,
 	sendGmailThreadReply,
 } from "@/lib/gmail/send-reply";
+import { uploadObject } from "@/lib/s3/client";
 
 export type SendTicketReplyResult =
 	| { ok: true }
 	| { ok: false; error: string };
+
+const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 
 async function requireSession() {
 	const session = await auth();
@@ -23,14 +26,32 @@ async function requireSession() {
 }
 
 export async function sendTicketReply(
-	ticketId: string,
-	body: string,
+	formData: FormData,
 ): Promise<SendTicketReplyResult> {
 	const session = await requireSession();
 
-	const text = body.trim();
-	if (!text) {
+	const ticketId = String(formData.get("ticketId") ?? "");
+	const text = String(formData.get("bodyText") ?? "").trim();
+	const html = sanitizeReplyHtml(String(formData.get("bodyHtml") ?? ""));
+	const close = formData.get("close") === "1";
+	const files = formData
+		.getAll("attachments")
+		.filter((value): value is File => value instanceof File && value.size > 0);
+
+	if (!ticketId) {
+		return { ok: false, error: "Ticket not found." };
+	}
+	if (!text && files.length === 0) {
 		return { ok: false, error: "Write a reply before sending." };
+	}
+
+	for (const file of files) {
+		if (file.size > MAX_ATTACHMENT_BYTES) {
+			return {
+				ok: false,
+				error: `${file.name} is larger than 15MB.`,
+			};
+		}
 	}
 
 	const [ticket] = await db
@@ -40,7 +61,6 @@ export async function sendTicketReply(
 			gmailThreadId: tickets.gmailThreadId,
 			customerEmail: tickets.customerEmail,
 			customerName: tickets.customerName,
-			subject: tickets.subject,
 		})
 		.from(tickets)
 		.where(eq(tickets.id, ticketId))
@@ -53,15 +73,18 @@ export async function sendTicketReply(
 		return { ok: false, error: "This ticket cannot be emailed." };
 	}
 
-	const [latestEmail] = await db
-		.select({ gmailMessageId: emails.gmailMessageId })
+	const [originatingEmail] = await db
+		.select({
+			gmailMessageId: emails.gmailMessageId,
+			subject: emails.subject,
+		})
 		.from(emails)
 		.where(eq(emails.ticketId, ticketId))
 		.orderBy(desc(emails.receivedAt))
 		.limit(1);
 
 	const inReplyToGmailMessageId =
-		latestEmail?.gmailMessageId ??
+		originatingEmail?.gmailMessageId ??
 		(
 			await db
 				.select({ gmailMessageId: emails.gmailMessageId })
@@ -71,6 +94,20 @@ export async function sendTicketReply(
 				.limit(1)
 		)[0]?.gmailMessageId ??
 		null;
+
+	const replySubject = originatingEmail?.subject ?? null;
+	const bodyText = text || files.map((file) => file.name).join(", ");
+	const bodyHtml = html
+		? `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">${html}</div>`
+		: null;
+
+	const outboundFiles = await Promise.all(
+		files.map(async (file) => ({
+			filename: file.name || "attachment",
+			contentType: file.type || "application/octet-stream",
+			body: Buffer.from(await file.arrayBuffer()),
+		})),
+	);
 
 	const now = new Date();
 	const [existingDraft] = await db
@@ -85,9 +122,10 @@ export async function sendTicketReply(
 				await db
 					.update(replies)
 					.set({
-						bodyText: text,
+						bodyText,
+						bodyHtml,
 						toEmail: ticket.customerEmail,
-						subject: ticket.subject,
+						subject: replySubject,
 						updatedAt: now,
 					})
 					.where(eq(replies.id, existingDraft.id))
@@ -101,8 +139,9 @@ export async function sendTicketReply(
 						status: "draft",
 						fromEmail: SUPPORT_FROM_EMAIL,
 						toEmail: ticket.customerEmail,
-						subject: ticket.subject,
-						bodyText: text,
+						subject: replySubject,
+						bodyText,
+						bodyHtml,
 						draftedBy: "user",
 					})
 					.returning({ id: replies.id })
@@ -114,8 +153,10 @@ export async function sendTicketReply(
 			inReplyToGmailMessageId,
 			toEmail: ticket.customerEmail,
 			toName: ticket.customerName,
-			subject: ticket.subject,
-			bodyText: text,
+			subject: replySubject,
+			bodyText,
+			bodyHtml,
+			attachments: outboundFiles,
 		});
 
 		await db
@@ -129,6 +170,23 @@ export async function sendTicketReply(
 				updatedAt: now,
 			})
 			.where(eq(replies.id, replyId));
+
+		for (const [index, file] of outboundFiles.entries()) {
+			const key = `tickets/${ticketId}/outbound/${now.getTime()}-${index}-${sanitizeKey(file.filename)}`;
+			const { bucket } = await uploadObject({
+				key,
+				body: file.body,
+				contentType: file.contentType,
+			});
+			await db.insert(attachments).values({
+				ticketId,
+				s3Bucket: bucket,
+				s3Key: key,
+				contentType: file.contentType,
+				fileSizeBytes: file.body.length,
+				originalFilename: file.filename,
+			});
+		}
 	} catch (error) {
 		const message =
 			error instanceof Error ? error.message : "Failed to send email";
@@ -143,6 +201,72 @@ export async function sendTicketReply(
 		return { ok: false, error: message };
 	}
 
+	if (close) {
+		await db
+			.update(tickets)
+			.set({
+				status: "closed",
+				resolvedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(tickets.id, ticketId));
+	}
+
 	revalidatePath("/main");
 	return { ok: true };
+}
+
+export async function closeTicket(
+	ticketId: string,
+): Promise<SendTicketReplyResult> {
+	await requireSession();
+
+	const [ticket] = await db
+		.select({ id: tickets.id, status: tickets.status })
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+
+	if (!ticket) {
+		return { ok: false, error: "Ticket not found." };
+	}
+	if (ticket.status === "spam" || ticket.status === "trash") {
+		return { ok: false, error: "This ticket cannot be closed." };
+	}
+
+	const now = new Date();
+	await db
+		.update(tickets)
+		.set({
+			status: "closed",
+			resolvedAt: now,
+			updatedAt: now,
+		})
+		.where(eq(tickets.id, ticketId));
+
+	revalidatePath("/main");
+	return { ok: true };
+}
+
+function sanitizeKey(name: string): string {
+	const cleaned = name.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
+	return cleaned.slice(0, 80) || "attachment";
+}
+
+function sanitizeReplyHtml(html: string): string {
+	const cleaned = html
+		.replace(/<script[\s\S]*?<\/script>/gi, "")
+		.replace(/<style[\s\S]*?<\/style>/gi, "")
+		.replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+		.replace(/<img\b[^>]*>/gi, "")
+		.replace(/<video\b[^>]*>[\s\S]*?<\/video>/gi, "")
+		.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+		.replace(/(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi, "$1=$2#$2")
+		.trim();
+	const text = cleaned
+		.replace(/<br\s*\/?>/gi, "")
+		.replace(/&nbsp;/gi, " ")
+		.replace(/<[^>]+>/g, "")
+		.trim();
+	return text ? cleaned : "";
 }

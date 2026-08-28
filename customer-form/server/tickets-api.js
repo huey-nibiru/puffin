@@ -39,7 +39,7 @@ async function createTicket(pool, payload) {
     typeof payload.name === "string" ? payload.name.trim() : "";
   const customerEmail =
     typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
-  const subject = typeof payload.body === "string" ? payload.body.trim() : "";
+  const message = typeof payload.body === "string" ? payload.body.trim() : "";
   const orderNumber =
     typeof payload.orderNumber === "string" ? payload.orderNumber.trim() : "";
   const category = typeof payload.category === "string" ? payload.category : "";
@@ -51,7 +51,7 @@ async function createTicket(pool, payload) {
     fields.customerEmail = "That email doesn't look right.";
   }
   if (!CATEGORIES.has(category)) fields.category = "Pick a category.";
-  if (!subject) fields.subject = "Tell us what happened.";
+  if (!message) fields.message = "Tell us what happened.";
 
   if (Object.keys(fields).length > 0) {
     return {
@@ -61,16 +61,16 @@ async function createTicket(pool, payload) {
     };
   }
 
-  const storedSubject = orderNumber
-    ? `${subject}\n\nOrder number: ${orderNumber}`
-    : subject;
+  const storedMessage = orderNumber
+    ? `${message}\n\nOrder number: ${orderNumber}`
+    : message;
 
   const { rows } = await pool.query(
     `INSERT INTO tickets (
        gmail_thread_id,
        customer_email,
        customer_name,
-       subject,
+       message,
        category,
        opened_at
      )
@@ -80,7 +80,7 @@ async function createTicket(pool, payload) {
       `web-form-${randomUUID()}`,
       customerEmail,
       customerName,
-      storedSubject,
+      storedMessage,
       category,
     ],
   );

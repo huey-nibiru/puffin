@@ -18,7 +18,7 @@ export type CreateFormTicketInput = {
 	customerEmail: string;
 	orderNumber?: string | null;
 	category: string;
-	subject: string;
+	message: string;
 };
 
 export type CreateFormTicketResult =
@@ -63,7 +63,7 @@ export async function createFormTicket(
 ): Promise<CreateFormTicketResult> {
 	const customerName = input.customerName.trim();
 	const customerEmail = input.customerEmail.trim().toLowerCase();
-	const subject = input.subject.trim();
+	const message = input.message.trim();
 	const orderNumber = input.orderNumber?.trim() || null;
 	const fields: Record<string, string> = {};
 
@@ -73,7 +73,7 @@ export async function createFormTicket(
 		fields.customerEmail = "That email doesn't look right.";
 	}
 	if (!isCategory(input.category)) fields.category = "Pick a category.";
-	if (!subject) fields.subject = "Tell us what happened.";
+	if (!message) fields.message = "Tell us what happened.";
 
 	if (Object.keys(fields).length > 0) {
 		return {
@@ -86,10 +86,10 @@ export async function createFormTicket(
 
 	try {
 		const orderId = await resolveOrderId(orderNumber, customerEmail);
-		const storedSubject =
+		const storedMessage =
 			orderNumber && !orderId
-				? `${subject}\n\nOrder number: ${orderNumber}`
-				: subject;
+				? `${message}\n\nOrder number: ${orderNumber}`
+				: message;
 
 		const [ticket] = await db
 			.insert(tickets)
@@ -97,7 +97,7 @@ export async function createFormTicket(
 				gmailThreadId: `web-form-${crypto.randomUUID()}`,
 				customerEmail,
 				customerName,
-				subject: storedSubject,
+				message: storedMessage,
 				category: input.category,
 				orderId,
 				openedAt: new Date(),

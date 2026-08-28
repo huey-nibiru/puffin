@@ -25,6 +25,12 @@ function toBase64Url(raw: string): string {
 		.replace(/=+$/, "");
 }
 
+export type OutboundAttachment = {
+	filename: string;
+	contentType: string;
+	body: Buffer;
+};
+
 export async function sendGmailThreadReply(options: {
 	threadId: string;
 	inReplyToGmailMessageId: string | null;
@@ -32,6 +38,8 @@ export async function sendGmailThreadReply(options: {
 	toName?: string | null;
 	subject: string | null;
 	bodyText: string;
+	bodyHtml?: string | null;
+	attachments?: OutboundAttachment[];
 }): Promise<{ gmailMessageId: string }> {
 	const gmail = getGmailClient();
 
@@ -64,20 +72,23 @@ export async function sendGmailThreadReply(options: {
 		? `${encodeHeader(options.toName)} <${options.toEmail}>`
 		: options.toEmail;
 
+	const mime = buildMimeBody({
+		bodyText: options.bodyText,
+		bodyHtml: options.bodyHtml,
+		attachments: options.attachments,
+	});
+
 	const headerLines = [
 		`From: ${SUPPORT_FROM_NAME} <${SUPPORT_FROM_EMAIL}>`,
 		`To: ${to}`,
 		`Subject: ${encodeHeader(subject)}`,
 		`MIME-Version: 1.0`,
-		`Content-Type: text/plain; charset="UTF-8"`,
-		`Content-Transfer-Encoding: 8bit`,
+		`Content-Type: ${mime.contentType}`,
 	];
 	if (inReplyTo) headerLines.push(`In-Reply-To: ${inReplyTo}`);
 	if (references) headerLines.push(`References: ${references}`);
 
-	const raw = toBase64Url(
-		`${headerLines.join("\r\n")}\r\n\r\n${options.bodyText.replace(/\n/g, "\r\n")}`,
-	);
+	const raw = toBase64Url(`${headerLines.join("\r\n")}\r\n\r\n${mime.body}`);
 
 	const sent = await gmail.users.messages.send({
 		userId: "me",
@@ -92,4 +103,87 @@ export async function sendGmailThreadReply(options: {
 	}
 
 	return { gmailMessageId: sent.data.id };
+}
+
+function wrapBase64(value: string): string {
+	return value.replace(/(.{76})/g, "$1\r\n").replace(/\r\n$/, "");
+}
+
+function asciiFilename(name: string): string {
+	const cleaned = name.replace(/[^\x20-\x7E]/g, "_").replace(/"/g, "'");
+	return cleaned.slice(0, 120) || "attachment";
+}
+
+function buildMimeBody(options: {
+	bodyText: string;
+	bodyHtml?: string | null;
+	attachments?: OutboundAttachment[];
+}): { contentType: string; body: string } {
+	const text = options.bodyText.replace(/\n/g, "\r\n");
+	const html = options.bodyHtml?.trim()
+		? options.bodyHtml.replace(/\n/g, "\r\n")
+		: null;
+	const attachments = options.attachments ?? [];
+
+	if (!html && attachments.length === 0) {
+		return {
+			contentType: `text/plain; charset="UTF-8"`,
+			body: text,
+		};
+	}
+
+	const altBoundary = `=_nooly_alt_${Date.now()}`;
+	const mixedBoundary = `=_nooly_mixed_${Date.now()}`;
+
+	const alternativeParts = [
+		`--${altBoundary}`,
+		`Content-Type: text/plain; charset="UTF-8"`,
+		`Content-Transfer-Encoding: 8bit`,
+		``,
+		text,
+	];
+	if (html) {
+		alternativeParts.push(
+			`--${altBoundary}`,
+			`Content-Type: text/html; charset="UTF-8"`,
+			`Content-Transfer-Encoding: 8bit`,
+			``,
+			html,
+		);
+	}
+	alternativeParts.push(`--${altBoundary}--`);
+	const alternative = alternativeParts.join("\r\n");
+
+	if (attachments.length === 0) {
+		return {
+			contentType: `multipart/alternative; boundary="${altBoundary}"`,
+			body: alternative,
+		};
+	}
+
+	const mixedParts = [
+		`--${mixedBoundary}`,
+		`Content-Type: multipart/alternative; boundary="${altBoundary}"`,
+		``,
+		alternative,
+	];
+
+	for (const file of attachments) {
+		const filename = asciiFilename(file.filename);
+		mixedParts.push(
+			`--${mixedBoundary}`,
+			`Content-Type: ${file.contentType || "application/octet-stream"}; name="${filename}"`,
+			`Content-Disposition: attachment; filename="${filename}"`,
+			`Content-Transfer-Encoding: base64`,
+			``,
+			wrapBase64(file.body.toString("base64")),
+		);
+	}
+
+	mixedParts.push(`--${mixedBoundary}--`);
+
+	return {
+		contentType: `multipart/mixed; boundary="${mixedBoundary}"`,
+		body: mixedParts.join("\r\n"),
+	};
 }

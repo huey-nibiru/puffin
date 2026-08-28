@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { actions, replies, tickets } from "@/db/schema";
+import { actions, emails, replies, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { getOrderById } from "@/lib/shopify/orders";
 import { isActionType, type ActionType } from "./action-types";
@@ -187,18 +187,23 @@ export async function updateReplyDraft(ticketId: string, actionId: string, body:
 			.where(eq(replies.id, existingReply.id));
 	} else {
 		const [ticket] = await db
-			.select({ customerEmail: tickets.customerEmail, subject: tickets.subject })
+			.select({ customerEmail: tickets.customerEmail })
 			.from(tickets)
 			.where(eq(tickets.id, ticketId))
 			.limit(1);
 		if (ticket) {
+			const [originatingEmail] = await db
+				.select({ subject: emails.subject })
+				.from(emails)
+				.where(eq(emails.ticketId, ticketId))
+				.limit(1);
 			await db.insert(replies).values({
 				ticketId,
 				actionId,
 				status: "draft",
 				fromEmail: "hello@drinknooly.com",
 				toEmail: ticket.customerEmail,
-				subject: ticket.subject,
+				subject: originatingEmail?.subject ?? null,
 				bodyText: body,
 				draftedBy: "user",
 			});

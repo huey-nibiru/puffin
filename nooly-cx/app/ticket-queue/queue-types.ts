@@ -66,6 +66,7 @@ export type TicketThreadMessage = {
 	id: string;
 	role: "customer" | "support";
 	body: string;
+	html?: string | null;
 	sentAt: string;
 	attachments?: TicketThreadAttachment[];
 };
