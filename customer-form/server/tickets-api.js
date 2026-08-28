@@ -34,31 +34,6 @@ function readJson(req) {
   });
 }
 
-function normalizeOrderNumber(raw) {
-  return raw.trim().replace(/^#/, "").replace(/\s+/g, "");
-}
-
-async function resolveOrderId(pool, orderNumber, customerEmail) {
-  if (!orderNumber) return null;
-  const normalized = normalizeOrderNumber(orderNumber);
-  if (!normalized) return null;
-
-  const { rows } = await pool.query(
-    `SELECT id, email
-     FROM orders_cache
-     WHERE order_name = $1
-        OR order_name = $2
-        OR order_name = $3
-     LIMIT 10`,
-    [`#${normalized}`, normalized, orderNumber.trim()],
-  );
-
-  if (rows.length === 0) return null;
-  const email = customerEmail.toLowerCase();
-  const emailMatch = rows.find((row) => row.email.toLowerCase() === email);
-  return (emailMatch ?? rows[0]).id;
-}
-
 async function createTicket(pool, payload) {
   const customerName =
     typeof payload.name === "string" ? payload.name.trim() : "";
@@ -86,11 +61,9 @@ async function createTicket(pool, payload) {
     };
   }
 
-  const orderId = await resolveOrderId(pool, orderNumber || null, customerEmail);
-  const storedSubject =
-    orderNumber && !orderId
-      ? `${subject}\n\nOrder number: ${orderNumber}`
-      : subject;
+  const storedSubject = orderNumber
+    ? `${subject}\n\nOrder number: ${orderNumber}`
+    : subject;
 
   const { rows } = await pool.query(
     `INSERT INTO tickets (
@@ -99,10 +72,9 @@ async function createTicket(pool, payload) {
        customer_name,
        subject,
        category,
-       order_id,
        opened_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, NOW())
+     VALUES ($1, $2, $3, $4, $5, NOW())
      RETURNING id`,
     [
       `web-form-${randomUUID()}`,
@@ -110,7 +82,6 @@ async function createTicket(pool, payload) {
       customerName,
       storedSubject,
       category,
-      orderId,
     ],
   );
 

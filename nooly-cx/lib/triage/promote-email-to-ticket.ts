@@ -3,6 +3,7 @@ import { db } from "@/db";
 import {
 	emails,
 	tickets,
+	attachments,
 	auditLog,
 	type Ticket,
 } from "@/db/schema";
@@ -116,6 +117,11 @@ export async function promoteEmailToTicket(
 				updatedAt: new Date(),
 			})
 			.where(eq(emails.id, emailId));
+
+		await tx
+			.update(attachments)
+			.set({ ticketId: ticket.id })
+			.where(eq(attachments.emailId, emailId));
 
 		return ticket;
 	});

@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { actions, ordersCache, tickets, type Action, type Ticket } from "@/db/schema";
+import { actions, tickets, type Action, type Ticket } from "@/db/schema";
+import { findOrdersByEmail, getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
@@ -160,14 +161,12 @@ export async function getQueueTickets(
 			actions: {
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
 			},
-			// TODO: add your orders_cache relation here once it's named, e.g.
-			// order: true,
 		},
 	});
 
 	const items: QueueTicketItem[] = rows.map((ticket) => {
 		const pendingAction = pickPendingAction(ticket.actions);
-		const orderMatched = Boolean((ticket as { orderId?: string | null }).orderId);
+		const orderMatched = Boolean(ticket.orderId);
 
 		return {
 			id: ticket.id,
@@ -186,27 +185,9 @@ export async function getQueueTickets(
 	return items;
 }
 
-type CachedLineItem = {
-	name?: string;
-	quantity?: number;
-	price?: string | number | null;
-};
-
-function toOrderSummary(
-	order:
-		| {
-				orderName: string;
-				financialStatus: string | null;
-				fulfillmentStatus: string | null;
-				total: string | number | null;
-				lineItems: unknown;
-		  }
-		| null
-		| undefined,
-): TicketOrderSummary {
+function toOrderSummary(order: ShopifyOrder | null | undefined): TicketOrderSummary {
 	if (!order) return null;
 
-	const items = (order.lineItems ?? []) as CachedLineItem[];
 	const status =
 		order.fulfillmentStatus ?? order.financialStatus ?? "unknown";
 	const parsedTotal = order.total == null ? NaN : Number(order.total);
@@ -215,8 +196,8 @@ function toOrderSummary(
 		orderNumber: order.orderName.replace(/^#/, ""),
 		status: status.replace(/_/g, " "),
 		total: Number.isFinite(parsedTotal) ? parsedTotal : null,
-		contents: items
-			.filter((item): item is CachedLineItem & { name: string } => Boolean(item.name?.trim()))
+		contents: order.lineItems
+			.filter((item) => Boolean(item.name?.trim()))
 			.map((item) => {
 				const price = Number(item.price);
 				return {
@@ -228,14 +209,6 @@ function toOrderSummary(
 	};
 }
 
-function parseOrderTags(raw: string | null): string[] {
-	if (!raw?.trim()) return [];
-	return raw
-		.split(",")
-		.map((tag) => tag.trim())
-		.filter(Boolean);
-}
-
 async function getCustomerProfile(
 	customerEmail: string,
 	customerName: string | null,
@@ -243,16 +216,10 @@ async function getCustomerProfile(
 	const email = customerEmail.toLowerCase();
 
 	const [orders, ticketRows, replacementRows] = await Promise.all([
-		db
-			.select({
-				phone: ordersCache.phone,
-				tags: ordersCache.tags,
-				refundedAmount: ordersCache.refundedAmount,
-				lineItems: ordersCache.lineItems,
-				shopifyCreatedAt: ordersCache.shopifyCreatedAt,
-			})
-			.from(ordersCache)
-			.where(sql`lower(${ordersCache.email}) = ${email}`),
+		findOrdersByEmail(email, { first: 50 }).catch((err) => {
+			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
+			return [] as ShopifyOrder[];
+		}),
 		db
 			.select({ id: tickets.id })
 			.from(tickets)
@@ -278,16 +245,15 @@ async function getCustomerProfile(
 
 	const latestPhone = [...orders]
 		.sort((a, b) => {
-			const aTime = a.shopifyCreatedAt?.getTime() ?? 0;
-			const bTime = b.shopifyCreatedAt?.getTime() ?? 0;
+			const aTime = a.shopifyCreatedAt.getTime();
+			const bTime = b.shopifyCreatedAt.getTime();
 			return bTime - aTime;
 		})
 		.find((order) => order.phone)?.phone ?? null;
 
 	const itemCounts = new Map<string, number>();
 	for (const order of orders) {
-		const items = (order.lineItems ?? []) as CachedLineItem[];
-		for (const item of items) {
+		for (const item of order.lineItems) {
 			const name = item.name?.trim();
 			if (!name) continue;
 			itemCounts.set(name, (itemCounts.get(name) ?? 0) + (item.quantity ?? 1));
@@ -297,9 +263,7 @@ async function getCustomerProfile(
 		[...itemCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ??
 		null;
 
-	const tags = [
-		...new Set(orders.flatMap((order) => parseOrderTags(order.tags))),
-	];
+	const tags = [...new Set(orders.flatMap((order) => order.tags))];
 
 	const refundsSent = orders.reduce((sum, order) => {
 		const amount = Number(order.refundedAmount ?? 0);
@@ -330,7 +294,6 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 			emails: {
 				orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
 			},
-			order: true,
 			replies: {
 				orderBy: (replies, { desc }) => [desc(replies.createdAt)],
 			},
@@ -340,7 +303,13 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 	if (!ticket) return null;
 
 	const pendingAction = pickPendingAction(ticket.actions);
-	const order = toOrderSummary(ticket.order);
+	const shopifyOrder = ticket.orderId
+		? await getOrderById(ticket.orderId).catch((err) => {
+				console.error("[getTicketDetail] Shopify order lookup failed:", err);
+				return null;
+			})
+		: null;
+	const order = toOrderSummary(shopifyOrder);
 	const orderMatched = Boolean(order);
 	const refundAmount =
 		pendingAction?.type === "issue_refund"

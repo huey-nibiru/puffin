@@ -8,11 +8,12 @@
 		"start": "next start",
 		"lint": "eslint",
 		"gmail:auth": "node scripts/get-gmail-refresh-token.mjs",
-		"backfill:orders": "tsx scripts/backfill-orders.ts",
 		"triage:run": "tsx scripts/run-triage.ts"
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^0.117.1",
+		"@aws-sdk/client-s3": "^3.1120.0",
+		"@aws-sdk/s3-request-presigner": "^3.1120.0",
 		"@neondatabase/serverless": "^1.1.0",
 		"drizzle-orm": "^0.45.2",
 		"googleapis": "^174.0.1",

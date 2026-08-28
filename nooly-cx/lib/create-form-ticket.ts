@@ -1,6 +1,6 @@
-import { eq, or } from "drizzle-orm";
 import { db } from "@/db";
-import { ordersCache, tickets, type Ticket } from "@/db/schema";
+import { tickets, type Ticket } from "@/db/schema";
+import { findOrdersByEmail } from "@/lib/shopify/orders";
 
 const CATEGORIES = [
 	"damaged_item",
@@ -42,32 +42,21 @@ async function resolveOrderId(
 	const normalized = normalizeOrderNumber(orderNumber);
 	if (!normalized) return null;
 
-	const rows = await db
-		.select({
-			id: ordersCache.id,
-			email: ordersCache.email,
-		})
-		.from(ordersCache)
-		.where(
-			or(
-				eq(ordersCache.orderName, `#${normalized}`),
-				eq(ordersCache.orderName, normalized),
-				eq(ordersCache.orderName, orderNumber.trim()),
-			),
-		)
-		.limit(10);
-
-	if (rows.length === 0) return null;
-
-	const email = customerEmail.toLowerCase();
-	const emailMatch = rows.find((row) => row.email.toLowerCase() === email);
-	return (emailMatch ?? rows[0]).id;
+	const orders = await findOrdersByEmail(customerEmail, { first: 25 });
+	const match = orders.find((order) => {
+		const name = order.orderName.replace(/^#/, "");
+		return (
+			name === normalized ||
+			order.orderName === orderNumber.trim() ||
+			order.orderName === `#${normalized}`
+		);
+	});
+	return match?.shopifyOrderId ?? null;
 }
 
 /**
- * Creates a ticket from the public customer form. Reads orders_cache to
- * resolve an optional order number into tickets.order_id; writes only to
- * the tickets table.
+ * Creates a ticket from the public customer form. Resolves an optional
+ * order number against live Shopify orders for the submitted email.
  */
 export async function createFormTicket(
 	input: CreateFormTicketInput,

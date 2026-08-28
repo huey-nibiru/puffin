@@ -4,7 +4,6 @@ import {
 	uuid,
 	varchar,
 	text,
-	boolean,
 	integer,
 	numeric,
 	timestamp,
@@ -83,30 +82,6 @@ export const ticketPriorityEnum = pgEnum("ticket_priority", [
 	"urgent",
 ]);
 
-// Mirrors Shopify's own values so orders_cache rows can be upserted as-is.
-export const shopifyFinancialStatusEnum = pgEnum("shopify_financial_status", [
-	"pending",
-	"authorized",
-	"partially_paid",
-	"paid",
-	"partially_refunded",
-	"refunded",
-	"voided",
-]);
-
-export const shopifyFulfillmentStatusEnum = pgEnum(
-	"shopify_fulfillment_status",
-	[
-		"fulfilled",
-		"partially_fulfilled",
-		"unfulfilled",
-		"restocked",
-		"scheduled",
-		"on_hold",
-		"request_declined",
-	],
-);
-
 // What the AI is proposing to do about a ticket.
 export const actionTypeEnum = pgEnum("action_type", [
 	"issue_refund",
@@ -177,115 +152,6 @@ export const users = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/*  ORDERS_CACHE  (denormalized Shopify orders, synced for order matching)    */
-/* -------------------------------------------------------------------------- */
-
-export const ordersCache = pgTable(
-	"orders_cache",
-	{
-		id: uuid("id").defaultRandom().primaryKey(),
-
-		// Shopify's own identifiers — both matter. "Name" is the human-facing
-		// order number (e.g. "#1042") customers reference in emails; "shopifyOrderId"
-		// is the stable numeric/GID id used for API calls back to Shopify.
-		shopifyOrderId: varchar("shopify_order_id", { length: 64 }).notNull(),
-		orderName: varchar("order_name", { length: 32 }).notNull(),
-
-		email: varchar("email", { length: 320 }).notNull(),
-		phone: varchar("phone", { length: 64 }),
-
-		financialStatus: shopifyFinancialStatusEnum("financial_status"),
-		fulfillmentStatus: shopifyFulfillmentStatusEnum("fulfillment_status"),
-
-		currency: varchar("currency", { length: 8 }).notNull().default("USD"),
-		subtotal: numeric("subtotal", { precision: 10, scale: 2 }),
-		shipping: numeric("shipping", { precision: 10, scale: 2 }),
-		taxes: numeric("taxes", { precision: 10, scale: 2 }),
-		total: numeric("total", { precision: 10, scale: 2 }),
-		refundedAmount: numeric("refunded_amount", { precision: 10, scale: 2 }),
-		outstandingBalance: numeric("outstanding_balance", {
-			precision: 10,
-			scale: 2,
-		}),
-
-		discountCode: varchar("discount_code", { length: 255 }),
-		discountAmount: numeric("discount_amount", { precision: 10, scale: 2 }),
-
-		shippingMethod: varchar("shipping_method", { length: 255 }),
-
-		// Full Shopify line-item export (name, sku, qty, price, fulfillment
-		// status per item, etc.) — kept as jsonb rather than a separate table
-		// since it's read-only reference data, not something we mutate.
-		// Vendor is intentionally NOT a top-level order column below: the
-		// orders export lists "Vendor" per line item (a single order can
-		// mix vendors), so it belongs inside each line item object here.
-		lineItems: jsonb("line_items").notNull().default([]),
-
-		billingAddress: jsonb("billing_address"),
-		shippingAddress: jsonb("shipping_address"),
-
-		tags: text("tags"),
-		riskLevel: varchar("risk_level", { length: 32 }),
-		note: text("note"),
-
-		// Freeform key/value pairs a merchant or app attached to the order
-		// (the export's "Note Attributes" column) — e.g. gift messages,
-		// custom checkout fields. Shape: [{ name: string, value: string }].
-		noteAttributes: jsonb("note_attributes").notNull().default([]),
-
-		// Whether the customer opted into marketing emails at checkout.
-		acceptsMarketing: boolean("accepts_marketing"),
-
-		// Where the order originated — "web", "pos", "iphone", etc.
-		source: varchar("source", { length: 64 }),
-
-		paymentMethod: varchar("payment_method", { length: 255 }),
-		paymentReference: varchar("payment_reference", { length: 255 }),
-		// Some orders carry more than one payment reference (e.g. split
-		// tenders); the export's plural "Payment References" column.
-		paymentReferences: text("payment_references"),
-		paymentId: varchar("payment_id", { length: 255 }),
-		paymentTermsName: varchar("payment_terms_name", { length: 255 }),
-		nextPaymentDueAt: timestamp("next_payment_due_at", {
-			withTimezone: true,
-		}),
-
-		// Per-jurisdiction tax breakdown (the export's "Tax 1..5 Name/Value"
-		// columns). Shape: [{ name: string, value: string }].
-		taxLines: jsonb("tax_lines").notNull().default([]),
-		duties: numeric("duties", { precision: 10, scale: 2 }),
-
-		receiptNumber: varchar("receipt_number", { length: 64 }),
-
-		// POS-specific fields — null for online-store orders.
-		employee: varchar("employee", { length: 255 }),
-		location: varchar("location", { length: 255 }),
-		deviceId: varchar("device_id", { length: 64 }),
-
-		shopifyCreatedAt: timestamp("shopify_created_at", { withTimezone: true }),
-		paidAt: timestamp("paid_at", { withTimezone: true }),
-		fulfilledAt: timestamp("fulfilled_at", { withTimezone: true }),
-		cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
-
-		// When this row was last pulled/refreshed from Shopify's Admin API.
-		syncedAt: timestamp("synced_at", { withTimezone: true })
-			.notNull()
-			.defaultNow(),
-		createdAt: timestamp("created_at", { withTimezone: true })
-			.notNull()
-			.defaultNow(),
-		updatedAt: timestamp("updated_at", { withTimezone: true })
-			.notNull()
-			.defaultNow(),
-	},
-	(table) => [
-		uniqueIndex("orders_cache_shopify_order_id_idx").on(table.shopifyOrderId),
-		index("orders_cache_email_idx").on(table.email),
-		index("orders_cache_order_name_idx").on(table.orderName),
-	],
-);
-
-/* -------------------------------------------------------------------------- */
 /*  TICKETS  (business object — created only once triage confirms an email   */
 /*  is a genuine support issue; this is what flows through the approval      */
 /*  pipeline)                                                                 */
@@ -309,9 +175,10 @@ export const tickets = pgTable(
 		status: ticketStatusEnum("status").notNull().default("open"),
 		priority: ticketPriorityEnum("priority").notNull().default("normal"),
 
-		// Confirmed order match, copied over from the originating email's
-		// candidate match at promotion time (see emails.candidateOrderId).
-		orderId: uuid("order_id").references(() => ordersCache.id),
+		// Shopify order id (numeric, e.g. "5723904393286") matched via the
+		// Admin API against the sender's email. Copied from the originating
+		// email's candidate at promotion. Null when nothing matched.
+		orderId: varchar("order_id", { length: 64 }),
 		orderMatchConfidence: numeric("order_match_confidence", {
 			precision: 4,
 			scale: 3,
@@ -388,13 +255,11 @@ export const emails = pgTable(
 			scale: 3,
 		}),
 
-		// Tentative order match found during triage — informs the classify
-		// decision itself (e.g. "mentions a real order" is a strong support
-		// signal). The confirmed match on the resulting ticket is copied from
-		// here, not re-derived.
-		candidateOrderId: uuid("candidate_order_id").references(
-			() => ordersCache.id,
-		),
+		// Tentative Shopify order id found during triage by looking up
+		// orders for the sender's email. Informs the classify decision
+		// (e.g. "mentions a real order" is a strong support signal). The
+		// confirmed match on the resulting ticket is copied from here.
+		candidateOrderId: varchar("candidate_order_id", { length: 64 }),
 		orderMatchConfidence: numeric("order_match_confidence", {
 			precision: 4,
 			scale: 3,
@@ -419,6 +284,48 @@ export const emails = pgTable(
 		index("emails_classification_status_idx").on(table.classificationStatus),
 		index("emails_ticket_id_idx").on(table.ticketId),
 		index("emails_from_email_idx").on(table.fromEmail),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  ATTACHMENTS  (files customers sent in — stored in S3, not on emails.     */
+/*  One row per file; pull via emailId, or via ticketId once promoted.)       */
+/* -------------------------------------------------------------------------- */
+
+export const attachments = pgTable(
+	"attachments",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+
+		// The inbound email this file arrived on. Null only if we later
+		// attach files from a non-email source (e.g. the public form).
+		emailId: uuid("email_id").references(() => emails.id, {
+			onDelete: "cascade",
+		}),
+
+		// Copied from the parent email at promotion. Null while the email
+		// is still in triage, or if the email was ignored.
+		ticketId: uuid("ticket_id").references(() => tickets.id, {
+			onDelete: "set null",
+		}),
+
+		s3Bucket: text("s3_bucket").notNull(),
+		s3Key: text("s3_key").notNull(),
+		contentType: text("content_type").notNull(),
+		fileSizeBytes: integer("file_size_bytes"),
+		originalFilename: text("original_filename"),
+
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("attachments_email_id_idx").on(table.emailId),
+		index("attachments_ticket_id_idx").on(table.ticketId),
+		uniqueIndex("attachments_s3_bucket_key_idx").on(
+			table.s3Bucket,
+			table.s3Key,
+		),
 	],
 );
 
@@ -575,16 +482,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
 	auditEvents: many(auditLog),
 }));
 
-export const ordersCacheRelations = relations(ordersCache, ({ many }) => ({
-	tickets: many(tickets),
-	emails: many(emails),
-}));
-
 export const ticketsRelations = relations(tickets, ({ one, many }) => ({
-	order: one(ordersCache, {
-		fields: [tickets.orderId],
-		references: [ordersCache.id],
-	}),
 	assignee: one(users, {
 		fields: [tickets.assignedTo],
 		references: [users.id],
@@ -592,16 +490,25 @@ export const ticketsRelations = relations(tickets, ({ one, many }) => ({
 	emails: many(emails),
 	actions: many(actions),
 	replies: many(replies),
+	attachments: many(attachments),
 }));
 
-export const emailsRelations = relations(emails, ({ one }) => ({
+export const emailsRelations = relations(emails, ({ one, many }) => ({
 	ticket: one(tickets, {
 		fields: [emails.ticketId],
 		references: [tickets.id],
 	}),
-	candidateOrder: one(ordersCache, {
-		fields: [emails.candidateOrderId],
-		references: [ordersCache.id],
+	attachments: many(attachments),
+}));
+
+export const attachmentsRelations = relations(attachments, ({ one }) => ({
+	email: one(emails, {
+		fields: [attachments.emailId],
+		references: [emails.id],
+	}),
+	ticket: one(tickets, {
+		fields: [attachments.ticketId],
+		references: [tickets.id],
 	}),
 }));
 
@@ -646,14 +553,14 @@ export const auditLogRelations = relations(auditLog, ({ one }) => ({
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 
-export type OrderCache = typeof ordersCache.$inferSelect;
-export type NewOrderCache = typeof ordersCache.$inferInsert;
-
 export type Ticket = typeof tickets.$inferSelect;
 export type NewTicket = typeof tickets.$inferInsert;
 
 export type Email = typeof emails.$inferSelect;
 export type NewEmail = typeof emails.$inferInsert;
+
+export type Attachment = typeof attachments.$inferSelect;
+export type NewAttachment = typeof attachments.$inferInsert;
 
 export type Action = typeof actions.$inferSelect;
 export type NewAction = typeof actions.$inferInsert;

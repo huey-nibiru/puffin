@@ -1,43 +1,36 @@
-import { db } from "@/db";
-import { ordersCache, type OrderCache } from "@/db/schema";
-import { eq, or, ilike, desc } from "drizzle-orm";
+import {
+	findOrdersByEmail,
+	type ShopifyOrder,
+} from "@/lib/shopify/orders";
 
 /**
  * Deterministic (non-AI) pass to find plausible order matches for an email,
  * BEFORE we hand anything to Claude. We never want the model inventing an
  * order id — it only ever picks from a short list of real candidates we
- * fetched from orders_cache.
+ * fetched live from Shopify.
  *
- * Two signals, either of which qualifies an order as a candidate:
- *   1. The order's email matches the sender's email exactly.
- *   2. An order number pattern (#1234, order 1234, etc.) found in the
- *      subject/body matches an order_name in orders_cache.
+ * Matching is by the sender's email: we ask Shopify for orders placed with
+ * that address. If the subject/body also mentions an order number, those
+ * candidates are sorted to the front of the list.
  */
 export async function findCandidateOrders(email: {
 	fromEmail: string;
 	subject: string | null;
 	bodyText: string | null;
-}): Promise<OrderCache[]> {
-	const orderNumberMatches = extractOrderNumbers(
-		`${email.subject ?? ""} ${email.bodyText ?? ""}`,
+}): Promise<ShopifyOrder[]> {
+	const candidates = await findOrdersByEmail(email.fromEmail, { first: 10 });
+	if (candidates.length === 0) return [];
+
+	const mentioned = new Set(
+		extractOrderNumbers(`${email.subject ?? ""} ${email.bodyText ?? ""}`),
 	);
+	if (mentioned.size === 0) return candidates;
 
-	const conditions = [eq(ordersCache.email, email.fromEmail.toLowerCase())];
-
-	for (const num of orderNumberMatches) {
-		// order_name is typically stored as "#1234" — match loosely on the
-		// digits so "1234", "#1234", and "order 1234" all hit.
-		conditions.push(ilike(ordersCache.orderName, `%${num}%`));
-	}
-
-	const candidates = await db
-		.select()
-		.from(ordersCache)
-		.where(or(...conditions))
-		.orderBy(desc(ordersCache.shopifyCreatedAt))
-		.limit(5);
-
-	return candidates;
+	return [...candidates].sort((a, b) => {
+		const aHit = mentioned.has(a.orderName.replace(/^#/, "")) ? 0 : 1;
+		const bHit = mentioned.has(b.orderName.replace(/^#/, "")) ? 0 : 1;
+		return aHit - bHit;
+	});
 }
 
 function extractOrderNumbers(text: string): string[] {

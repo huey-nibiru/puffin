@@ -4,7 +4,7 @@ import type { ActionType } from "./action-types";
  * These are presentation-layer view models — deliberately decoupled from
  * `db/schema.ts` so the list/detail components don't care where the data
  * comes from. `queries.ts` is the only file responsible for mapping your
- * real `tickets` / `actions` / `orders_cache` / `replies` rows into these
+ * real `tickets` / `actions` / `replies` rows into these
  * shapes. Adjust the mapping there, not the component props here.
  */
 

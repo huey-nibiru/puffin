@@ -3,8 +3,9 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { actions, ordersCache, replies, tickets } from "@/db/schema";
+import { actions, replies, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { getOrderById } from "@/lib/shopify/orders";
 import { isActionType, type ActionType } from "./action-types";
 
 async function requireSession() {
@@ -39,14 +40,19 @@ function clampRefundAmount(value: number): number {
 }
 
 async function getTicketOrderTotal(ticketId: string): Promise<number | null> {
-	const [row] = await db
-		.select({ total: ordersCache.total })
+	const [ticket] = await db
+		.select({ orderId: tickets.orderId })
 		.from(tickets)
-		.leftJoin(ordersCache, eq(tickets.orderId, ordersCache.id))
 		.where(eq(tickets.id, ticketId))
 		.limit(1);
-	if (row?.total == null) return null;
-	const total = Number(row.total);
+	if (!ticket?.orderId) return null;
+
+	const order = await getOrderById(ticket.orderId).catch((err) => {
+		console.error("[getTicketOrderTotal] Shopify order lookup failed:", err);
+		return null;
+	});
+	if (order?.total == null) return null;
+	const total = Number(order.total);
 	return Number.isFinite(total) ? roundToCents(total) : null;
 }
 

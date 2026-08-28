@@ -287,7 +287,7 @@ async function runClassifier(
 					candidates.length
 						? JSON.stringify(
 								candidates.map((c) => ({
-									id: c.id,
+									id: c.shopifyOrderId,
 									orderName: c.orderName,
 									total: c.total,
 									financialStatus: c.financialStatus,
@@ -312,14 +312,22 @@ async function runClassifier(
 	}
 
 	const input = toolUse.input as Record<string, any>;
+	const candidateIds = new Set(candidates.map((c) => c.shopifyOrderId));
+	const matchedOrderId =
+		typeof input.matched_order_id === "string" &&
+		candidateIds.has(input.matched_order_id)
+			? input.matched_order_id
+			: null;
 
 	return {
 		isSupportRequest: input.is_support_request,
 		ignoreReason: input.ignore_reason ?? null,
 		category: input.category ?? null,
 		priority: input.priority ?? "normal",
-		matchedOrderId: input.matched_order_id ?? null,
-		orderMatchConfidence: input.order_match_confidence ?? null,
+		matchedOrderId,
+		orderMatchConfidence: matchedOrderId
+			? (input.order_match_confidence ?? null)
+			: null,
 		confidence: input.confidence,
 		reasoning: input.reasoning,
 		proposedAction: isActionType(input.proposed_action)
