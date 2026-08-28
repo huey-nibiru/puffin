@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { actions, tickets, type Action, type Ticket } from "@/db/schema";
 import { findOrdersByEmail, getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
+import { getObjectUrl } from "@/lib/s3/client";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
@@ -293,6 +294,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 			},
 			emails: {
 				orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+				with: { attachments: true },
 			},
 			replies: {
 				orderBy: (replies, { desc }) => [desc(replies.createdAt)],
@@ -336,6 +338,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		inboundEmails = await db.query.emails.findMany({
 			where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
 			orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+			with: { attachments: true },
 		});
 	}
 
@@ -354,7 +357,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		subjectTag: ticket.subject ?? "General inquiry",
 		customerMessagePreview: messageBody.slice(0, 60),
 		customerMessageBody: messageBody,
-		messages: toThreadMessages(
+		messages: await toThreadMessages(
 			inboundEmails,
 			ticket.replies,
 			messageBody,
@@ -378,8 +381,19 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 	};
 }
 
-function toThreadMessages(
-	inboundEmails: { id: string; bodyText: string | null; receivedAt: Date }[],
+async function toThreadMessages(
+	inboundEmails: {
+		id: string;
+		bodyText: string | null;
+		receivedAt: Date;
+		attachments?: {
+			id: string;
+			s3Bucket: string;
+			s3Key: string;
+			contentType: string;
+			originalFilename: string | null;
+		}[];
+	}[],
 	ticketReplies: {
 		id: string;
 		status: string;
@@ -389,19 +403,31 @@ function toThreadMessages(
 	}[],
 	fallbackBody: string,
 	openedAt: Date,
-): TicketThreadMessage[] {
+): Promise<TicketThreadMessage[]> {
 	const messages: TicketThreadMessage[] = [];
 
 	for (const email of inboundEmails) {
 		const body =
 			getLatestMessage(email.bodyText) ||
 			stripQuotedReplyLines(email.bodyText ?? "");
-		if (!body) continue;
+		const fileAttachments = await Promise.all(
+			(email.attachments ?? []).map(async (file) => ({
+				id: file.id,
+				filename: file.originalFilename || file.s3Key.split("/").pop() || "attachment",
+				contentType: file.contentType,
+				url: await getObjectUrl(file.s3Bucket, file.s3Key).catch((err) => {
+					console.error("[toThreadMessages] failed to sign attachment URL:", err);
+					return null;
+				}),
+			})),
+		);
+		if (!body && fileAttachments.length === 0) continue;
 		messages.push({
 			id: email.id,
 			role: "customer",
 			body,
 			sentAt: email.receivedAt.toISOString(),
+			attachments: fileAttachments,
 		});
 	}
 

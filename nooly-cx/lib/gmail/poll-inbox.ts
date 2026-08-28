@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emails } from "@/db/schema";
 import { getGmailClient } from "./client";
+import { ingestEmailAttachments } from "./attachments";
 import { parseGmailMessage } from "./parse-message";
 
 export type PollInboxResult = {
@@ -80,10 +81,24 @@ export async function pollGmailInbox(): Promise<PollInboxResult> {
 					.onConflictDoNothing({ target: emails.gmailMessageId })
 					.returning({ id: emails.id });
 
-				if (inserted.length > 0) {
-					result.ingested += 1;
-				} else {
+				if (inserted.length === 0) {
 					result.skipped += 1;
+					continue;
+				}
+
+				const emailId = inserted[0].id;
+				try {
+					await ingestEmailAttachments({
+						gmail,
+						message: messageResponse.data,
+						emailId,
+					});
+					result.ingested += 1;
+				} catch (error) {
+					// Roll the email back so the next poll retries instead of
+					// leaving a message permanently on file with missing files.
+					await db.delete(emails).where(eq(emails.id, emailId));
+					throw error;
 				}
 			} catch (error) {
 				const message =

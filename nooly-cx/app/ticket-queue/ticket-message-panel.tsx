@@ -143,14 +143,53 @@ function ChatBubble({
 					className={`mb-1 text-[11px] ${isSupport ? "text-right text-zinc-400" : "text-zinc-400"}`}>
 					{isSupport ? "Nooly" : customerName} · {formatReceivedAt(message.sentAt)}
 				</p>
-				<div
-					className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${
-						isSupport
-							? "rounded-tr-md bg-black text-white"
-							: "rounded-tl-md bg-zinc-100 text-zinc-800"
-					}`}>
-					{message.body}
-				</div>
+				{message.body ? (
+					<div
+						className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${
+							isSupport
+								? "rounded-tr-md bg-black text-white"
+								: "rounded-tl-md bg-zinc-100 text-zinc-800"
+						}`}>
+						{message.body}
+					</div>
+				) : null}
+				{!isSupport && message.attachments && message.attachments.length > 0 && (
+					<ul className="mt-2 flex flex-col gap-2">
+						{message.attachments.map((file) => (
+							<li key={file.id}>
+								{file.contentType.startsWith("image/") && file.url ? (
+									<a
+										href={file.url}
+										target="_blank"
+										rel="noreferrer"
+										className="block overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
+										{/* eslint-disable-next-line @next/next/no-img-element */}
+										<img
+											src={file.url}
+											alt={file.filename}
+											className="max-h-56 w-full object-contain bg-zinc-50"
+										/>
+										<span className="block truncate px-3 py-1.5 text-[12px] text-zinc-500">
+											{file.filename}
+										</span>
+									</a>
+								) : file.url ? (
+									<a
+										href={file.url}
+										target="_blank"
+										rel="noreferrer"
+										className="inline-flex max-w-full items-center rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-700 hover:bg-zinc-100">
+										<span className="truncate">{file.filename}</span>
+									</a>
+								) : (
+									<span className="inline-flex max-w-full items-center rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-500">
+										<span className="truncate">{file.filename}</span>
+									</span>
+								)}
+							</li>
+						))}
+					</ul>
+				)}
 			</div>
 		</div>
 	);

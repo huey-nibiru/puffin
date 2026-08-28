@@ -55,11 +55,19 @@ export type CustomerProfile = {
 	refundsSent: number;
 };
 
+export type TicketThreadAttachment = {
+	id: string;
+	filename: string;
+	contentType: string;
+	url: string | null;
+};
+
 export type TicketThreadMessage = {
 	id: string;
 	role: "customer" | "support";
 	body: string;
 	sentAt: string;
+	attachments?: TicketThreadAttachment[];
 };
 
 export type TicketDetail = {
