@@ -76,7 +76,7 @@ export function TicketAssignment({
 		});
 	}
 
-	const bubbleClass = `inline-flex max-w-[220px] items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors ${
+	const bubbleClass = `inline-flex max-w-[220px] items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[12px] font-medium transition-colors ${
 		assignedTo
 			? "border-zinc-200 bg-zinc-50 text-zinc-700"
 			: "border-dashed border-zinc-300 bg-white text-zinc-500"
@@ -98,6 +98,7 @@ export function TicketAssignment({
 					title={error ?? undefined}
 					onClick={() => setOpen((current) => !current)}
 					className={`${bubbleClass} hover:border-zinc-300 hover:bg-zinc-100 disabled:opacity-50`}>
+					<AssigneeAvatar name={assignedTo ? label : null} />
 					<span className="truncate">{isPending ? "Assigning…" : label}</span>
 					<ChevronDownIcon
 						className={`h-3 w-3 shrink-0 text-zinc-400 transition-transform ${
@@ -113,6 +114,7 @@ export function TicketAssignment({
 							? "Only the assigned agent or an admin can change this ticket."
 							: undefined
 					}>
+					<AssigneeAvatar name={assignedTo ? label : null} />
 					<span className="truncate">{label}</span>
 				</span>
 			)}
@@ -127,26 +129,29 @@ export function TicketAssignment({
 							type="button"
 							disabled={isPending}
 							onClick={() => handleSelect(null)}
-							className={`flex w-full items-center justify-between px-3 py-2 text-left text-[13px] transition-colors hover:bg-zinc-50 disabled:opacity-50 ${
+							className={`flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition-colors hover:bg-zinc-50 disabled:opacity-50 ${
 								assignedTo ? "text-zinc-700" : "font-semibold text-black"
 							}`}>
-							Unassigned
+							<AssigneeAvatar name={null} />
+							<span className="min-w-0 flex-1 truncate">Unassigned</span>
 							{!assignedTo && <span className="text-zinc-400">✓</span>}
 						</button>
 					</li>
 					{usersForSelect.map((user) => {
 						const selected = assignedTo?.id === user.id;
+						const name = formatAssigneeName(user);
 						return (
 							<li key={user.id} role="option" aria-selected={selected}>
 								<button
 									type="button"
 									disabled={isPending}
 									onClick={() => handleSelect(user.id)}
-									className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[13px] transition-colors hover:bg-zinc-50 disabled:opacity-50 ${
+									className={`flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition-colors hover:bg-zinc-50 disabled:opacity-50 ${
 										selected ? "font-semibold text-black" : "text-zinc-700"
 									}`}>
-									<span className="truncate">
-										{formatAssigneeName(user)}
+									<AssigneeAvatar name={name} />
+									<span className="min-w-0 flex-1 truncate">
+										{name}
 										{currentUserId && user.id === currentUserId ? " (you)" : ""}
 									</span>
 									{selected && <span className="text-zinc-400">✓</span>}
@@ -162,5 +167,16 @@ export function TicketAssignment({
 				</ul>
 			)}
 		</div>
+	);
+}
+
+function AssigneeAvatar({ name }: { name: string | null }) {
+	return (
+		<span
+			className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold ${
+				name ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-400"
+			}`}>
+			{name ? formatInitials(name) : "?"}
+		</span>
 	);
 }
