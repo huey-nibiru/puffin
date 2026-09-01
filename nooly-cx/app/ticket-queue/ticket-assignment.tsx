@@ -79,7 +79,7 @@ export function TicketAssignment({
 	const bubbleClass = `inline-flex max-w-[220px] items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[12px] font-medium transition-colors ${
 		assignedTo
 			? "border-zinc-200 bg-zinc-50 text-zinc-700"
-			: "border-dashed border-zinc-300 bg-white text-zinc-500"
+			: "border-[#DCF97B] bg-[#DCF97B] text-zinc-800"
 	}`;
 
 	return (
@@ -97,7 +97,11 @@ export function TicketAssignment({
 					}
 					title={error ?? undefined}
 					onClick={() => setOpen((current) => !current)}
-					className={`${bubbleClass} hover:border-zinc-300 hover:bg-zinc-100 disabled:opacity-50`}>
+					className={`${bubbleClass} disabled:opacity-50 ${
+						assignedTo
+							? "hover:border-zinc-300 hover:bg-zinc-100"
+							: "hover:brightness-[0.97]"
+					}`}>
 					<AssigneeAvatar name={assignedTo ? label : null} />
 					<span className="truncate">{isPending ? "Assigning…" : label}</span>
 					<ChevronDownIcon

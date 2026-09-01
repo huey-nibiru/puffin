@@ -116,6 +116,8 @@ export type TicketRemark = {
 	id: string;
 	body: string;
 	createdAt: string | null;
+	/** Agent who wrote the remark. Null on older remarks stored without an author. */
+	authorName: string | null;
 };
 
 export type TicketThreadMessage = {

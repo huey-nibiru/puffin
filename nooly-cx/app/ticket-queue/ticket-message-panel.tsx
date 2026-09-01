@@ -191,13 +191,11 @@ export function TicketMessagePanel({
 								No remarks on this ticket yet.
 							</p>
 						) : (
-							remarks.map((remark, index) => (
-								<RemarkEntry
-									key={remark.id}
-									remark={remark}
-									showDivider={index < remarks.length - 1}
-								/>
-							))
+							<div className="flex flex-col gap-3">
+								{remarks.map((remark) => (
+									<RemarkEntry key={remark.id} remark={remark} />
+								))}
+							</div>
 						)}
 						<div ref={bottomRef} />
 					</div>
@@ -293,23 +291,19 @@ function PaneTab({
 	);
 }
 
-function RemarkEntry({
-	remark,
-	showDivider,
-}: {
-	remark: TicketRemark;
-	showDivider: boolean;
-}) {
+function RemarkEntry({ remark }: { remark: TicketRemark }) {
+	const author = remark.authorName ?? "Internal remark";
+
 	return (
-		<div className={showDivider ? "border-b border-zinc-100 py-4" : "py-4"}>
+		<div className="rounded-xl bg-violet-50/50 px-4 py-3">
 			<div className="flex gap-3">
-				<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
-					IN
+				<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-200/80 text-[11px] font-semibold text-violet-800">
+					{formatInitials(author)}
 				</span>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-baseline justify-between gap-3">
 						<p className="truncate text-[13px] font-semibold text-zinc-900">
-							Internal remark
+							{author}
 						</p>
 						{remark.createdAt && (
 							<p className="shrink-0 text-[11px] text-zinc-400">
