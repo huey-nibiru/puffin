@@ -3,22 +3,20 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { actions, emails, replies, tickets } from "@/db/schema";
-import { auth } from "@/lib/auth";
+import { actions, emails, replies, tickets, users } from "@/db/schema";
+import { recordActionReviewed } from "@/lib/agent-kpis";
 import { getOrderById } from "@/lib/shopify/orders";
 import { isActionType, type ActionType } from "./action-types";
-
-async function requireSession() {
-	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
-		throw new Error("Unauthorized");
-	}
-	return session;
-}
+import { assignTicket } from "./assign-ticket";
+import { requireTicketEditor } from "./require-ticket-editor";
 
 async function getPendingAction(ticketId: string) {
 	const [pendingAction] = await db
-		.select({ id: actions.id, payload: actions.payload })
+		.select({
+			id: actions.id,
+			type: actions.type,
+			payload: actions.payload,
+		})
 		.from(actions)
 		.where(and(eq(actions.ticketId, ticketId), eq(actions.status, "pending_approval")))
 		.limit(1);
@@ -56,31 +54,13 @@ async function getTicketOrderTotal(ticketId: string): Promise<number | null> {
 	return Number.isFinite(total) ? roundToCents(total) : null;
 }
 
-async function requireMutableTicket(ticketId: string) {
-	const [ticket] = await db
-		.select({ id: tickets.id, status: tickets.status })
-		.from(tickets)
-		.where(eq(tickets.id, ticketId))
-		.limit(1);
-
-	if (!ticket) {
-		throw new Error("Ticket not found");
-	}
-	if (ticket.status === "spam" || ticket.status === "trash") {
-		throw new Error("This ticket cannot be updated");
-	}
-	return ticket;
-}
-
 /** Existing behavior: swap the proposed action type via the dropdown ("Do something else"). */
 export async function selectTicketAction(ticketId: string, actionType: ActionType) {
-	await requireSession();
-
 	if (!isActionType(actionType)) {
 		throw new Error("Invalid action type");
 	}
 
-	await requireMutableTicket(ticketId);
+	await requireTicketEditor(ticketId);
 
 	const pendingAction = await getPendingAction(ticketId);
 	const now = new Date();
@@ -89,6 +69,9 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 
 	if (pendingAction) {
 		const payload = asPayload(pendingAction.payload);
+		if (pendingAction.type !== actionType) {
+			payload.agentOverrode = true;
+		}
 		if (actionType === "issue_refund" && payload.refundAmount == null) {
 			if (typeof payload.refundPercent === "number" && orderTotal != null) {
 				const percent = Math.min(100, Math.max(0, payload.refundPercent));
@@ -123,8 +106,7 @@ export async function updateRefundAmount(
 	actionId: string,
 	amount: number,
 ) {
-	await requireSession();
-	await requireMutableTicket(ticketId);
+	await requireTicketEditor(ticketId);
 
 	const [action] = await db
 		.select({ id: actions.id, type: actions.type, payload: actions.payload })
@@ -148,24 +130,214 @@ export async function updateRefundAmount(
 	revalidatePath("/main");
 }
 
-/** "Confirm" in the detected-reason card, and "Handle this yourself" in the bottom bar. */
-export async function confirmTicketAction(ticketId: string, actionId: string) {
-	await requireSession();
-	await requireMutableTicket(ticketId);
-	const now = new Date();
+function lineItemTotal(item: { quantity: number; price: string | null }): number {
+	const price = Number(item.price);
+	if (!Number.isFinite(price)) return 0;
+	return roundToCents(price * (item.quantity ?? 1));
+}
+
+async function getTicketOrderLineItems(ticketId: string) {
+	const [ticket] = await db
+		.select({ orderId: tickets.orderId })
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	if (!ticket?.orderId) return [];
+
+	const order = await getOrderById(ticket.orderId).catch((err) => {
+		console.error("[getTicketOrderLineItems] Shopify order lookup failed:", err);
+		return null;
+	});
+	return (order?.lineItems ?? []).filter((item) => Boolean(item.name?.trim()));
+}
+
+/** Persist which order line items are included in an `issue_refund` action. */
+export async function updateRefundItems(
+	ticketId: string,
+	actionId: string,
+	itemIndexes: number[],
+) {
+	await requireTicketEditor(ticketId);
+
+	const [action] = await db
+		.select({ id: actions.id, type: actions.type, payload: actions.payload })
+		.from(actions)
+		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)))
+		.limit(1);
+
+	if (!action || action.type !== "issue_refund") {
+		throw new Error("Refund items can only be set on an issue refund action");
+	}
+
+	const lineItems = await getTicketOrderLineItems(ticketId);
+	const indexes = [
+		...new Set(
+			itemIndexes.filter(
+				(value) =>
+					Number.isInteger(value) && value >= 0 && value < lineItems.length,
+			),
+		),
+	].sort((a, b) => a - b);
+
+	const amount = indexes.reduce(
+		(sum, index) => sum + lineItemTotal(lineItems[index]!),
+		0,
+	);
+
+	const payload = asPayload(action.payload);
+	payload.refundItemIndexes = indexes;
+	payload.refundAmount = clampRefundAmount(amount);
+	delete payload.refundPercent;
 
 	await db
 		.update(actions)
-		.set({ status: "approved", updatedAt: now })
+		.set({ payload, updatedAt: new Date() })
+		.where(eq(actions.id, action.id));
+
+	revalidatePath("/main");
+}
+
+/** Persist which order line items are included in an `issue_replacement` action. */
+export async function updateReplacementItems(
+	ticketId: string,
+	actionId: string,
+	itemIndexes: number[],
+) {
+	await requireTicketEditor(ticketId);
+
+	const [action] = await db
+		.select({ id: actions.id, type: actions.type, payload: actions.payload })
+		.from(actions)
+		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)))
+		.limit(1);
+
+	if (!action || action.type !== "issue_replacement") {
+		throw new Error(
+			"Replacement items can only be set on an issue replacement action",
+		);
+	}
+
+	const lineItems = await getTicketOrderLineItems(ticketId);
+	const indexes = [
+		...new Set(
+			itemIndexes.filter(
+				(value) =>
+					Number.isInteger(value) && value >= 0 && value < lineItems.length,
+			),
+		),
+	].sort((a, b) => a - b);
+
+	const payload = asPayload(action.payload);
+	payload.replacementItemIndexes = indexes;
+
+	await db
+		.update(actions)
+		.set({ payload, updatedAt: new Date() })
+		.where(eq(actions.id, action.id));
+
+	revalidatePath("/main");
+}
+
+/** Persist which admin should receive an `escalate_to_human` action. */
+export async function updateEscalateTarget(
+	ticketId: string,
+	actionId: string,
+	userId: string,
+) {
+	await requireTicketEditor(ticketId);
+
+	const [action] = await db
+		.select({ id: actions.id, type: actions.type, payload: actions.payload })
+		.from(actions)
+		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)))
+		.limit(1);
+
+	if (!action || action.type !== "escalate_to_human") {
+		throw new Error("Escalate target can only be set on escalate to management");
+	}
+
+	const [admin] = await db
+		.select({ id: users.id, role: users.role, status: users.status })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1);
+	if (!admin || admin.role !== "admin" || admin.status === "revoked") {
+		throw new Error("Choose an admin to escalate to.");
+	}
+
+	const payload = asPayload(action.payload);
+	payload.escalateToUserId = userId;
+
+	await db
+		.update(actions)
+		.set({ payload, updatedAt: new Date() })
+		.where(eq(actions.id, action.id));
+
+	revalidatePath("/main");
+}
+
+/** "Confirm" in the detected-reason card, and "Handle this yourself" in the bottom bar. */
+export async function confirmTicketAction(ticketId: string, actionId: string) {
+	const { session } = await requireTicketEditor(ticketId);
+	const now = new Date();
+
+	const [action] = await db
+		.select({
+			id: actions.id,
+			type: actions.type,
+			status: actions.status,
+			payload: actions.payload,
+		})
+		.from(actions)
+		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)))
+		.limit(1);
+
+	if (!action) {
+		throw new Error("Action not found");
+	}
+
+	const payload = asPayload(action.payload);
+	if (action.type === "escalate_to_human") {
+		const escalateToUserId =
+			typeof payload.escalateToUserId === "string"
+				? payload.escalateToUserId
+				: "";
+		if (!escalateToUserId) {
+			throw new Error("Choose an admin to escalate to.");
+		}
+		const assigned = await assignTicket(ticketId, escalateToUserId);
+		if (!assigned.ok) {
+			throw new Error(assigned.error);
+		}
+	}
+
+	await db
+		.update(actions)
+		.set({
+			status: "approved",
+			reviewedBy: session.user.id,
+			reviewedAt: now,
+			updatedAt: now,
+		})
 		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)));
+
+	if (action.status === "pending_approval") {
+		const refundAmount =
+			action.type === "issue_refund" && typeof payload.refundAmount === "number"
+				? payload.refundAmount
+				: 0;
+		await recordActionReviewed(session.user.id, {
+			overridden: payload.agentOverrode === true,
+			refundCents: Math.round(refundAmount * 100),
+		});
+	}
 
 	revalidatePath("/main");
 }
 
 /** "Edit the reply" — overwrite the drafted reply before it goes out. */
 export async function updateReplyDraft(ticketId: string, actionId: string, body: string) {
-	await requireSession();
-	await requireMutableTicket(ticketId);
+	await requireTicketEditor(ticketId);
 
 	const now = new Date();
 	const [existingReply] = await db
@@ -215,8 +387,7 @@ export async function updateReplyDraft(ticketId: string, actionId: string, body:
 
 /** "Come back to this" — park the ticket until it should resurface. */
 export async function deferTicket(ticketId: string) {
-	await requireSession();
-	await requireMutableTicket(ticketId);
+	await requireTicketEditor(ticketId);
 	await db
 		.update(tickets)
 		.set({ status: "snoozed", updatedAt: new Date() })

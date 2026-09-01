@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { formatCurrency, formatWaitingSince } from "./format";
+import {
+	formatCurrency,
+	formatShopifyStatus,
+	formatWaitingSince,
+} from "./format";
 import {
 	ChevronDownIcon,
 	ExternalLinkIcon,
@@ -9,13 +13,24 @@ import {
 } from "./icons";
 import { DetectedReasonCardClient } from "./detected-reason-card-client";
 import { TicketDetailActions } from "./ticket-detail-actions";
-import type { CustomerProfile, TicketDetail } from "./queue-types";
+import type {
+	CustomerProfile,
+	CustomerStandingTone,
+	TicketAssignee,
+	TicketDetail,
+} from "./queue-types";
 
 type TicketDetailPanelProps = {
 	ticket: TicketDetail;
+	admins: TicketAssignee[];
+	canEdit: boolean;
 };
 
-export function TicketDetailPanel({ ticket }: TicketDetailPanelProps) {
+export function TicketDetailPanel({
+	ticket,
+	admins,
+	canEdit,
+}: TicketDetailPanelProps) {
 	return (
 		<aside className="flex h-full w-[380px] shrink-0 flex-col overflow-hidden border-l border-zinc-200 bg-[#f2f3ef]">
 			<div className="flex-1 overflow-y-auto px-5 py-5">
@@ -50,7 +65,15 @@ export function TicketDetailPanel({ ticket }: TicketDetailPanelProps) {
 						selectedActionType={ticket.selectedActionType}
 						category={ticket.category}
 						refundAmount={ticket.refundAmount}
+						refundItemIndexes={ticket.refundItemIndexes}
+						replacementItemIndexes={ticket.replacementItemIndexes}
 						orderTotal={ticket.order?.total ?? null}
+						orderItems={ticket.order?.contents ?? []}
+						tracking={ticket.order?.tracking ?? []}
+						hasMatchedOrder={Boolean(ticket.order)}
+						canEdit={canEdit}
+						admins={admins}
+						escalateToUserId={ticket.escalateToUserId}
 					/>
 				</div>
 				<div className="mt-5">
@@ -94,7 +117,6 @@ export function TicketDetailPanel({ ticket }: TicketDetailPanelProps) {
 						)}
 					</div>
 				</div>
-				<CustomerProfileSections profile={ticket.customerProfile} />
 
 				<div className="mt-5">
 					<div className="flex items-center justify-between">
@@ -148,14 +170,18 @@ export function TicketDetailPanel({ ticket }: TicketDetailPanelProps) {
 						)}
 					</div>
 				</div>
+				<CustomerProfileSections profile={ticket.customerProfile} />
 			</div>
 
-			<TicketDetailActions
-				ticketId={ticket.id}
-				actionId={ticket.actionId}
-				replyDraft={ticket.replyDraft}
-				selectedActionType={ticket.selectedActionType}
-			/>
+			{canEdit && (
+				<TicketDetailActions
+					ticketId={ticket.id}
+					actionId={ticket.actionId}
+					replyDraft={ticket.replyDraft}
+					selectedActionType={ticket.selectedActionType}
+					canEdit={canEdit}
+				/>
+			)}
 		</aside>
 	);
 }
@@ -180,15 +206,83 @@ function CustomerProfileSections({ profile }: { profile: CustomerProfile }) {
 						label="Customer since"
 						value={profile.customerSince ?? "No orders on file"}
 					/>
+					<StandingBriefing standing={profile.standing} />
 				</div>
 				{open && (
 					<>
 						<ProfileSection label="What they spend">
 							<ProfileField label="Orders" value={String(profile.orderCount)} />
 							<ProfileField
+								label="Lifetime spend"
+								value={
+									profile.orderCount === 0
+										? "—"
+										: formatCurrency(profile.lifetimeSpend)
+								}
+							/>
+							<ProfileField
+								label="Average order"
+								value={
+									profile.averageOrderValue == null
+										? "—"
+										: formatCurrency(profile.averageOrderValue)
+								}
+							/>
+							<ProfileField
+								label="Last ordered"
+								value={profile.lastOrdered ?? "—"}
+							/>
+							<ProfileField
 								label="Most popular item"
 								value={profile.mostPopularItem ?? "—"}
 							/>
+						</ProfileSection>
+
+						<ProfileSection label="Loyalty & reputation">
+							<ProfileField
+								label="Subscription"
+								value={formatShopifyStatus(profile.subscriberStatus) ?? "—"}
+							/>
+							<ProfileField
+								label="Shopify standing"
+								value={formatShopifyStatus(profile.rfmGroup) ?? "—"}
+							/>
+							<ProfileField
+								label="Predicted spend"
+								value={formatShopifyStatus(profile.predictedSpend) ?? "—"}
+							/>
+							<ProfileField
+								label="Cancelled orders"
+								value={String(profile.cancelledOrderCount)}
+							/>
+							<ProfileField
+								label="Refund rate"
+								value={
+									profile.refundRate == null
+										? "—"
+										: profile.refundRate === 0
+											? "None"
+											: `${Math.round(profile.refundRate * 100)}% of spend${
+													profile.refundedOrderCount > 0
+														? ` · ${profile.refundedOrderCount} orders`
+														: ""
+												}`
+								}
+							/>
+							<ProfileField
+								label="High-risk orders"
+								value={
+									profile.highRiskOrderCount === 0
+										? "None"
+										: String(profile.highRiskOrderCount)
+								}
+							/>
+							{profile.shopifyNote && (
+								<ProfileField
+									label="Shopify note"
+									value={profile.shopifyNote}
+								/>
+							)}
 						</ProfileSection>
 
 						<ProfileSection label="What we've sent them">
@@ -266,6 +360,34 @@ function ProfileField({ label, value }: { label: string; value: string }) {
 				{label}
 			</p>
 			<p className="mt-0.5 break-words text-sm text-zinc-700">{value}</p>
+		</div>
+	);
+}
+
+const STANDING_TONE_CLASS: Record<CustomerStandingTone, string> = {
+	good: "border-emerald-200 bg-emerald-50 text-emerald-800",
+	neutral: "border-zinc-200 bg-zinc-50 text-zinc-700",
+	caution: "border-amber-200 bg-amber-50 text-amber-800",
+	alert: "border-red-200 bg-red-50 text-red-700",
+};
+
+function StandingBriefing({
+	standing,
+}: {
+	standing: CustomerProfile["standing"];
+}) {
+	return (
+		<div>
+			<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+				Standing
+			</p>
+			<div className="mt-1.5">
+				<span
+					className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${STANDING_TONE_CLASS[standing.tone]}`}>
+					{standing.label}
+				</span>
+				<p className="mt-1.5 text-sm text-zinc-600">{standing.summary}</p>
+			</div>
 		</div>
 	);
 }

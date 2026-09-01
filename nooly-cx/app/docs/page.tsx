@@ -1,0 +1,41 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { auth } from "@/lib/auth";
+import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { MarkdownDocument } from "./markdown";
+
+export default async function DocsPage() {
+	const session = await auth();
+
+	if (!session?.hasAccess) {
+		return (
+			<div className="flex min-h-screen items-center justify-center bg-white">
+				<p className="text-sm font-medium tracking-wide text-black">
+					ACCESS DENIED
+				</p>
+			</div>
+		);
+	}
+
+	const source = await readFile(
+		path.join(process.cwd(), "app/docs/guide.md"),
+		"utf8",
+	);
+
+	return (
+		<div className="flex h-screen bg-[#FAF7EF] font-sans">
+			<Sidebar activeView="docs" />
+
+			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+				<div className="border-b border-zinc-200 px-6 py-4 sm:px-10">
+					<h1 className="text-lg font-bold tracking-tight text-black">
+						Documentation
+					</h1>
+				</div>
+				<div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10 sm:py-8">
+					<MarkdownDocument source={source} />
+				</div>
+			</main>
+		</div>
+	);
+}

@@ -137,6 +137,26 @@ export const users = pgTable(
 		approvedAt: timestamp("approved_at", { withTimezone: true }),
 		lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
 
+		// Cached agent KPIs. Targets are config; the rest are updated as the
+		// agent claims, reviews, and closes tickets.
+		ticketsClosedCount: integer("tickets_closed_count").notNull().default(0),
+		avgHandleMinutes: numeric("avg_handle_minutes", {
+			precision: 8,
+			scale: 2,
+		}),
+		aiOverrideRate: numeric("ai_override_rate", {
+			precision: 4,
+			scale: 3,
+		})
+			.notNull()
+			.default("0"),
+		// Denominator for aiOverrideRate. Not a public KPI.
+		actionsReviewedCount: integer("actions_reviewed_count").notNull().default(0),
+		refundsApprovedCents: integer("refunds_approved_cents").notNull().default(0),
+		openClaimedCount: integer("open_claimed_count").notNull().default(0),
+		closeTargetDaily: integer("close_target_daily").notNull().default(20),
+		maxOpenTickets: integer("max_open_tickets").notNull().default(15),
+
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -186,6 +206,9 @@ export const tickets = pgTable(
 			precision: 4,
 			scale: 3,
 		}), // 0.000–1.000
+
+		// Internal note for the reviewing agent. Not sent to the customer.
+		remarks: text("remarks"),
 
 		// What the AI made of the issue, kept separate from the raw email body
 		// so the UI can show "AI read this as..." without re-running analysis.

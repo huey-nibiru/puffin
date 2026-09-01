@@ -16,6 +16,7 @@ type TicketDetailActionsProps = {
 	actionId: string | null;
 	replyDraft: string | null;
 	selectedActionType: ActionType | null;
+	canEdit: boolean;
 };
 
 type Mode = "idle" | "editing_reply" | "choosing_action";
@@ -25,6 +26,7 @@ export function TicketDetailActions({
 	actionId,
 	replyDraft,
 	selectedActionType,
+	canEdit,
 }: TicketDetailActionsProps) {
 	const router = useRouter();
 	const [mode, setMode] = useState<Mode>("idle");
@@ -54,13 +56,12 @@ export function TicketDetailActions({
 	}
 
 	// Keyboard shortcuts: A / E / O / S, matching the hints in the mockup.
-	// Ignored while typing in an input/textarea (e.g. the reply editor or search box).
+	// Ignored while typing in an input, textarea, or the contenteditable reply/remark box.
 	useEffect(() => {
+		if (!canEdit) return;
 		function onKeyDown(event: KeyboardEvent) {
-			const target = event.target as HTMLElement;
-			const isTyping =
-				target.tagName === "INPUT" || target.tagName === "TEXTAREA";
-			if (isTyping) return;
+			if (event.metaKey || event.ctrlKey || event.altKey) return;
+			if (isEditableTarget(event.target)) return;
 
 			switch (event.key.toLowerCase()) {
 				case "a":
@@ -85,7 +86,7 @@ export function TicketDetailActions({
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [actionId, draft]);
+	}, [actionId, draft, canEdit]);
 
 	return (
 		<div className="sticky bottom-0 border-t border-zinc-200 bg-white">
@@ -129,5 +130,15 @@ export function TicketDetailActions({
 				</div>
 			)}
 		</div>
+	);
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+	if (!(target instanceof HTMLElement)) return false;
+	if (target.isContentEditable) return true;
+	return Boolean(
+		target.closest(
+			"input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='textbox']",
+		),
 	);
 }

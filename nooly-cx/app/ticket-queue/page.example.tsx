@@ -3,7 +3,7 @@
 // (auth checks, layout, etc.).
 
 import { TicketQueueView } from "./ticket-queue-view";
-import { isTicketView, type TicketView } from "./queue-types";
+import { isQueueView, type QueueView } from "./queue-types";
 
 type PageProps = {
 	searchParams: Promise<{ ticket?: string; view?: string }>;
@@ -11,7 +11,7 @@ type PageProps = {
 
 export default async function QueuePage({ searchParams }: PageProps) {
 	const params = await searchParams;
-	const view: TicketView = isTicketView(params.view) ? params.view : "open";
+	const view: QueueView = isQueueView(params.view) ? params.view : "open";
 
 	return <TicketQueueView selectedTicketId={params.ticket} view={view} />;
 }

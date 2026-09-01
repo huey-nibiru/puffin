@@ -2,16 +2,83 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { TicketView } from "./queue-types";
+import type { QueueView } from "./queue-types";
 
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
+const TICKET_QUEUE_OPEN_KEY = "nooly-ticket-queue-open";
+
+type SidebarView = QueueView | "settings" | "create-order" | "docs" | "metrics";
 
 type NavItem = {
 	label: string;
 	href: string;
 	icon: (props: { className?: string }) => React.ReactNode;
-	view?: TicketView | "settings" | "create-order";
+	view?: SidebarView;
 };
+
+function MyTicketsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="8" cy="5.5" r="2.25" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M3.5 13.2C3.8 10.9 5.5 9.5 8 9.5S12.2 10.9 12.5 13.2"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function MetricsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3.5 12.5V8.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M8 12.5V4.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M12.5 12.5V6.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function TicketQueueIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3 4.5H13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3 8H13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3 11.5H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
 
 function InboxIcon({ className }: { className?: string }) {
 	return (
@@ -164,6 +231,25 @@ function CreateOrderIcon({ className }: { className?: string }) {
 	);
 }
 
+function DocsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M4 2.5H11.5C12.0523 2.5 12.5 2.94772 12.5 3.5V12.5C12.5 13.0523 12.0523 13.5 11.5 13.5H4.5C3.94772 13.5 3.5 13.0523 3.5 12.5V3.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M6 5.5H10.5M6 8H10.5M6 10.5H9"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 function CollapseIcon({
 	className,
 	collapsed,
@@ -184,36 +270,71 @@ function CollapseIcon({
 	);
 }
 
-const NAV_ITEMS: NavItem[] = [
+const TOP_NAV_ITEMS: NavItem[] = [
+	{ label: "My Tickets", href: "/main?view=mine", icon: MyTicketsIcon, view: "mine" },
+	{ label: "My Metrics", href: "/metrics", icon: MetricsIcon, view: "metrics" },
+];
+
+const TICKET_QUEUE_ITEMS: NavItem[] = [
 	{ label: "Open", href: "/main?view=open", icon: InboxIcon, view: "open" },
 	{ label: "Snoozed", href: "/main?view=snoozed", icon: SnoozedIcon, view: "snoozed" },
 	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
 	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
 	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
+];
+
+const BOTTOM_NAV_ITEMS: NavItem[] = [
 	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
+	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
 	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },
 ];
 
+const TICKET_QUEUE_VIEWS = new Set(
+	TICKET_QUEUE_ITEMS.map((item) => item.view).filter(
+		(view): view is SidebarView => Boolean(view),
+	),
+);
+
 type SidebarProps = {
-	activeView?: TicketView | "settings" | "create-order";
+	activeView?: SidebarView;
 };
 
 export function Sidebar({ activeView = "open" }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
+	const queueActive = TICKET_QUEUE_VIEWS.has(activeView);
+	const [queueOpen, setQueueOpen] = useState(queueActive);
 
 	useEffect(() => {
 		try {
 			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
+			const stored = localStorage.getItem(TICKET_QUEUE_OPEN_KEY);
+			if (stored === "false" && !queueActive) {
+				setQueueOpen(false);
+			} else if (stored === "true" || queueActive) {
+				setQueueOpen(true);
+			}
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
-	}, []);
+	}, [queueActive]);
 
 	function toggleCollapsed() {
 		setCollapsed((prev) => {
 			const next = !prev;
 			try {
 				localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleQueue() {
+		setQueueOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(TICKET_QUEUE_OPEN_KEY, String(next));
 			} catch {
 				// Ignore storage access errors (private browsing, etc).
 			}
@@ -251,26 +372,131 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 			</div>
 
 			<nav className="flex flex-1 flex-col gap-0.5 px-2 py-2">
-				{NAV_ITEMS.map(({ label, href, icon: Icon, view }) => {
-					const isActive = view === activeView;
-					return (
-						<Link
-							key={label}
-							href={href}
-							title={collapsed ? label : undefined}
-							className={`flex items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
-								collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
-							} ${
-								isActive
-									? "bg-white text-black"
-									: "text-zinc-400 hover:bg-white/60 hover:text-black"
-							}`}>
-							<Icon className="h-4 w-4 shrink-0" />
-							{!collapsed && <span className="truncate">{label}</span>}
-						</Link>
-					);
-				})}
+				{TOP_NAV_ITEMS.map((item) => (
+					<NavLink
+						key={item.label}
+						item={item}
+						activeView={activeView}
+						collapsed={collapsed}
+					/>
+				))}
+
+				<div className="mt-1">
+					<button
+						type="button"
+						onClick={toggleQueue}
+						aria-expanded={queueOpen}
+						title={collapsed ? "Ticket Queue" : undefined}
+						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
+							collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
+						} ${
+							queueActive && !queueOpen
+								? "bg-white text-black"
+								: "text-zinc-400 hover:bg-white/60 hover:text-black"
+						}`}>
+						<TicketQueueIcon className="h-4 w-4 shrink-0" />
+						{!collapsed && (
+							<>
+								<span className="min-w-0 flex-1 truncate text-left">
+									Ticket Queue
+								</span>
+								<ChevronIcon
+									open={queueOpen}
+									className="h-3.5 w-3.5 shrink-0"
+								/>
+							</>
+						)}
+					</button>
+					{queueOpen && (
+						<div
+							role="group"
+							aria-label="Ticket Queue"
+							className={collapsed ? "mt-0.5" : "relative ml-4 mt-0.5"}>
+							{!collapsed && (
+								<span
+									aria-hidden
+									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
+								/>
+							)}
+							{TICKET_QUEUE_ITEMS.map((item) => (
+								<NavLink
+									key={item.label}
+									item={item}
+									activeView={activeView}
+									collapsed={collapsed}
+									nested
+								/>
+							))}
+						</div>
+					)}
+				</div>
+
+				<div className="mt-1">
+					{BOTTOM_NAV_ITEMS.map((item) => (
+						<NavLink
+							key={item.label}
+							item={item}
+							activeView={activeView}
+							collapsed={collapsed}
+						/>
+					))}
+				</div>
 			</nav>
 		</aside>
+	);
+}
+
+function NavLink({
+	item,
+	activeView,
+	collapsed,
+	nested = false,
+}: {
+	item: NavItem;
+	activeView: SidebarView;
+	collapsed: boolean;
+	nested?: boolean;
+}) {
+	const isActive = item.view === activeView;
+	const Icon = item.icon;
+
+	return (
+		<Link
+			href={item.href}
+			title={collapsed ? item.label : undefined}
+			className={`flex items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
+				collapsed
+					? "justify-center px-0"
+					: nested
+						? "gap-2.5 py-1.5 pl-5 pr-2.5"
+						: "gap-2.5 px-2.5"
+			} ${
+				isActive
+					? "bg-white text-black"
+					: "text-zinc-400 hover:bg-white/60 hover:text-black"
+			}`}>
+			<Icon className="h-4 w-4 shrink-0" />
+			{!collapsed && <span className="truncate">{item.label}</span>}
+		</Link>
+	);
+}
+
+function ChevronIcon({
+	open,
+	className,
+}: {
+	open: boolean;
+	className?: string;
+}) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d={open ? "M4 6L8 10L12 6" : "M6 4L10 8L6 12"}
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
 	);
 }

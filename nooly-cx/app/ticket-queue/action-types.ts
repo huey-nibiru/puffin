@@ -14,7 +14,7 @@ export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
 	issue_replacement: "Issue replacement",
 	send_tracking_info: "Send tracking info",
 	send_info_reply: "Send info reply",
-	escalate_to_human: "Escalate to human",
+	escalate_to_human: "Escalate to Management",
 	other: "Other",
 };
 
@@ -32,7 +32,10 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 		"We'll look up tracking for the matched order.",
 		"Then we'll send the reply above.",
 	],
-	send_info_reply: ["No store change.", "You may still send the drafted reply provided."],
+	send_info_reply: [
+		"No store change.",
+		"You may still send the drafted reply provided.",
+	],
 	escalate_to_human: [
 		"Nothing will run automatically.",
 		"Management/Admin will handle this ticket.",

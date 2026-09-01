@@ -1,6 +1,8 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { actions, tickets, type Action, type Ticket } from "@/db/schema";
+import { actions, tickets, users, type Action, type Ticket } from "@/db/schema";
+import { auth } from "@/lib/auth";
+import { findCustomerByEmail, type ShopifyCustomer } from "@/lib/shopify/customers";
 import { findOrdersByEmail, getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
 import { getObjectUrl } from "@/lib/s3/client";
 import {
@@ -9,15 +11,26 @@ import {
 	TICKET_CATEGORY_LABELS,
 	type ActionType,
 } from "./action-types";
-import { formatCurrency, formatCustomerSince, getLatestMessage } from "./format";
-import type {
-	CustomerProfile,
-	QueueStatus,
-	QueueTicketItem,
-	TicketDetail,
-	TicketOrderSummary,
-	TicketThreadMessage,
-	TicketView,
+import {
+	formatAssigneeWithEmail,
+	formatCurrency,
+	formatCustomerSince,
+	formatRelativeDaysAgo,
+	formatShopifyStatus,
+	getLatestMessage,
+} from "./format";
+import { parseTicketRemarks } from "./remarks";
+import {
+	type CustomerProfile,
+	type CustomerStandingTone,
+	type OrderTrackingShipment,
+	type QueueStatus,
+	type QueueTicketItem,
+	type QueueView,
+	type TicketAssignee,
+	type TicketDetail,
+	type TicketOrderSummary,
+	type TicketThreadMessage,
 } from "./queue-types";
 
 /**
@@ -66,6 +79,7 @@ function toApprovalOutcome(
 	orderMatched: boolean,
 	refundAmount: number | null,
 	orderTotal: number | null,
+	escalateTo: TicketAssignee | null = null,
 ): TicketDetail["approvalOutcome"] {
 	const warning = orderMatched
 		? null
@@ -100,6 +114,19 @@ function toApprovalOutcome(
 		};
 	}
 
+	if (actionType === "escalate_to_human") {
+		return {
+			headline: ACTION_TYPE_LABELS[actionType],
+			description: escalateTo
+				? [
+						`This ticket will be assigned to ${formatAssigneeWithEmail(escalateTo)}.`,
+						"Nothing else will run automatically.",
+					]
+				: ACTION_APPROVAL_DESCRIPTIONS[actionType],
+			warning,
+		};
+	}
+
 	return {
 		headline: ACTION_TYPE_LABELS[actionType],
 		description: ACTION_APPROVAL_DESCRIPTIONS[actionType],
@@ -109,6 +136,38 @@ function toApprovalOutcome(
 
 function roundToCents(value: number): number {
 	return Math.round(value * 100) / 100;
+}
+
+function parseEscalateToUserId(payload: unknown): string | null {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return null;
+	}
+	const id = (payload as { escalateToUserId?: unknown }).escalateToUserId;
+	return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+function parseItemIndexes(
+	payload: unknown,
+	key: "refundItemIndexes" | "replacementItemIndexes",
+	itemCount: number,
+): number[] | null {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return null;
+	}
+	const raw = (payload as Record<string, unknown>)[key];
+	if (!Array.isArray(raw)) return null;
+	const indexes = [
+		...new Set(
+			raw.filter(
+				(value): value is number =>
+					typeof value === "number" &&
+					Number.isInteger(value) &&
+					value >= 0 &&
+					value < itemCount,
+			),
+		),
+	].sort((a, b) => a - b);
+	return indexes;
 }
 
 function parseRefundAmount(payload: unknown, orderTotal: number | null): number | null {
@@ -153,11 +212,51 @@ const ACTION_TYPE_TAG_LABELS: Partial<Record<ActionType, string>> = {
 	escalate_to_human: "Send to you",
 };
 
+export async function getAssignableUsers(): Promise<TicketAssignee[]> {
+	return db
+		.select({
+			id: users.id,
+			name: users.name,
+			email: users.email,
+		})
+		.from(users)
+		.where(inArray(users.status, ["active", "invited"]))
+		.orderBy(asc(users.email));
+}
+
+export async function getAdminUsers(): Promise<TicketAssignee[]> {
+	return db
+		.select({
+			id: users.id,
+			name: users.name,
+			email: users.email,
+		})
+		.from(users)
+		.where(
+			and(eq(users.role, "admin"), inArray(users.status, ["active", "invited"])),
+		)
+		.orderBy(asc(users.email));
+}
+
 export async function getQueueTickets(
-	view: TicketView = "open",
+	view: QueueView = "open",
 ): Promise<QueueTicketItem[]> {
+	const currentUserId =
+		view === "mine" ? (await auth())?.user?.id : undefined;
+	if (view === "mine" && !currentUserId) {
+		return [];
+	}
+
 	const rows = await db.query.tickets.findMany({
-		where: (tickets, { eq }) => eq(tickets.status, view),
+		where: (tickets, { and, eq, isNull }) => {
+			if (view === "mine") {
+				return eq(tickets.assignedTo, currentUserId as string);
+			}
+			if (view === "open") {
+				return and(eq(tickets.status, "open"), isNull(tickets.assignedTo));
+			}
+			return eq(tickets.status, view);
+		},
 		orderBy: (tickets, { desc }) => [desc(tickets.openedAt)],
 		with: {
 			actions: {
@@ -208,7 +307,58 @@ function toOrderSummary(order: ShopifyOrder | null | undefined): TicketOrderSumm
 					price: Number.isFinite(price) ? price : null,
 				};
 			}),
+		tracking: toTrackingShipments(order),
 	};
+}
+
+function toTrackingShipments(order: ShopifyOrder): OrderTrackingShipment[] {
+	const shipments = order.fulfillments.flatMap((fulfillment) => {
+		const status =
+			formatShopifyStatus(fulfillment.displayStatus) ??
+			(fulfillment.status === "success"
+				? "Fulfilled"
+				: formatShopifyStatus(fulfillment.status));
+		const estimatedDeliveryAt =
+			fulfillment.estimatedDeliveryAt?.toISOString() ?? null;
+		const deliveredAt = fulfillment.deliveredAt?.toISOString() ?? null;
+		const packages = fulfillment.tracking.filter(
+			(info) => Boolean(info.number?.trim()) || Boolean(info.url?.trim()),
+		);
+
+		if (packages.length === 0) {
+			return [
+				{
+					status,
+					trackingNumber: null,
+					carrier: null,
+					trackingUrl: null,
+					estimatedDeliveryAt,
+					deliveredAt,
+				},
+			];
+		}
+
+		return packages.map((info) => ({
+			status,
+			trackingNumber: info.number?.trim() || null,
+			carrier: info.company?.trim() || null,
+			trackingUrl: info.url?.trim() || null,
+			estimatedDeliveryAt,
+			deliveredAt,
+		}));
+	});
+
+	const seen = new Set<string>();
+	return shipments.filter((shipment) => {
+		const key =
+			shipment.trackingNumber ??
+			[shipment.status, shipment.carrier, shipment.estimatedDeliveryAt].join(
+				"|",
+			);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 async function getCustomerProfile(
@@ -217,10 +367,14 @@ async function getCustomerProfile(
 ): Promise<CustomerProfile> {
 	const email = customerEmail.toLowerCase();
 
-	const [orders, ticketRows, replacementRows] = await Promise.all([
+	const [orders, shopifyCustomer, ticketRows, replacementRows] = await Promise.all([
 		findOrdersByEmail(email, { first: 50 }).catch((err) => {
 			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
 			return [] as ShopifyOrder[];
+		}),
+		findCustomerByEmail(email).catch((err) => {
+			console.error("[getCustomerProfile] Shopify customer lookup failed:", err);
+			return null;
 		}),
 		db
 			.select({ id: tickets.id })
@@ -239,19 +393,50 @@ async function getCustomerProfile(
 			),
 	]);
 
+	return buildCustomerProfile({
+		customerEmail,
+		customerName,
+		orders,
+		shopifyCustomer,
+		ticketCount: ticketRows.length,
+		replacementsSent: new Set(replacementRows.map((row) => row.ticketId)).size,
+	});
+}
+
+function buildCustomerProfile({
+	customerEmail,
+	customerName,
+	orders,
+	shopifyCustomer,
+	ticketCount,
+	replacementsSent,
+}: {
+	customerEmail: string;
+	customerName: string | null;
+	orders: ShopifyOrder[];
+	shopifyCustomer: ShopifyCustomer | null;
+	ticketCount: number;
+	replacementsSent: number;
+}): CustomerProfile {
 	const firstOrderAt = orders.reduce<Date | null>((earliest, order) => {
 		if (!order.shopifyCreatedAt) return earliest;
 		if (!earliest || order.shopifyCreatedAt < earliest) return order.shopifyCreatedAt;
 		return earliest;
 	}, null);
 
-	const latestPhone = [...orders]
-		.sort((a, b) => {
-			const aTime = a.shopifyCreatedAt.getTime();
-			const bTime = b.shopifyCreatedAt.getTime();
-			return bTime - aTime;
-		})
-		.find((order) => order.phone)?.phone ?? null;
+	const lastOrderFromHistory = orders.reduce<Date | null>((latest, order) => {
+		if (!order.shopifyCreatedAt) return latest;
+		if (!latest || order.shopifyCreatedAt > latest) return order.shopifyCreatedAt;
+		return latest;
+	}, null);
+	const lastOrderAt = shopifyCustomer?.lastOrderAt ?? lastOrderFromHistory;
+
+	const latestPhone =
+		shopifyCustomer?.phone ??
+		[...orders]
+			.sort((a, b) => b.shopifyCreatedAt.getTime() - a.shopifyCreatedAt.getTime())
+			.find((order) => order.phone)?.phone ??
+		null;
 
 	const itemCounts = new Map<string, number>();
 	for (const order of orders) {
@@ -265,31 +450,207 @@ async function getCustomerProfile(
 		[...itemCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ??
 		null;
 
-	const tags = [...new Set(orders.flatMap((order) => order.tags))];
+	const tags = [
+		...new Set([...(shopifyCustomer?.tags ?? []), ...orders.flatMap((order) => order.tags)]),
+	];
 
 	const refundsSent = orders.reduce((sum, order) => {
 		const amount = Number(order.refundedAmount ?? 0);
 		return sum + (Number.isFinite(amount) ? amount : 0);
 	}, 0);
 
+	const activeOrders = orders.filter((order) => !order.cancelledAt);
+	const spendFromOrders = activeOrders.reduce((sum, order) => {
+		const amount = Number(order.total ?? 0);
+		return sum + (Number.isFinite(amount) ? amount : 0);
+	}, 0);
+	const officialSpend = shopifyCustomer?.amountSpent;
+	const lifetimeSpend =
+		officialSpend != null && officialSpend > 0
+			? officialSpend
+			: spendFromOrders > 0
+				? spendFromOrders
+				: officialSpend ?? 0;
+	const orderCount = shopifyCustomer?.numberOfOrders ?? orders.length;
+	const averageOrderValue =
+		orderCount > 0 && lifetimeSpend > 0
+			? roundToCents(lifetimeSpend / orderCount)
+			: null;
+
+	const cancelledOrderCount = orders.filter((order) => order.cancelledAt).length;
+	const refundedOrderCount = orders.filter((order) => {
+		const amount = Number(order.refundedAmount ?? 0);
+		return Number.isFinite(amount) && amount > 0;
+	}).length;
+	const refundRate =
+		lifetimeSpend > 0
+			? Math.min(1, refundsSent / lifetimeSpend)
+			: refundsSent > 0
+				? 1
+				: null;
+	const highRiskOrderCount = orders.filter((order) => {
+		const risk = order.riskRecommendation;
+		return risk === "cancel" || risk === "investigate";
+	}).length;
+
+	const sinceDate = firstOrderAt ?? shopifyCustomer?.createdAt ?? null;
+
 	return {
-		name: customerName,
+		name: customerName || shopifyCustomer?.displayName || null,
 		email: customerEmail,
 		phone: latestPhone,
-		customerSince: firstOrderAt ? formatCustomerSince(firstOrderAt.toISOString()) : null,
-		orderCount: orders.length,
+		customerSince: sinceDate ? formatCustomerSince(sinceDate.toISOString()) : null,
+		orderCount,
 		mostPopularItem,
 		tags,
-		ticketCount: ticketRows.length,
-		replacementsSent: new Set(replacementRows.map((row) => row.ticketId)).size,
+		ticketCount,
+		replacementsSent,
 		refundsSent,
+		lifetimeSpend,
+		averageOrderValue,
+		lastOrdered: lastOrderAt ? formatCustomerSince(lastOrderAt.toISOString()) : null,
+		cancelledOrderCount,
+		refundedOrderCount,
+		refundRate,
+		highRiskOrderCount,
+		subscriberStatus: shopifyCustomer?.productSubscriberStatus ?? null,
+		rfmGroup: shopifyCustomer?.rfmGroup ?? null,
+		predictedSpend: shopifyCustomer?.predictedSpendTier ?? null,
+		shopifyNote: shopifyCustomer?.note ?? null,
+		standing: buildCustomerStanding({
+			orderCount,
+			lifetimeSpend,
+			lastOrderAt,
+			refundRate,
+			highRiskOrderCount,
+			ticketCount,
+			rfmGroup: shopifyCustomer?.rfmGroup ?? null,
+			subscriberStatus: shopifyCustomer?.productSubscriberStatus ?? null,
+		}),
 	};
+}
+
+function buildCustomerStanding({
+	orderCount,
+	lifetimeSpend,
+	lastOrderAt,
+	refundRate,
+	highRiskOrderCount,
+	ticketCount,
+	rfmGroup,
+	subscriberStatus,
+}: {
+	orderCount: number;
+	lifetimeSpend: number;
+	lastOrderAt: Date | null;
+	refundRate: number | null;
+	highRiskOrderCount: number;
+	ticketCount: number;
+	rfmGroup: string | null;
+	subscriberStatus: string | null;
+}): CustomerProfile["standing"] {
+	const summary = [
+		orderCount === 1 ? "1 order" : `${orderCount} orders`,
+		lifetimeSpend > 0 ? `${formatCurrency(lifetimeSpend)} lifetime` : null,
+		lastOrderAt ? `last order ${formatRelativeDaysAgo(lastOrderAt.toISOString())}` : null,
+	]
+		.filter(Boolean)
+		.join(" · ");
+
+	if (orderCount === 0) {
+		return {
+			label: "No Shopify history",
+			summary: "No orders on file",
+			tone: "neutral",
+		};
+	}
+
+	if (highRiskOrderCount > 0) {
+		return {
+			label:
+				highRiskOrderCount === 1
+					? "Risk flagged on an order"
+					: `Risk flagged on ${highRiskOrderCount} orders`,
+			summary,
+			tone: "alert",
+		};
+	}
+
+	if (refundRate != null && refundRate >= 0.4) {
+		return {
+			label: orderCount <= 1 ? "First order refunded" : "Heavy refund history",
+			summary,
+			tone: "caution",
+		};
+	}
+
+	if (ticketCount >= 3 && ticketCount >= orderCount) {
+		return { label: "Frequent support", summary, tone: "caution" };
+	}
+
+	const fromRfm = standingFromRfm(rfmGroup, summary);
+	if (fromRfm) return fromRfm;
+
+	if (subscriberStatus === "active") {
+		return { label: "Active subscriber", summary, tone: "good" };
+	}
+
+	if (orderCount >= 5 && (refundRate == null || refundRate < 0.2)) {
+		return { label: "Loyal customer", summary, tone: "good" };
+	}
+
+	if (orderCount >= 2) {
+		return { label: "Returning customer", summary, tone: "neutral" };
+	}
+
+	return { label: "New customer", summary, tone: "neutral" };
+}
+
+function standingFromRfm(
+	rfmGroup: string | null,
+	summary: string,
+): CustomerProfile["standing"] | null {
+	if (!rfmGroup) return null;
+
+	const toneByGroup: Record<string, CustomerStandingTone> = {
+		CHAMPIONS: "good",
+		LOYAL: "good",
+		ACTIVE: "good",
+		AT_RISK: "caution",
+		ALMOST_LOST: "caution",
+		PREVIOUSLY_LOYAL: "caution",
+		DORMANT: "caution",
+		NEW: "neutral",
+		PROMISING: "neutral",
+		PROSPECTS: "neutral",
+		NEEDS_ATTENTION: "neutral",
+	};
+
+	const labelByGroup: Record<string, string> = {
+		CHAMPIONS: "Champion",
+		LOYAL: "Loyal customer",
+		ACTIVE: "Active customer",
+		AT_RISK: "At risk",
+		ALMOST_LOST: "Almost lost",
+		PREVIOUSLY_LOYAL: "Previously loyal",
+		DORMANT: "Dormant",
+		NEW: "New customer",
+		PROMISING: "Promising",
+		PROSPECTS: "Prospect",
+		NEEDS_ATTENTION: "Needs attention",
+	};
+
+	const tone = toneByGroup[rfmGroup];
+	const label = labelByGroup[rfmGroup];
+	if (!tone || !label) return null;
+	return { label, summary, tone };
 }
 
 export async function getTicketDetail(ticketId: string): Promise<TicketDetail | null> {
 	const ticket = await db.query.tickets.findFirst({
 		where: (tickets, { eq }) => eq(tickets.id, ticketId),
 		with: {
+			assignee: true,
 			actions: {
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
 			},
@@ -319,6 +680,38 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		pendingAction?.type === "issue_refund"
 			? parseRefundAmount(pendingAction.payload, order?.total ?? null)
 			: null;
+	const refundItemIndexes =
+		pendingAction?.type === "issue_refund"
+			? parseItemIndexes(
+					pendingAction.payload,
+					"refundItemIndexes",
+					order?.contents.length ?? 0,
+				)
+			: null;
+	const replacementItemIndexes =
+		pendingAction?.type === "issue_replacement"
+			? parseItemIndexes(
+					pendingAction.payload,
+					"replacementItemIndexes",
+					order?.contents.length ?? 0,
+				)
+			: null;
+	const escalateToUserId =
+		pendingAction?.type === "escalate_to_human"
+			? parseEscalateToUserId(pendingAction.payload)
+			: null;
+	const escalateTo = escalateToUserId
+		? await db
+				.select({
+					id: users.id,
+					name: users.name,
+					email: users.email,
+				})
+				.from(users)
+				.where(eq(users.id, escalateToUserId))
+				.limit(1)
+				.then((rows) => rows[0] ?? null)
+		: null;
 
 	// Tickets store gmail_thread_id; body_text lives on the originating
 	// emails row (linked via emails.ticket_id, same Gmail thread).
@@ -376,12 +769,24 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 			orderMatched,
 			refundAmount,
 			order?.total ?? null,
+			escalateTo,
 		),
 		replyDraft:
 			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
 		selectedActionType: pendingAction?.type ?? null,
 		actionId: pendingAction?.id ?? null,
 		refundAmount,
+		refundItemIndexes,
+		replacementItemIndexes,
+		escalateToUserId: escalateTo?.id ?? escalateToUserId,
+		remarks: parseTicketRemarks(ticket.remarks),
+		assignedTo: ticket.assignee
+			? {
+					id: ticket.assignee.id,
+					name: ticket.assignee.name,
+					email: ticket.assignee.email,
+				}
+			: null,
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
 }

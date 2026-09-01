@@ -1,10 +1,10 @@
 import { getQueueTickets } from "./queries";
 import { TicketQueueRow } from "./ticket-queue-row";
-import type { TicketView } from "./queue-types";
+import type { QueueView } from "./queue-types";
 
 type TicketQueueListProps = {
 	selectedTicketId?: string;
-	view?: TicketView;
+	view?: QueueView;
 };
 
 export async function TicketQueueList({
@@ -16,13 +16,17 @@ export async function TicketQueueList({
 	return (
 		<div className="flex h-full w-[380px] shrink-0 flex-col border-r border-zinc-200 bg-white">
 			<div className="flex items-center justify-between px-4 py-2.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-				<span>Queue · {tickets.length}</span>
+				<span>
+					{view === "mine" ? "My tickets" : "Queue"} · {tickets.length}
+				</span>
 				<span>Newest first</span>
 			</div>
 
 			{tickets.length === 0 ? (
 				<div className="px-4 py-10 text-center text-sm text-zinc-500">
-					No tickets match this view.
+					{view === "mine"
+						? "No tickets assigned to you."
+						: "No tickets match this view."}
 				</div>
 			) : (
 				<ul className="flex-1 overflow-y-auto">

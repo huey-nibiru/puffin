@@ -25,14 +25,18 @@ import {
 	X,
 	Zap,
 } from "lucide-react";
+import { addTicketRemark } from "./add-ticket-remark";
 import { sendTicketReply } from "./send-ticket-reply";
 import { cn } from "./cn";
+
+type ComposerMode = "reply" | "remark";
 
 type TicketReplyComposerProps = {
 	ticketId: string;
 	customerName: string | null;
 	customerEmail: string;
 	replyDraft: string | null;
+	mode?: ComposerMode;
 };
 
 type ComposerFile = {
@@ -115,6 +119,7 @@ export function TicketReplyComposer({
 	customerName,
 	customerEmail,
 	replyDraft,
+	mode = "reply",
 }: TicketReplyComposerProps) {
 	const router = useRouter();
 	const editorRef = useRef<HTMLDivElement>(null);
@@ -123,6 +128,8 @@ export function TicketReplyComposer({
 	const videoInputRef = useRef<HTMLInputElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const filesRef = useRef<ComposerFile[]>([]);
+	const replyBodyRef = useRef(replyDraft ?? "");
+	const remarkBodyRef = useRef("");
 	const [draft, setDraft] = useState(replyDraft ?? "");
 	const [files, setFiles] = useState<ComposerFile[]>([]);
 	const [error, setError] = useState<string | null>(null);
@@ -153,6 +160,8 @@ export function TicketReplyComposer({
 	filesRef.current = files;
 
 	useEffect(() => {
+		replyBodyRef.current = replyDraft ?? "";
+		remarkBodyRef.current = "";
 		if (editorRef.current) {
 			editorRef.current.innerText = replyDraft ?? "";
 		}
@@ -173,6 +182,18 @@ export function TicketReplyComposer({
 			return [];
 		});
 	}, [ticketId, replyDraft, customerName, customerEmail]);
+
+	useEffect(() => {
+		const next = mode === "remark" ? remarkBodyRef.current : replyBodyRef.current;
+		if (editorRef.current) {
+			editorRef.current.innerText = next;
+		}
+		setDraft(next);
+		setError(null);
+		setMacrosOpen(false);
+		setActivePopover(null);
+		setSlashDismissed(false);
+	}, [mode]);
 
 	useEffect(() => {
 		return () => {
@@ -235,6 +256,11 @@ export function TicketReplyComposer({
 
 	function syncFromEditor() {
 		const text = editorRef.current?.innerText.replace(/\u00a0/g, " ") ?? "";
+		if (mode === "remark") {
+			remarkBodyRef.current = text;
+		} else {
+			replyBodyRef.current = text;
+		}
 		setDraft(text);
 		if (text.endsWith("/")) setSlashDismissed(false);
 	}
@@ -342,6 +368,22 @@ export function TicketReplyComposer({
 		});
 	}
 
+	function clearEditor() {
+		if (editorRef.current) editorRef.current.innerHTML = "";
+		setDraft("");
+		if (mode === "remark") {
+			remarkBodyRef.current = "";
+		} else {
+			replyBodyRef.current = "";
+		}
+		setFiles((current) => {
+			for (const item of current) {
+				if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+			}
+			return [];
+		});
+	}
+
 	function handleSend(closeAfter: boolean) {
 		const body = draft.trim();
 		if ((!body && files.length === 0) || isPending || !recipient) return;
@@ -362,14 +404,7 @@ export function TicketReplyComposer({
 				setError(result.error);
 				return;
 			}
-			if (editorRef.current) editorRef.current.innerHTML = "";
-			setDraft("");
-			setFiles((current) => {
-				for (const item of current) {
-					if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-				}
-				return [];
-			});
+			clearEditor();
 			if (closeAfter) {
 				router.push("/main");
 				return;
@@ -378,7 +413,24 @@ export function TicketReplyComposer({
 		});
 	}
 
+	function handleAddRemark() {
+		const body = draft.trim();
+		if (!body || isPending) return;
+
+		setError(null);
+		startTransition(async () => {
+			const result = await addTicketRemark(ticketId, body);
+			if (!result.ok) {
+				setError(result.error);
+				return;
+			}
+			clearEditor();
+			router.refresh();
+		});
+	}
+
 	function handleComposerKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+		if (isRemark) return;
 		if (slashOpen) {
 			if (event.key === "ArrowDown") {
 				event.preventDefault();
@@ -417,7 +469,11 @@ export function TicketReplyComposer({
 		setRecipientDraft("");
 	}
 
-	const canSend = Boolean(recipient) && (draft.trim().length > 0 || files.length > 0);
+	const canSend =
+		mode === "remark"
+			? draft.trim().length > 0
+			: Boolean(recipient) && (draft.trim().length > 0 || files.length > 0);
+	const isRemark = mode === "remark";
 
 	return (
 		<div className="flex h-full min-h-0 flex-col bg-white px-4 pb-3 pt-2">
@@ -425,83 +481,92 @@ export function TicketReplyComposer({
 
 			<div className="flex min-h-0 flex-1 flex-col rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
 				<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-zinc-200 px-3.5 py-2">
-					<div className="relative">
-						<button
-							type="button"
-							onClick={() => {
-								setChannelOpen((open) => !open);
-								setActivePopover(null);
-							}}
-							className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-1 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
-							aria-label="Select channel">
-							<Mail className="h-4 w-4" strokeWidth={1.75} />
-							<ChevronDown className="h-3 w-3" strokeWidth={2} />
-						</button>
-						{channelOpen && (
-							<>
+					{isRemark ? (
+						<p className="text-[13px] text-zinc-500">
+							Internal remark · not sent to the customer
+						</p>
+					) : (
+						<>
+							<div className="relative">
 								<button
 									type="button"
-									aria-label="Close channel menu"
-									onClick={() => setChannelOpen(false)}
-									className="fixed inset-0 z-10 cursor-default"
-								/>
-								<div className="absolute left-0 top-full z-20 mt-1 min-w-[140px] rounded-lg border border-zinc-200 bg-white py-1 shadow-lg">
-									{CHANNELS.map((option) => (
-										<button
-											key={option}
-											type="button"
-											onClick={() => {
-												setChannel(option);
-												setChannelOpen(false);
-											}}
-											className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50">
-											<Mail className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
-											{option}
-											{channel === option && (
-												<span className="ml-auto text-[11px] text-zinc-400">Selected</span>
-											)}
-										</button>
-									))}
-								</div>
-							</>
-						)}
-					</div>
-
-					<div className="flex min-w-0 items-center gap-2">
-						<span className="shrink-0 text-[13px] text-zinc-400">To</span>
-						{recipient ? (
-							<span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-0.5 text-[13px] text-zinc-700">
-								<span className="truncate">
-									{recipient.name === recipient.email
-										? recipient.email
-										: `${recipient.name} (${recipient.email})`}
-								</span>
-								<button
-									type="button"
-									aria-label="Remove recipient"
-									onClick={() => setRecipient(null)}
-									className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700">
-									<X className="h-3 w-3" strokeWidth={2} />
+									onClick={() => {
+										setChannelOpen((open) => !open);
+										setActivePopover(null);
+									}}
+									className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-1 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
+									aria-label="Select channel">
+									<Mail className="h-4 w-4" strokeWidth={1.75} />
+									<ChevronDown className="h-3 w-3" strokeWidth={2} />
 								</button>
-							</span>
-						) : (
-							<input
-								value={recipientDraft}
-								onChange={(event) => setRecipientDraft(event.target.value)}
-								onKeyDown={(event) => {
-									if (event.key === "Enter") {
-										event.preventDefault();
-										addRecipient();
-									}
-								}}
-								onBlur={addRecipient}
-								placeholder="Add email…"
-								className="min-w-[180px] bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
-							/>
-						)}
-					</div>
+								{channelOpen && (
+									<>
+										<button
+											type="button"
+											aria-label="Close channel menu"
+											onClick={() => setChannelOpen(false)}
+											className="fixed inset-0 z-10 cursor-default"
+										/>
+										<div className="absolute left-0 top-full z-20 mt-1 min-w-[140px] rounded-lg border border-zinc-200 bg-white py-1 shadow-lg">
+											{CHANNELS.map((option) => (
+												<button
+													key={option}
+													type="button"
+													onClick={() => {
+														setChannel(option);
+														setChannelOpen(false);
+													}}
+													className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50">
+													<Mail className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
+													{option}
+													{channel === option && (
+														<span className="ml-auto text-[11px] text-zinc-400">Selected</span>
+													)}
+												</button>
+											))}
+										</div>
+									</>
+								)}
+							</div>
+
+							<div className="flex min-w-0 items-center gap-2">
+								<span className="shrink-0 text-[13px] text-zinc-400">To</span>
+								{recipient ? (
+									<span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-0.5 text-[13px] text-zinc-700">
+										<span className="truncate">
+											{recipient.name === recipient.email
+												? recipient.email
+												: `${recipient.name} (${recipient.email})`}
+										</span>
+										<button
+											type="button"
+											aria-label="Remove recipient"
+											onClick={() => setRecipient(null)}
+											className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700">
+											<X className="h-3 w-3" strokeWidth={2} />
+										</button>
+									</span>
+								) : (
+									<input
+										value={recipientDraft}
+										onChange={(event) => setRecipientDraft(event.target.value)}
+										onKeyDown={(event) => {
+											if (event.key === "Enter") {
+												event.preventDefault();
+												addRecipient();
+											}
+										}}
+										onBlur={addRecipient}
+										placeholder="Add email…"
+										className="min-w-[180px] bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
+									/>
+								)}
+							</div>
+						</>
+					)}
 				</div>
 
+				{!isRemark && (
 				<div className="relative shrink-0 border-b border-zinc-200">
 					<div className="flex items-center gap-2 px-3.5 py-2">
 						<Zap className="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
@@ -541,9 +606,10 @@ export function TicketReplyComposer({
 						</div>
 					)}
 				</div>
+				)}
 
 				<div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
-					{slashOpen && (
+					{!isRemark && slashOpen && (
 						<div className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg">
 							<p className="border-b border-zinc-100 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 								Commands
@@ -574,7 +640,7 @@ export function TicketReplyComposer({
 					)}
 					{!draft.trim() && (
 						<p className="pointer-events-none absolute left-3.5 top-3 text-[14px] leading-6 text-zinc-400">
-							Type '/' for commands
+							{isRemark ? "Add a remark for the team…" : "Type '/' for commands"}
 						</p>
 					)}
 					<div
@@ -582,13 +648,13 @@ export function TicketReplyComposer({
 						contentEditable
 						role="textbox"
 						aria-multiline="true"
-						aria-label="Reply"
+						aria-label={isRemark ? "Remark" : "Reply"}
 						suppressContentEditableWarning
 						onInput={syncFromEditor}
 						onKeyDown={handleComposerKeyDown}
 						className="min-h-[80px] w-full flex-1 bg-transparent text-[14px] leading-6 text-zinc-800 outline-none [&_a]:text-blue-600 [&_a]:underline [&_b]:font-bold [&_em]:italic [&_i]:italic [&_strong]:font-bold [&_u]:underline"
 					/>
-					{files.length > 0 && (
+					{!isRemark && files.length > 0 && (
 						<ul className="mt-3 flex flex-wrap gap-2">
 							{files.map((item) => (
 								<li key={item.id}>
@@ -693,30 +759,34 @@ export function TicketReplyComposer({
 							</ToolbarMenu>
 						)}
 					</div>
-					<button
-						type="button"
-						title="Insert image"
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={() => imageInputRef.current?.click()}
-						className={iconBtnClass}>
-						<ImageIcon className="h-4 w-4" strokeWidth={1.75} />
-					</button>
-					<button
-						type="button"
-						title="Insert video"
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={() => videoInputRef.current?.click()}
-						className={iconBtnClass}>
-						<Video className="h-4 w-4" strokeWidth={1.75} />
-					</button>
-					<button
-						type="button"
-						title="Attach file"
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={() => fileInputRef.current?.click()}
-						className={iconBtnClass}>
-						<Paperclip className="h-4 w-4" strokeWidth={1.75} />
-					</button>
+					{!isRemark && (
+						<>
+							<button
+								type="button"
+								title="Insert image"
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={() => imageInputRef.current?.click()}
+								className={iconBtnClass}>
+								<ImageIcon className="h-4 w-4" strokeWidth={1.75} />
+							</button>
+							<button
+								type="button"
+								title="Insert video"
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={() => videoInputRef.current?.click()}
+								className={iconBtnClass}>
+								<Video className="h-4 w-4" strokeWidth={1.75} />
+							</button>
+							<button
+								type="button"
+								title="Attach file"
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={() => fileInputRef.current?.click()}
+								className={iconBtnClass}>
+								<Paperclip className="h-4 w-4" strokeWidth={1.75} />
+							</button>
+						</>
+					)}
 					<div className="relative">
 						<button
 							type="button"
@@ -753,20 +823,32 @@ export function TicketReplyComposer({
 				</div>
 
 				<div className="flex shrink-0 items-center gap-2 rounded-b-xl border-t border-zinc-200 px-3 py-2.5">
-					<button
-						type="button"
-						onClick={() => handleSend(false)}
-						disabled={isPending || !canSend}
-						className="cursor-pointer rounded-md bg-zinc-900 px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
-						{isPending ? "Sending…" : "Send"}
-					</button>
-					<button
-						type="button"
-						onClick={() => handleSend(true)}
-						disabled={isPending || !canSend}
-						className="cursor-pointer rounded-md border border-zinc-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40">
-						Send & Close
-					</button>
+					{isRemark ? (
+						<button
+							type="button"
+							onClick={handleAddRemark}
+							disabled={isPending || !canSend}
+							className="cursor-pointer rounded-md bg-zinc-900 px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
+							{isPending ? "Adding…" : "Add remark"}
+						</button>
+					) : (
+						<>
+							<button
+								type="button"
+								onClick={() => handleSend(false)}
+								disabled={isPending || !canSend}
+								className="cursor-pointer rounded-md bg-zinc-900 px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
+								{isPending ? "Sending…" : "Send"}
+							</button>
+							<button
+								type="button"
+								onClick={() => handleSend(true)}
+								disabled={isPending || !canSend}
+								className="cursor-pointer rounded-md border border-zinc-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40">
+								Send & Close
+							</button>
+						</>
+					)}
 				</div>
 			</div>
 		</div>

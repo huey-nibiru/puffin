@@ -1,5 +1,5 @@
 import { TicketQueueView } from "@/app/ticket-queue/ticket-queue-view";
-import { isTicketView, type TicketView } from "@/app/ticket-queue/queue-types";
+import { isQueueView, type QueueView } from "@/app/ticket-queue/queue-types";
 import { auth } from "@/lib/auth";
 import { Sidebar } from "@/app/ticket-queue/sidebar";
 
@@ -24,7 +24,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 	}
 
 	const params = await searchParams;
-	const view: TicketView = isTicketView(params.view) ? params.view : "open";
+	const view: QueueView = isQueueView(params.view) ? params.view : "open";
 
 	return (
 		<div className="flex h-screen bg-[#FAF7EF] font-sans">

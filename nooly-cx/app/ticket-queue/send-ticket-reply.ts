@@ -4,12 +4,14 @@ import { and, desc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { attachments, emails, replies, tickets } from "@/db/schema";
+import { recordTicketClosed } from "@/lib/agent-kpis";
 import { auth } from "@/lib/auth";
 import {
 	SUPPORT_FROM_EMAIL,
 	sendGmailThreadReply,
 } from "@/lib/gmail/send-reply";
 import { uploadObject } from "@/lib/s3/client";
+import { assertTicketEditor } from "./require-ticket-editor";
 
 export type SendTicketReplyResult =
 	| { ok: true }
@@ -41,6 +43,8 @@ export async function sendTicketReply(
 	if (!ticketId) {
 		return { ok: false, error: "Ticket not found." };
 	}
+	const access = await assertTicketEditor(ticketId);
+	if (!access.ok) return access;
 	if (!text && files.length === 0) {
 		return { ok: false, error: "Write a reply before sending." };
 	}
@@ -58,6 +62,8 @@ export async function sendTicketReply(
 		.select({
 			id: tickets.id,
 			status: tickets.status,
+			openedAt: tickets.openedAt,
+			assignedTo: tickets.assignedTo,
 			gmailThreadId: tickets.gmailThreadId,
 			customerEmail: tickets.customerEmail,
 			customerName: tickets.customerName,
@@ -201,7 +207,7 @@ export async function sendTicketReply(
 		return { ok: false, error: message };
 	}
 
-	if (close) {
+	if (close && ticket.status !== "closed") {
 		await db
 			.update(tickets)
 			.set({
@@ -210,6 +216,9 @@ export async function sendTicketReply(
 				updatedAt: now,
 			})
 			.where(eq(tickets.id, ticketId));
+		if (ticket.assignedTo) {
+			await recordTicketClosed(ticket.assignedTo, ticket.openedAt, now);
+		}
 	}
 
 	revalidatePath("/main");
@@ -219,10 +228,19 @@ export async function sendTicketReply(
 export async function closeTicket(
 	ticketId: string,
 ): Promise<SendTicketReplyResult> {
-	await requireSession();
+	if (!ticketId) {
+		return { ok: false, error: "Ticket not found." };
+	}
+	const access = await assertTicketEditor(ticketId);
+	if (!access.ok) return access;
 
 	const [ticket] = await db
-		.select({ id: tickets.id, status: tickets.status })
+		.select({
+			id: tickets.id,
+			status: tickets.status,
+			openedAt: tickets.openedAt,
+			assignedTo: tickets.assignedTo,
+		})
 		.from(tickets)
 		.where(eq(tickets.id, ticketId))
 		.limit(1);
@@ -232,6 +250,10 @@ export async function closeTicket(
 	}
 	if (ticket.status === "spam" || ticket.status === "trash") {
 		return { ok: false, error: "This ticket cannot be closed." };
+	}
+	if (ticket.status === "closed") {
+		revalidatePath("/main");
+		return { ok: true };
 	}
 
 	const now = new Date();
@@ -243,6 +265,9 @@ export async function closeTicket(
 			updatedAt: now,
 		})
 		.where(eq(tickets.id, ticketId));
+	if (ticket.assignedTo) {
+		await recordTicketClosed(ticket.assignedTo, ticket.openedAt, now);
+	}
 
 	revalidatePath("/main");
 	return { ok: true };

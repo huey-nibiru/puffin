@@ -2,12 +2,12 @@ import Link from "next/link";
 import { cn } from "./cn";
 import { formatWaitingSince } from "./format";
 import { WarningTriangleIcon } from "./icons";
-import type { QueueStatus, QueueTicketItem, TicketView } from "./queue-types";
+import type { QueueStatus, QueueTicketItem, QueueView } from "./queue-types";
 
 type TicketQueueRowProps = {
 	ticket: QueueTicketItem;
 	isSelected: boolean;
-	view: TicketView;
+	view: QueueView;
 };
 
 export function TicketQueueRow({

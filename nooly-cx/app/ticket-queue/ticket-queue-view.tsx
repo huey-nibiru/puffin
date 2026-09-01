@@ -1,12 +1,14 @@
 import { TicketQueueList } from "./ticket-queue-list";
 import { TicketDetailPanel } from "./ticket-detail-panel";
 import { TicketMessagePanel } from "./ticket-message-panel";
-import { getTicketDetail } from "./queries";
-import type { TicketView } from "./queue-types";
+import { canEditTicket } from "./can-edit-ticket";
+import { getAdminUsers, getAssignableUsers, getTicketDetail } from "./queries";
+import { auth } from "@/lib/auth";
+import type { QueueView } from "./queue-types";
 
 type TicketQueueViewProps = {
 	selectedTicketId?: string;
-	view?: TicketView;
+	view?: QueueView;
 };
 
 /**
@@ -33,7 +35,12 @@ export async function TicketQueueView({
 }
 
 async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
-	const ticket = await getTicketDetail(ticketId);
+	const [ticket, assignableUsers, admins, session] = await Promise.all([
+		getTicketDetail(ticketId),
+		getAssignableUsers(),
+		getAdminUsers(),
+		auth(),
+	]);
 
 	if (!ticket) {
 		return (
@@ -43,6 +50,14 @@ async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
 		);
 	}
 
+	const currentUserId = session?.user?.id ?? null;
+	const currentUserRole = session?.role ?? null;
+	const canEdit = canEditTicket({
+		assignedToId: ticket.assignedTo?.id,
+		userId: currentUserId,
+		role: currentUserRole,
+	});
+
 	return (
 		<>
 			<TicketMessagePanel
@@ -50,9 +65,19 @@ async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
 				customerName={ticket.customerName}
 				customerEmail={ticket.customerEmail}
 				messages={ticket.messages}
+				remarks={ticket.remarks}
 				replyDraft={ticket.replyDraft}
+				canEdit={canEdit}
+				assignedTo={ticket.assignedTo}
+				currentUserId={currentUserId}
+				currentUserRole={currentUserRole}
+				assignableUsers={assignableUsers}
 			/>
-			<TicketDetailPanel ticket={ticket} />
+			<TicketDetailPanel
+				ticket={ticket}
+				admins={admins}
+				canEdit={canEdit}
+			/>
 		</>
 	);
 }

@@ -11,13 +11,27 @@ import type { ActionType } from "./action-types";
 /** Drives the black "NEEDS YOU" pill vs. the quieter status labels. */
 export type QueueStatus = "needs_you" | "waiting" | "reply_only";
 
-/** Sidebar views on /main — each maps 1:1 to tickets.status. */
+/** Queue views that map 1:1 to tickets.status. */
 export const TICKET_VIEWS = ["open", "closed", "snoozed", "spam", "trash"] as const;
 export type TicketView = (typeof TICKET_VIEWS)[number];
+
+/** Sidebar queue views on /main — ticket statuses plus the assignee filter. */
+export const QUEUE_VIEWS = ["mine", ...TICKET_VIEWS] as const;
+export type QueueView = (typeof QUEUE_VIEWS)[number];
 
 export function isTicketView(value: string | undefined): value is TicketView {
 	return TICKET_VIEWS.includes(value as TicketView);
 }
+
+export function isQueueView(value: string | undefined): value is QueueView {
+	return QUEUE_VIEWS.includes(value as QueueView);
+}
+
+export type TicketAssignee = {
+	id: string;
+	name: string | null;
+	email: string;
+};
 
 export type QueueTicketItem = {
 	id: string;
@@ -35,12 +49,30 @@ export type QueueTicketItem = {
 	selectedActionType: ActionType | null;
 };
 
+export type OrderTrackingShipment = {
+	status: string | null;
+	trackingNumber: string | null;
+	carrier: string | null;
+	trackingUrl: string | null;
+	estimatedDeliveryAt: string | null;
+	deliveredAt: string | null;
+};
+
+export type TicketOrderItem = {
+	name: string;
+	quantity: number;
+	price: number | null;
+};
+
 export type TicketOrderSummary = {
 	orderNumber: string;
 	status: string;
 	total: number | null;
-	contents: { name: string; quantity: number; price: number | null }[];
+	contents: TicketOrderItem[];
+	tracking: OrderTrackingShipment[];
 } | null;
+
+export type CustomerStandingTone = "good" | "neutral" | "caution" | "alert";
 
 export type CustomerProfile = {
 	name: string | null;
@@ -53,6 +85,22 @@ export type CustomerProfile = {
 	ticketCount: number;
 	replacementsSent: number;
 	refundsSent: number;
+	lifetimeSpend: number;
+	averageOrderValue: number | null;
+	lastOrdered: string | null;
+	cancelledOrderCount: number;
+	refundedOrderCount: number;
+	refundRate: number | null;
+	highRiskOrderCount: number;
+	subscriberStatus: string | null;
+	rfmGroup: string | null;
+	predictedSpend: string | null;
+	shopifyNote: string | null;
+	standing: {
+		label: string;
+		summary: string;
+		tone: CustomerStandingTone;
+	};
 };
 
 export type TicketThreadAttachment = {
@@ -60,6 +108,12 @@ export type TicketThreadAttachment = {
 	filename: string;
 	contentType: string;
 	url: string | null;
+};
+
+export type TicketRemark = {
+	id: string;
+	body: string;
+	createdAt: string | null;
 };
 
 export type TicketThreadMessage = {
@@ -99,6 +153,16 @@ export type TicketDetail = {
 	actionId: string | null;
 	/** Dollar amount. Set when the pending action is `issue_refund`. */
 	refundAmount: number | null;
+	/** Line-item indexes included in the refund. Null means every item. */
+	refundItemIndexes: number[] | null;
+	/** Line-item indexes included in the replacement. Null means every item. */
+	replacementItemIndexes: number[] | null;
+	/** Admin chosen for `escalate_to_human`. Null until one is picked. */
+	escalateToUserId: string | null;
+	/** Internal notes for the reviewing agent. Empty when none are set. */
+	remarks: TicketRemark[];
+	/** Agent currently assigned to this ticket. Null when unassigned. */
+	assignedTo: TicketAssignee | null;
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */
 	slaLabel: string | null;
 };

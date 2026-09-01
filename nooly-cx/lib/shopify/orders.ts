@@ -8,9 +8,13 @@ const ORDER_FIELDS = `#graphql
   displayFinancialStatus
   displayFulfillmentStatus
   createdAt
+  cancelledAt
   totalPriceSet { shopMoney { amount } }
   totalRefundedSet { shopMoney { amount } }
   tags
+  risk {
+    recommendation
+  }
   lineItems(first: 100) {
     edges {
       node {
@@ -35,10 +39,25 @@ const ORDERS_BY_QUERY = `#graphql
   }
 `;
 
+const FULFILLMENT_FIELDS = `#graphql
+  fulfillments(first: 10) {
+    displayStatus
+    status
+    deliveredAt
+    estimatedDeliveryAt
+    trackingInfo(first: 10) {
+      company
+      number
+      url
+    }
+  }
+`;
+
 const ORDER_BY_ID = `#graphql
   query OrderById($id: ID!) {
     order(id: $id) {
       ${ORDER_FIELDS}
+      ${FULFILLMENT_FIELDS}
     }
   }
 `;
@@ -48,6 +67,20 @@ export type ShopifyLineItem = {
 	sku: string | null;
 	quantity: number;
 	price: string | null;
+};
+
+export type ShopifyTrackingInfo = {
+	company: string | null;
+	number: string | null;
+	url: string | null;
+};
+
+export type ShopifyFulfillment = {
+	displayStatus: string | null;
+	status: string | null;
+	deliveredAt: Date | null;
+	estimatedDeliveryAt: Date | null;
+	tracking: ShopifyTrackingInfo[];
 };
 
 export type ShopifyOrder = {
@@ -62,7 +95,24 @@ export type ShopifyOrder = {
 	tags: string[];
 	lineItems: ShopifyLineItem[];
 	shopifyCreatedAt: Date;
+	cancelledAt: Date | null;
+	riskRecommendation: string | null;
+	fulfillments: ShopifyFulfillment[];
 };
+
+interface ShopifyTrackingInfoNode {
+	company: string | null;
+	number: string | null;
+	url: string | null;
+}
+
+interface ShopifyFulfillmentNode {
+	displayStatus: string | null;
+	status: string | null;
+	deliveredAt: string | null;
+	estimatedDeliveryAt: string | null;
+	trackingInfo: ShopifyTrackingInfoNode[] | null;
+}
 
 interface ShopifyOrderNode {
 	id: string;
@@ -72,9 +122,11 @@ interface ShopifyOrderNode {
 	displayFinancialStatus: string | null;
 	displayFulfillmentStatus: string | null;
 	createdAt: string;
+	cancelledAt: string | null;
 	totalPriceSet: { shopMoney: { amount: string } } | null;
 	totalRefundedSet: { shopMoney: { amount: string } } | null;
 	tags: string[];
+	risk?: { recommendation: string | null } | null;
 	lineItems: {
 		edges: {
 			node: {
@@ -85,6 +137,7 @@ interface ShopifyOrderNode {
 			};
 		}[];
 	};
+	fulfillments?: ShopifyFulfillmentNode[] | null;
 }
 
 function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
@@ -105,6 +158,28 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 			price: e.node.originalUnitPriceSet?.shopMoney.amount ?? null,
 		})),
 		shopifyCreatedAt: new Date(node.createdAt),
+		cancelledAt: node.cancelledAt ? new Date(node.cancelledAt) : null,
+		riskRecommendation: node.risk?.recommendation?.toLowerCase() ?? null,
+		fulfillments: (node.fulfillments ?? [])
+			.filter((fulfillment) => {
+				const status = fulfillment.status?.toLowerCase() ?? "";
+				return status !== "cancelled" && status !== "canceled";
+			})
+			.map((fulfillment) => ({
+				displayStatus: fulfillment.displayStatus?.toLowerCase() ?? null,
+				status: fulfillment.status?.toLowerCase() ?? null,
+				deliveredAt: fulfillment.deliveredAt
+					? new Date(fulfillment.deliveredAt)
+					: null,
+				estimatedDeliveryAt: fulfillment.estimatedDeliveryAt
+					? new Date(fulfillment.estimatedDeliveryAt)
+					: null,
+				tracking: (fulfillment.trackingInfo ?? []).map((info) => ({
+					company: info.company,
+					number: info.number,
+					url: info.url,
+				})),
+			})),
 	};
 }
 

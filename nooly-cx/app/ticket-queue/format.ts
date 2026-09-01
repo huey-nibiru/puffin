@@ -58,6 +58,56 @@ export function formatCustomerSince(isoDate: string, now: Date = new Date()): st
 	return `${dateLabel} · ${leftoverMonths}mo`;
 }
 
+/** Shopify enum / snake_case → "In transit". */
+export function formatShopifyStatus(value: string | null | undefined): string | null {
+	if (!value) return null;
+	const spaced = value.replace(/_/g, " ").trim().toLowerCase();
+	if (!spaced) return null;
+	return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+export function formatShortDate(isoDate: string): string {
+	return new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+	}).format(new Date(isoDate));
+}
+
+/** e.g. "today", "yesterday", "18d ago", "3mo ago". */
+export function formatRelativeDaysAgo(isoDate: string, now: Date = new Date()): string {
+	const start = new Date(isoDate);
+	const days = Math.max(
+		0,
+		Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
+	);
+	if (days === 0) return "today";
+	if (days === 1) return "yesterday";
+	if (days < 30) return `${days}d ago`;
+
+	const months =
+		(now.getFullYear() - start.getFullYear()) * 12 +
+		(now.getMonth() - start.getMonth()) -
+		(now.getDate() < start.getDate() ? 1 : 0);
+	if (months < 12) return `${Math.max(1, months)}mo ago`;
+
+	const years = Math.floor(months / 12);
+	const leftoverMonths = months % 12;
+	if (leftoverMonths > 0) return `${years}y ${leftoverMonths}mo ago`;
+	return `${years}y ago`;
+}
+
+/** e.g. "18m", "1h 4m". */
+export function formatHandleMinutes(minutes: number): string {
+	if (!Number.isFinite(minutes) || minutes < 0) return "—";
+	if (minutes < 1) return "<1m";
+	const total = Math.round(minutes);
+	const hours = Math.floor(total / 60);
+	const leftover = total % 60;
+	if (hours === 0) return `${leftover}m`;
+	if (leftover === 0) return `${hours}h`;
+	return `${hours}h ${leftover}m`;
+}
+
 export function formatCurrency(amount: number, currency = "USD"): string {
 	return new Intl.NumberFormat("en-US", {
 		style: "currency",
@@ -92,4 +142,32 @@ export function getLatestMessage(body: string | null | undefined): string {
 	);
 
 	return latest.trim();
+}
+
+/** Prefer the teammate's name; fall back to email when none is set. */
+export function formatAssigneeName(user: {
+	name: string | null;
+	email: string;
+}): string {
+	const name = user.name?.trim();
+	return name || user.email;
+}
+
+/** First letters of the first two name/email parts, e.g. "Ada Chen" → "AC". */
+export function formatInitials(name: string) {
+	return name
+		.split(/[\s@.]+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((part) => part[0]?.toUpperCase())
+		.join("");
+}
+
+/** Name plus email, e.g. "Ada Chen · ada@drinknooly.com". */
+export function formatAssigneeWithEmail(user: {
+	name: string | null;
+	email: string;
+}): string {
+	const name = user.name?.trim();
+	return name ? `${name} · ${user.email}` : user.email;
 }

@@ -1,9 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { formatReceivedAt } from "./format";
+import {
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+	type PointerEvent,
+	type ReactNode,
+} from "react";
+import { formatAssigneeName, formatInitials, formatReceivedAt } from "./format";
+import { TicketAssignment } from "./ticket-assignment";
 import { TicketReplyComposer } from "./ticket-reply-composer";
-import type { TicketThreadMessage } from "./queue-types";
+import type {
+	TicketAssignee,
+	TicketRemark,
+	TicketThreadMessage,
+} from "./queue-types";
+
+type MessagePane = "messages" | "remarks";
 
 const MIN_REPLY_HEIGHT = 220;
 const MIN_MESSAGES_HEIGHT = 140;
@@ -15,7 +29,13 @@ type TicketMessagePanelProps = {
 	customerName: string | null;
 	customerEmail: string;
 	messages: TicketThreadMessage[];
+	remarks: TicketRemark[];
 	replyDraft: string | null;
+	canEdit: boolean;
+	assignedTo: TicketAssignee | null;
+	currentUserId: string | null;
+	currentUserRole: "admin" | "agent" | null;
+	assignableUsers: TicketAssignee[];
 };
 
 export function TicketMessagePanel({
@@ -23,9 +43,21 @@ export function TicketMessagePanel({
 	customerName,
 	customerEmail,
 	messages,
+	remarks,
 	replyDraft,
+	canEdit,
+	assignedTo,
+	currentUserId,
+	currentUserRole,
+	assignableUsers,
 }: TicketMessagePanelProps) {
 	const name = customerName ?? customerEmail;
+	const [pane, setPane] = useState<MessagePane>("messages");
+	const [paneTicketId, setPaneTicketId] = useState(ticketId);
+	if (paneTicketId !== ticketId) {
+		setPaneTicketId(ticketId);
+		setPane("messages");
+	}
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const splitRef = useRef<HTMLDivElement>(null);
 	const replyHeightRef = useRef(DEFAULT_REPLY_HEIGHT);
@@ -44,7 +76,7 @@ export function TicketMessagePanel({
 
 	useEffect(() => {
 		bottomRef.current?.scrollIntoView({ block: "end" });
-	}, [messages.length, ticketId]);
+	}, [messages.length, remarks.length, ticketId, pane]);
 
 	const persistHeight = useCallback((height: number) => {
 		window.localStorage.setItem(REPLY_HEIGHT_KEY, String(height));
@@ -69,7 +101,10 @@ export function TicketMessagePanel({
 
 	function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
 		event.preventDefault();
-		dragRef.current = { startY: event.clientY, startHeight: replyHeightRef.current };
+		dragRef.current = {
+			startY: event.clientY,
+			startHeight: replyHeightRef.current,
+		};
 		setDragging(true);
 		event.currentTarget.setPointerCapture(event.pointerId);
 		document.body.style.cursor = "ns-resize";
@@ -99,32 +134,68 @@ export function TicketMessagePanel({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col bg-white">
-			<div className="flex shrink-0 items-center gap-3 border-b border-zinc-200 px-6 py-3">
-				<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-600">
-					{initials(name)}
-				</span>
-				<div className="min-w-0">
-					<p className="truncate text-sm font-semibold tracking-tight text-zinc-900">
-						{name}
-					</p>
-					<p className="truncate text-[12px] text-zinc-400">{customerEmail}</p>
-				</div>
+			<div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center px-6 pt-3 pb-1">
+				<h1 className="min-w-0 truncate text-lg font-semibold tracking-tight text-zinc-900">
+					{name}
+				</h1>
+				<TicketAssignment
+					ticketId={ticketId}
+					assignedTo={assignedTo}
+					currentUserId={currentUserId}
+					currentUserRole={currentUserRole}
+					assignableUsers={assignableUsers}
+				/>
+			</div>
+			<div
+				role="tablist"
+				aria-label="Conversation view"
+				className="flex shrink-0 gap-1 border-b border-zinc-200 px-6">
+				<PaneTab
+					selected={pane === "messages"}
+					onSelect={() => setPane("messages")}>
+					Customer messages
+				</PaneTab>
+				<PaneTab
+					selected={pane === "remarks"}
+					onSelect={() => setPane("remarks")}
+					highlight>
+					Remarks
+					{remarks.length > 0 ? (
+						<span className="ml-1.5 text-[11px] text-violet-400">
+							{remarks.length}
+						</span>
+					) : null}
+				</PaneTab>
 			</div>
 
 			<div ref={splitRef} className="flex min-h-0 flex-1 flex-col">
 				<div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
 					<div className="mx-auto flex max-w-3xl flex-col">
-						{messages.length === 0 ? (
+						{pane === "messages" ? (
+							messages.length === 0 ? (
+								<p className="py-12 text-center text-sm text-zinc-400">
+									No messages on file.
+								</p>
+							) : (
+								messages.map((message, index) => (
+									<ThreadMessage
+										key={message.id}
+										message={message}
+										customerName={name}
+										showDivider={index < messages.length - 1}
+									/>
+								))
+							)
+						) : remarks.length === 0 ? (
 							<p className="py-12 text-center text-sm text-zinc-400">
-								No messages on file.
+								No remarks on this ticket yet.
 							</p>
 						) : (
-							messages.map((message, index) => (
-								<ThreadMessage
-									key={message.id}
-									message={message}
-									customerName={name}
-									showDivider={index < messages.length - 1}
+							remarks.map((remark, index) => (
+								<RemarkEntry
+									key={remark.id}
+									remark={remark}
+									showDivider={index < remarks.length - 1}
 								/>
 							))
 						)}
@@ -132,46 +203,124 @@ export function TicketMessagePanel({
 					</div>
 				</div>
 
-				<div
-					role="separator"
-					aria-orientation="horizontal"
-					aria-label="Resize reply"
-					aria-valuenow={Math.round(replyHeight)}
-					tabIndex={0}
-					onPointerDown={handlePointerDown}
-					onPointerMove={handlePointerMove}
-					onPointerUp={handlePointerUp}
-					onPointerCancel={handlePointerUp}
-					onDoubleClick={handleDoubleClick}
-					onKeyDown={(event) => {
-						if (event.key === "ArrowUp") {
-							event.preventDefault();
-							persistHeight(applyHeight(replyHeightRef.current + 24));
-						}
-						if (event.key === "ArrowDown") {
-							event.preventDefault();
-							persistHeight(applyHeight(replyHeightRef.current - 24));
-						}
-					}}
-					className={`flex h-3 shrink-0 cursor-ns-resize items-center justify-center border-t border-zinc-200 bg-white ${
-						dragging ? "bg-zinc-50" : "hover:bg-zinc-50"
-					}`}>
-					<span
-						className={`h-1 w-10 rounded-full ${
-							dragging ? "bg-zinc-400" : "bg-zinc-300"
-						}`}
-					/>
-				</div>
+				{canEdit ? (
+					<>
+						<div
+							role="separator"
+							aria-orientation="horizontal"
+							aria-label="Resize reply"
+							aria-valuenow={Math.round(replyHeight)}
+							tabIndex={0}
+							onPointerDown={handlePointerDown}
+							onPointerMove={handlePointerMove}
+							onPointerUp={handlePointerUp}
+							onPointerCancel={handlePointerUp}
+							onDoubleClick={handleDoubleClick}
+							onKeyDown={(event) => {
+								if (event.key === "ArrowUp") {
+									event.preventDefault();
+									persistHeight(applyHeight(replyHeightRef.current + 24));
+								}
+								if (event.key === "ArrowDown") {
+									event.preventDefault();
+									persistHeight(applyHeight(replyHeightRef.current - 24));
+								}
+							}}
+							className={`flex h-3 shrink-0 cursor-ns-resize items-center justify-center border-t border-zinc-200 bg-white ${
+								dragging ? "bg-zinc-50" : "hover:bg-zinc-50"
+							}`}>
+							<span
+								className={`h-1 w-10 rounded-full ${
+									dragging ? "bg-zinc-400" : "bg-zinc-300"
+								}`}
+							/>
+						</div>
 
-				<div
-					className="min-h-0 shrink-0 overflow-hidden"
-					style={{ height: replyHeight }}>
-					<TicketReplyComposer
-						ticketId={ticketId}
-						customerName={customerName}
-						customerEmail={customerEmail}
-						replyDraft={replyDraft}
-					/>
+						<div
+							className="min-h-0 shrink-0 overflow-hidden"
+							style={{ height: replyHeight }}>
+							<TicketReplyComposer
+								ticketId={ticketId}
+								customerName={customerName}
+								customerEmail={customerEmail}
+								replyDraft={replyDraft}
+								mode={pane === "remarks" ? "remark" : "reply"}
+							/>
+						</div>
+					</>
+				) : (
+					<div className="shrink-0 border-t border-zinc-200 px-6 py-3">
+						<p className="text-center text-[13px] text-zinc-400">
+							{assignedTo
+								? `Assigned to ${formatAssigneeName(assignedTo)}. Only they or an admin can make changes.`
+								: "Assign this ticket to send a reply or add a remark."}
+						</p>
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
+function PaneTab({
+	selected,
+	onSelect,
+	highlight = false,
+	children,
+}: {
+	selected: boolean;
+	onSelect: () => void;
+	highlight?: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<button
+			type="button"
+			role="tab"
+			aria-selected={selected}
+			onClick={onSelect}
+			className={`-mb-px border-b-2 px-2.5 py-2 text-[13px] font-medium transition-colors ${
+				highlight
+					? selected
+						? "rounded-t-md border-violet-400 bg-violet-50 text-violet-800"
+						: "rounded-t-md border-transparent bg-violet-50 text-violet-600 hover:bg-violet-100 hover:text-violet-800"
+					: selected
+						? "border-zinc-900 text-zinc-900"
+						: "border-transparent text-zinc-400 hover:text-zinc-700"
+			}`}>
+			{children}
+		</button>
+	);
+}
+
+function RemarkEntry({
+	remark,
+	showDivider,
+}: {
+	remark: TicketRemark;
+	showDivider: boolean;
+}) {
+	return (
+		<div className={showDivider ? "border-b border-zinc-100 py-4" : "py-4"}>
+			<div className="flex gap-3">
+				<span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
+					IN
+				</span>
+				<div className="min-w-0 flex-1">
+					<div className="flex items-baseline justify-between gap-3">
+						<p className="truncate text-[13px] font-semibold text-zinc-900">
+							Internal remark
+						</p>
+						{remark.createdAt && (
+							<p className="shrink-0 text-[11px] text-zinc-400">
+								{formatReceivedAt(remark.createdAt)}
+							</p>
+						)}
+					</div>
+					<p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-6 text-zinc-700">
+						{remark.body}
+					</p>
+					<p className="mt-1 text-[11px] text-zinc-400">Only visible to you</p>
 				</div>
 			</div>
 		</div>
@@ -197,7 +346,7 @@ function ThreadMessage({
 					className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
 						isSupport ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
 					}`}>
-					{initials(sender)}
+					{formatInitials(sender)}
 				</span>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-baseline justify-between gap-3">
@@ -270,15 +419,6 @@ function ThreadMessage({
 			</div>
 		</div>
 	);
-}
-
-function initials(name: string) {
-	return name
-		.split(/[\s@.]+/)
-		.filter(Boolean)
-		.slice(0, 2)
-		.map((part) => part[0]?.toUpperCase())
-		.join("");
 }
 
 function clampReplyHeight(height: number, split: HTMLDivElement | null) {
