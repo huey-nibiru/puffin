@@ -259,6 +259,7 @@ export async function getQueueTickets(
 		},
 		orderBy: (tickets, { desc }) => [desc(tickets.openedAt)],
 		with: {
+			assignee: true,
 			actions: {
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
 			},
@@ -276,6 +277,13 @@ export async function getQueueTickets(
 			customerEmail: ticket.customerEmail,
 			receivedAt: ticket.openedAt.toISOString(),
 			queueStatus: toQueueStatus(ticket, pendingAction),
+			assignedTo: ticket.assignee
+				? {
+						id: ticket.assignee.id,
+						name: ticket.assignee.name,
+						email: ticket.assignee.email,
+					}
+				: null,
 			orderMatched,
 			hasWarning: !orderMatched,
 			tags: toTags(ticket, pendingAction),

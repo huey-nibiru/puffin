@@ -55,10 +55,11 @@ Tickets already marked spam or trash. They stay out of the working queue and sho
 
 Each row shows the customer name (or email), wait time, and short tags for the category and proposed action.
 
+- A **lime green tag** shows who the ticket is assigned to, or **Unassigned**.
 - A **lime rail** on the left means the ticket is waiting on you.
 - A **red dashed rail** means we could not match a Shopify order. Confirm the customer and order by hand before refunding or replacing.
-- **Needs you** means there is a pending action to approve, or the ticket was escalated to a human.
-- **Reply only** means the next step is an informational reply (tracking or a written answer), not a store change.
+- A **red wait time** means there is a pending action to approve, or the ticket was escalated to a human.
+- **Reply only** (grey rail) means the next step is an informational reply (tracking or a written answer), not a store change.
 
 ---
 

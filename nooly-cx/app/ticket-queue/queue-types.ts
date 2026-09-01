@@ -8,7 +8,7 @@ import type { ActionType } from "./action-types";
  * shapes. Adjust the mapping there, not the component props here.
  */
 
-/** Drives the black "NEEDS YOU" pill vs. the quieter status labels. */
+/** Drives the left rail and wait-time emphasis. */
 export type QueueStatus = "needs_you" | "waiting" | "reply_only";
 
 /** Queue views that map 1:1 to tickets.status. */
@@ -40,6 +40,8 @@ export type QueueTicketItem = {
 	customerEmail: string;
 	receivedAt: string;
 	queueStatus: QueueStatus;
+	/** Agent currently assigned to this ticket. Null when unassigned. */
+	assignedTo: TicketAssignee | null;
 	/** false => "no order match" shown in place of the ticket number, red-dashed rail */
 	orderMatched: boolean;
 	/** true => amber warning triangle next to the wait time */
