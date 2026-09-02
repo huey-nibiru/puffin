@@ -1,11 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-	ACTION_TYPE_LABELS,
-	TICKET_CATEGORY_LABELS,
-	type ActionType,
-} from "./action-types";
+import { issueSummaryLabel, type ActionType } from "./action-types";
 import { formatAssigneeWithEmail, formatShortDate } from "./format";
 import { CheckIcon, ExternalLinkIcon, SparkleIcon } from "./icons";
 import type { OrderTrackingShipment, TicketAssignee } from "./queue-types";
@@ -57,13 +53,13 @@ export function DetectedReasonCard({
 	}
 
 	return (
-		<div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
+		<div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 shadow-[0_0_16px_2px_var(--color-violet-200)]">
 			<div className="flex items-center gap-2">
 				<SparkleIcon className="h-3.5 w-3.5 text-violet-500" />
 				<p className="text-[13px] font-semibold text-black">Issue Summary</p>
 			</div>
 			<p className="mt-1 text-sm text-zinc-700">
-				{detectedReasonLabel(selectedActionType, category)}
+				{issueSummaryLabel(selectedActionType, category)}
 			</p>
 			<p className="mt-1 text-[11px] text-zinc-400">Only visible to you</p>
 
@@ -199,16 +195,4 @@ function TrackingInfoBlock({
 			)}
 		</div>
 	);
-}
-
-function detectedReasonLabel(
-	actionType: ActionType | null,
-	category: string | null,
-): string {
-	const action = actionType ? ACTION_TYPE_LABELS[actionType] : null;
-	const categoryLabel = category
-		? (TICKET_CATEGORY_LABELS[category] ?? category)
-		: null;
-	if (action && categoryLabel) return `${categoryLabel} · ${action}`;
-	return action ?? categoryLabel ?? "Needs triage";
 }

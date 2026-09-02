@@ -73,6 +73,15 @@ export function formatShortDate(isoDate: string): string {
 	}).format(new Date(isoDate));
 }
 
+/** e.g. "Mar 12, 2024" — calendar date with no relative suffix. */
+export function formatLongDate(isoDate: string): string {
+	return new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+		year: "numeric",
+	}).format(new Date(isoDate));
+}
+
 /** e.g. "today", "yesterday", "18d ago", "3mo ago". */
 export function formatRelativeDaysAgo(isoDate: string, now: Date = new Date()): string {
 	const start = new Date(isoDate);

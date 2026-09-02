@@ -6,7 +6,6 @@ import {
 	Loader2,
 	MoreHorizontal,
 	Receipt,
-	RotateCcw,
 	SquarePlus,
 	TriangleAlert,
 	Truck,
@@ -75,7 +74,10 @@ export function RefundReplacementCard({
 				.filter(({ item }) => refundableQuantity(item) > 0),
 		[lineItems],
 	);
-	const visibleItems = mode === "refund" ? refundableItems : lineItems.map((item, index) => ({ item, index }));
+	const visibleItems =
+		mode === "refund"
+			? refundableItems
+			: lineItems.map((item, index) => ({ item, index }));
 
 	const shippingTitle = order?.shippingLine?.title?.trim() || null;
 	const shippingAmount = parseMoneyAmount(
@@ -83,7 +85,9 @@ export function RefundReplacementCard({
 	);
 	const hasShipping = Boolean(shippingTitle) && shippingAmount != null;
 	const currency =
-		order?.totalPriceSet?.shopMoney.currencyCode ?? order?.currencyCode ?? "USD";
+		order?.totalPriceSet?.shopMoney.currencyCode ??
+		order?.currencyCode ??
+		"USD";
 
 	const itemsTotal = useMemo(
 		() =>
@@ -98,9 +102,13 @@ export function RefundReplacementCard({
 	);
 
 	const shippingIncluded =
-		mode === "refund" && includeShipping && hasShipping ? (shippingAmount ?? 0) : 0;
+		mode === "refund" && includeShipping && hasShipping
+			? (shippingAmount ?? 0)
+			: 0;
 	const computedTotal = roundToCents(itemsTotal + shippingIncluded);
-	const customAmount = customAmountOpen ? parseAmountText(customAmountText) : null;
+	const customAmount = customAmountOpen
+		? parseAmountText(customAmountText)
+		: null;
 	const refundTotal = customAmount ?? computedTotal;
 	const firstName = customerFirstName(customerName, order);
 
@@ -112,7 +120,9 @@ export function RefundReplacementCard({
 		const stored =
 			mode === "replace" ? replacementItemIndexes : refundItemIndexes;
 		const eligible = (
-			mode === "refund" ? refundableItems : lineItems.map((item, index) => ({ item, index }))
+			mode === "refund"
+				? refundableItems
+				: lineItems.map((item, index) => ({ item, index }))
 		).map(({ index }) => index);
 		setSelectedIndexes(indexesFromStored(stored, eligible));
 	}, [
@@ -172,7 +182,10 @@ export function RefundReplacementCard({
 		});
 	}
 
-	function persistSelection(nextIndexes: number[], nextIncludeShipping = includeShipping) {
+	function persistSelection(
+		nextIndexes: number[],
+		nextIncludeShipping = includeShipping,
+	) {
 		if (!actionId || !canEdit) return;
 		const needed = mode === "refund" ? "issue_refund" : "issue_replacement";
 		if (selectedActionType !== needed) return;
@@ -190,7 +203,11 @@ export function RefundReplacementCard({
 				nextIncludeShipping && hasShipping ? (shippingAmount ?? 0) : 0;
 			// Existing updateRefundItems writes amount from items only (no shipping
 			// flag or line-item IDs). Re-persist the live total so shipping is included.
-			await updateRefundAmount(ticketId, actionId, roundToCents(items + shipping));
+			await updateRefundAmount(
+				ticketId,
+				actionId,
+				roundToCents(items + shipping),
+			);
 		});
 	}
 
@@ -266,11 +283,7 @@ export function RefundReplacementCard({
 	return (
 		<div className="w-full rounded-2xl border border-zinc-200 bg-white p-4">
 			<div className="flex items-center justify-between gap-2">
-				<ModeToggle
-					mode={mode}
-					disabled={!canEdit}
-					onChange={switchMode}
-				/>
+				<ModeToggle mode={mode} disabled={!canEdit} onChange={switchMode} />
 				{mode === "refund" && (
 					<p className="shrink-0 text-sm font-bold tabular-nums text-zinc-900">
 						{formatCurrency(refundTotal, currency)}
@@ -282,12 +295,15 @@ export function RefundReplacementCard({
 				<div
 					className={cn(
 						"flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-						mode === "refund" ? "bg-red-50 text-red-500" : "bg-zinc-100 text-zinc-600",
+						mode === "refund"
+							? "bg-red-50 text-red-500"
+							: "bg-[#DCF97B] text-black",
 					)}>
 					{mode === "refund" ? (
 						<Receipt className="h-4 w-4" />
 					) : (
-						<RotateCcw className="h-4 w-4" />
+						// eslint-disable-next-line @next/next/no-img-element
+						<img src="/shipping-box.svg" alt="" className="h-4 w-4" />
 					)}
 				</div>
 				<div className="min-w-0">
@@ -353,7 +369,9 @@ export function RefundReplacementCard({
 												</span>
 												{mode === "refund" && (
 													<span className="shrink-0 tabular-nums text-zinc-800">
-														{total == null ? "—" : formatCurrency(total, currency)}
+														{total == null
+															? "—"
+															: formatCurrency(total, currency)}
 													</span>
 												)}
 											</label>
@@ -468,10 +486,10 @@ export function RefundReplacementCard({
 								onClick={submit}
 								disabled={!canSubmit}
 								className={cn(
-									"flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium text-white transition-colors disabled:opacity-50",
+									"flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors disabled:opacity-50",
 									mode === "refund"
-										? "bg-red-500 hover:bg-red-600"
-										: "bg-zinc-900 hover:bg-zinc-800",
+										? "bg-red-500 text-white hover:bg-red-600"
+										: "bg-[#DCF97B] text-black hover:bg-[#d4f25e]",
 								)}>
 								{isPending ? (
 									<Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -509,7 +527,9 @@ export function RefundReplacementCard({
 										role="menuitem"
 										className="flex w-full px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50"
 										onClick={() => {
-											setSelectedIndexes(visibleItems.map(({ index }) => index));
+											setSelectedIndexes(
+												visibleItems.map(({ index }) => index),
+											);
 											setCustomAmountOpen(false);
 											persistSelection(visibleItems.map(({ index }) => index));
 											setMenuOpen(false);
@@ -594,7 +614,12 @@ function ModeToggle({
 					"relative z-10 inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors disabled:opacity-50",
 					mode === "replace" ? "text-zinc-900" : "text-zinc-500",
 				)}>
-				<RotateCcw className="h-3 w-3" />
+				{/* eslint-disable-next-line @next/next/no-img-element */}
+				<img
+					src="/shipping-box.svg"
+					alt=""
+					className={cn("h-3 w-3", mode !== "replace" && "opacity-50")}
+				/>
 				Replace
 			</button>
 			<button
@@ -691,13 +716,19 @@ function customerFirstName(
 	return fromTicket || "the customer";
 }
 
-function indexesFromStored(stored: number[] | null, eligible: number[]): number[] {
+function indexesFromStored(
+	stored: number[] | null,
+	eligible: number[],
+): number[] {
 	if (stored == null) return eligible;
 	const allowed = new Set(eligible);
 	return stored.filter((index) => allowed.has(index));
 }
 
-function refundSummaryLabel(itemCount: number, includeShipping: boolean): string {
+function refundSummaryLabel(
+	itemCount: number,
+	includeShipping: boolean,
+): string {
 	const items =
 		itemCount === 0
 			? "No items"

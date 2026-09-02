@@ -76,8 +76,46 @@ export type TicketOrderSummary = {
 
 export type CustomerStandingTone = "good" | "neutral" | "caution" | "alert";
 
+export type CustomerMonthlyActivity = {
+	key: string;
+	label: string;
+	value: number;
+};
+
+export type CustomerShippingAddress = {
+	street: string;
+	cityLine: string;
+};
+
+export type CustomerRecentOrder = {
+	id: string;
+	name: string;
+	createdAt: string;
+	total: number;
+	fulfillmentStatus: string | null;
+	cancelled: boolean;
+	isCurrent: boolean;
+};
+
+export type CustomerLastResolution = {
+	at: string;
+	kind: "refund" | "replacement";
+};
+
+export type CustomerSubscription = {
+	/** Inferred from tags (e.g. Recharge). Null until a subscriptions app is wired. */
+	provider: string | null;
+	status: string;
+	planName: string | null;
+	nextChargeAt: string | null;
+	amount: number | null;
+};
+
 export type CustomerProfile = {
 	name: string | null;
+	firstName: string | null;
+	lastName: string | null;
+	initials: string;
 	email: string;
 	phone: string | null;
 	customerSince: string | null;
@@ -87,6 +125,10 @@ export type CustomerProfile = {
 	ticketCount: number;
 	replacementsSent: number;
 	refundsSent: number;
+	refundsIssued: number;
+	/** Refund totals + estimated replacement value. See FLAG in queries.ts. */
+	goodwillSpent: number;
+	lastResolution: CustomerLastResolution | null;
 	lifetimeSpend: number;
 	averageOrderValue: number | null;
 	lastOrdered: string | null;
@@ -97,7 +139,13 @@ export type CustomerProfile = {
 	subscriberStatus: string | null;
 	rfmGroup: string | null;
 	predictedSpend: string | null;
+	/** Shopify Customer.note — confirm this is the intended merchant-note source. */
 	shopifyNote: string | null;
+	shippingAddress: CustomerShippingAddress | null;
+	monthlyActivity: CustomerMonthlyActivity[];
+	recentOrders: CustomerRecentOrder[];
+	/** Shopify subscriber status only; plan/next-charge need a subscriptions API. */
+	subscription: CustomerSubscription | null;
 	standing: {
 		label: string;
 		summary: string;

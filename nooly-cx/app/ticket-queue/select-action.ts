@@ -6,9 +6,11 @@ import { db } from "@/db";
 import { actions, emails, replies, tickets, users } from "@/db/schema";
 import { recordActionReviewed } from "@/lib/agent-kpis";
 import { getOrderById } from "@/lib/shopify/orders";
-import { isActionType, type ActionType } from "./action-types";
+import { isActionType, issueSummaryLabel, type ActionType } from "./action-types";
 import { assignTicket } from "./assign-ticket";
+import { formatAssigneeName } from "./format";
 import { requireTicketEditor } from "./require-ticket-editor";
+import { writeTicketRemark } from "./write-ticket-remark";
 
 async function getPendingAction(ticketId: string) {
 	const [pendingAction] = await db
@@ -60,16 +62,20 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 		throw new Error("Invalid action type");
 	}
 
-	await requireTicketEditor(ticketId);
+	const { session } = await requireTicketEditor(ticketId);
 
 	const pendingAction = await getPendingAction(ticketId);
 	const now = new Date();
 	const orderTotal =
 		actionType === "issue_refund" ? await getTicketOrderTotal(ticketId) : null;
 
+	const previousType =
+		pendingAction && isActionType(pendingAction.type) ? pendingAction.type : null;
+	const summaryChanged = previousType !== actionType;
+
 	if (pendingAction) {
 		const payload = asPayload(pendingAction.payload);
-		if (pendingAction.type !== actionType) {
+		if (summaryChanged) {
 			payload.agentOverrode = true;
 		}
 		if (actionType === "issue_refund" && payload.refundAmount == null) {
@@ -94,6 +100,14 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 				actionType === "issue_refund" && orderTotal != null
 					? { refundAmount: orderTotal }
 					: {},
+		});
+	}
+
+	if (summaryChanged) {
+		await writeIssueSummaryRemark(ticketId, session.user.id, now, {
+			kind: previousType ? "changed" : "set",
+			previousType,
+			nextType: actionType,
 		});
 	}
 
@@ -330,6 +344,16 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 			overridden: payload.agentOverrode === true,
 			refundCents: Math.round(refundAmount * 100),
 		});
+		const confirmedType = isActionType(action.type) ? action.type : null;
+		await writeIssueSummaryRemark(ticketId, session.user.id, now, {
+			kind: "confirmed",
+			nextType: confirmedType,
+			escalateToUserId:
+				action.type === "escalate_to_human" &&
+				typeof payload.escalateToUserId === "string"
+					? payload.escalateToUserId
+					: null,
+		});
 	}
 
 	revalidatePath("/main");
@@ -393,4 +417,46 @@ export async function deferTicket(ticketId: string) {
 		.set({ status: "snoozed", updatedAt: new Date() })
 		.where(eq(tickets.id, ticketId));
 	revalidatePath("/main");
+}
+
+async function writeIssueSummaryRemark(
+	ticketId: string,
+	userId: string,
+	at: Date,
+	event: {
+		kind: "changed" | "set" | "confirmed";
+		previousType?: ActionType | null;
+		nextType: ActionType | null;
+		escalateToUserId?: string | null;
+	},
+) {
+	const [ticket] = await db
+		.select({ category: tickets.category })
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	const category = ticket?.category ?? null;
+	const nextLabel = issueSummaryLabel(event.nextType, category);
+
+	let body: string;
+	if (event.kind === "changed") {
+		const previousLabel = issueSummaryLabel(event.previousType ?? null, category);
+		body = `Changed issue summary from ${previousLabel} to ${nextLabel}.`;
+	} else if (event.kind === "set") {
+		body = `Set issue summary to ${nextLabel}.`;
+	} else {
+		body = `Confirmed issue summary: ${nextLabel}.`;
+		if (event.escalateToUserId) {
+			const [admin] = await db
+				.select({ name: users.name, email: users.email })
+				.from(users)
+				.where(eq(users.id, event.escalateToUserId))
+				.limit(1);
+			if (admin) {
+				body += ` Assigned to ${formatAssigneeName(admin)}.`;
+			}
+		}
+	}
+
+	await writeTicketRemark(ticketId, userId, body, at);
 }

@@ -2,8 +2,18 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { actions, tickets, users, type Action, type Ticket } from "@/db/schema";
 import { auth } from "@/lib/auth";
-import { findCustomerByEmail, type ShopifyCustomer } from "@/lib/shopify/customers";
-import { findOrdersByEmail, getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
+import {
+	findCustomerByEmail,
+	type ShopifyCustomer,
+	type ShopifyMailingAddress,
+} from "@/lib/shopify/customers";
+import {
+	findOrdersByEmail,
+	getOrderById,
+	type ShopifyLineItem,
+	type ShopifyOrder,
+	type ShopifyShippingAddress,
+} from "@/lib/shopify/orders";
 import { getObjectUrl } from "@/lib/s3/client";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
@@ -15,14 +25,18 @@ import {
 	formatAssigneeWithEmail,
 	formatCurrency,
 	formatCustomerSince,
+	formatInitials,
+	formatLongDate,
 	formatRelativeDaysAgo,
 	formatShopifyStatus,
 	getLatestMessage,
 } from "./format";
 import { parseTicketRemarks } from "./remarks";
 import {
+	type CustomerLastResolution,
 	type CustomerProfile,
 	type CustomerStandingTone,
+	type CustomerSubscription,
 	type OrderTrackingShipment,
 	type QueueStatus,
 	type QueueTicketItem,
@@ -369,13 +383,188 @@ function toTrackingShipments(order: ShopifyOrder): OrderTrackingShipment[] {
 	});
 }
 
+const ACTIVITY_MONTHS = 6;
+
+type ResolutionActionRow = {
+	ticketId: string;
+	type: ActionType;
+	createdAt: Date;
+	executedAt: Date | null;
+	payload: unknown;
+	orderId: string | null;
+};
+
+function moneyAmount(value: string | number | null | undefined): number {
+	const amount = Number(value ?? 0);
+	return Number.isFinite(amount) ? amount : 0;
+}
+
+function lineItemValue(item: ShopifyLineItem): number {
+	const discounted = moneyAmount(item.discountedTotal);
+	if (discounted > 0) return discounted;
+	return roundToCents(moneyAmount(item.price) * (item.quantity ?? 1));
+}
+
+function formatStreetLine(address: {
+	address1: string | null;
+	address2?: string | null;
+}): string {
+	return [address.address1, address.address2].filter(Boolean).join(", ");
+}
+
+function formatCityLine(address: {
+	city: string | null;
+	provinceCode: string | null;
+	zip?: string | null;
+}): string {
+	const cityState = [address.city, address.provinceCode].filter(Boolean).join(", ");
+	return [cityState, address.zip].filter(Boolean).join(" ");
+}
+
+function toShippingAddress(
+	address: ShopifyMailingAddress | ShopifyShippingAddress | null | undefined,
+): CustomerProfile["shippingAddress"] {
+	if (!address) return null;
+	const street = formatStreetLine(address);
+	const cityLine = formatCityLine(address);
+	if (!street && !cityLine) return null;
+	return { street: street || "—", cityLine };
+}
+
+function buildMonthlyActivity(
+	orders: ShopifyOrder[],
+	now = new Date(),
+): CustomerProfile["monthlyActivity"] {
+	const buckets: CustomerProfile["monthlyActivity"] = [];
+	for (let i = ACTIVITY_MONTHS - 1; i >= 0; i--) {
+		const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+		buckets.push({
+			key: `${date.getFullYear()}-${date.getMonth()}`,
+			label: date.toLocaleDateString("en-US", { month: "short" }).toUpperCase(),
+			value: 0,
+		});
+	}
+	const index = new Map(buckets.map((bucket, i) => [bucket.key, i]));
+	for (const order of orders) {
+		const created = order.shopifyCreatedAt;
+		const key = `${created.getFullYear()}-${created.getMonth()}`;
+		const i = index.get(key);
+		if (i == null) continue;
+		buckets[i].value += 1;
+	}
+	return buckets;
+}
+
+function inferSubscriptionProvider(tags: string[]): string | null {
+	const joined = tags.join(" ").toLowerCase();
+	if (joined.includes("recharge")) return "Recharge";
+	if (joined.includes("skio")) return "Skio";
+	if (joined.includes("loop")) return "Loop";
+	return null;
+}
+
+function buildSubscription(
+	status: string | null,
+	tags: string[],
+): CustomerSubscription | null {
+	// FLAG: no Recharge / Skio / Loop API is wired in this app. Status is
+	// Shopify Customer.productSubscriberStatus; provider is inferred from
+	// tags when present. Plan name, next charge date, and amount stay null
+	// until a subscriptions app integration is added.
+	if (!status || status === "never_subscribed") return null;
+	return {
+		provider: inferSubscriptionProvider(tags),
+		status,
+		planName: null,
+		nextChargeAt: null,
+		amount: null,
+	};
+}
+
+function splitCustomerName(
+	customerName: string | null,
+	shopifyCustomer: ShopifyCustomer | null,
+): {
+	name: string | null;
+	firstName: string | null;
+	lastName: string | null;
+	initials: string;
+} {
+	const firstName =
+		shopifyCustomer?.firstName ||
+		customerName?.trim().split(/\s+/)[0] ||
+		null;
+	const lastName =
+		shopifyCustomer?.lastName ||
+		customerName?.trim().split(/\s+/).slice(1).join(" ") ||
+		null;
+	const name =
+		[firstName, lastName].filter(Boolean).join(" ") ||
+		shopifyCustomer?.displayName ||
+		customerName ||
+		null;
+	const initialsSource = [firstName, lastName].filter(Boolean).join(" ") || name || "";
+	return {
+		name,
+		firstName,
+		lastName,
+		initials: initialsSource ? formatInitials(initialsSource) : "?",
+	};
+}
+
+function replacementCostForAction(
+	row: ResolutionActionRow,
+	ordersById: Map<string, ShopifyOrder>,
+): number {
+	if (!row.orderId) return 0;
+	const order = ordersById.get(row.orderId);
+	if (!order) return 0;
+	const indexes = parseItemIndexes(
+		row.payload,
+		"replacementItemIndexes",
+		order.lineItems.length,
+	);
+	if (indexes == null) return moneyAmount(order.total);
+	return roundToCents(
+		indexes.reduce((sum, index) => {
+			const item = order.lineItems[index];
+			return item ? sum + lineItemValue(item) : sum;
+		}, 0),
+	);
+}
+
+function buildLastResolution(
+	orders: ShopifyOrder[],
+	resolutionRows: ResolutionActionRow[],
+): CustomerLastResolution | null {
+	const events: { at: Date; kind: CustomerLastResolution["kind"] }[] = [];
+	for (const row of resolutionRows) {
+		events.push({
+			at: row.executedAt ?? row.createdAt,
+			kind: row.type === "issue_replacement" ? "replacement" : "refund",
+		});
+	}
+	for (const order of orders) {
+		for (const refund of order.refunds) {
+			events.push({ at: refund.createdAt, kind: "refund" });
+		}
+		if (order.refunds.length === 0 && moneyAmount(order.refundedAmount) > 0) {
+			events.push({ at: order.shopifyCreatedAt, kind: "refund" });
+		}
+	}
+	events.sort((a, b) => b.at.getTime() - a.at.getTime());
+	const latest = events[0];
+	if (!latest) return null;
+	return { at: latest.at.toISOString(), kind: latest.kind };
+}
+
 async function getCustomerProfile(
 	customerEmail: string,
 	customerName: string | null,
 ): Promise<CustomerProfile> {
 	const email = customerEmail.toLowerCase();
 
-	const [orders, shopifyCustomer, ticketRows, replacementRows] = await Promise.all([
+	const [orders, shopifyCustomer, ticketRows, resolutionRows] = await Promise.all([
 		findOrdersByEmail(email, { first: 50 }).catch((err) => {
 			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
 			return [] as ShopifyOrder[];
@@ -389,17 +578,28 @@ async function getCustomerProfile(
 			.from(tickets)
 			.where(sql`lower(${tickets.customerEmail}) = ${email}`),
 		db
-			.select({ ticketId: actions.ticketId })
+			.select({
+				ticketId: actions.ticketId,
+				type: actions.type,
+				createdAt: actions.createdAt,
+				executedAt: actions.executedAt,
+				payload: actions.payload,
+				orderId: tickets.orderId,
+			})
 			.from(actions)
 			.innerJoin(tickets, eq(actions.ticketId, tickets.id))
 			.where(
 				and(
 					sql`lower(${tickets.customerEmail}) = ${email}`,
-					eq(actions.type, "issue_replacement"),
+					inArray(actions.type, ["issue_replacement", "issue_refund"]),
 					inArray(actions.status, ["approved", "executing", "executed"]),
 				),
 			),
 	]);
+
+	const replacementRows = resolutionRows.filter(
+		(row) => row.type === "issue_replacement",
+	);
 
 	return buildCustomerProfile({
 		customerEmail,
@@ -408,6 +608,7 @@ async function getCustomerProfile(
 		shopifyCustomer,
 		ticketCount: ticketRows.length,
 		replacementsSent: new Set(replacementRows.map((row) => row.ticketId)).size,
+		resolutionRows,
 	});
 }
 
@@ -418,6 +619,7 @@ function buildCustomerProfile({
 	shopifyCustomer,
 	ticketCount,
 	replacementsSent,
+	resolutionRows,
 }: {
 	customerEmail: string;
 	customerName: string | null;
@@ -425,6 +627,7 @@ function buildCustomerProfile({
 	shopifyCustomer: ShopifyCustomer | null;
 	ticketCount: number;
 	replacementsSent: number;
+	resolutionRows: ResolutionActionRow[];
 }): CustomerProfile {
 	const firstOrderAt = orders.reduce<Date | null>((earliest, order) => {
 		if (!order.shopifyCreatedAt) return earliest;
@@ -501,19 +704,77 @@ function buildCustomerProfile({
 		return risk === "cancel" || risk === "investigate";
 	}).length;
 
-	const sinceDate = firstOrderAt ?? shopifyCustomer?.createdAt ?? null;
+	const sinceDate = shopifyCustomer?.createdAt ?? firstOrderAt ?? null;
+	const identity = splitCustomerName(customerName, shopifyCustomer);
+
+	const refundsIssued = orders.reduce((sum, order) => {
+		if (order.refunds.length > 0) return sum + order.refunds.length;
+		return sum + (moneyAmount(order.refundedAmount) > 0 ? 1 : 0);
+	}, 0);
+
+	const ordersById = new Map(
+		orders.map((order) => [order.shopifyOrderId, order]),
+	);
+	const replacementRows = resolutionRows.filter(
+		(row) => row.type === "issue_replacement",
+	);
+	const seenReplacementTickets = new Set<string>();
+	let replacementValue = 0;
+	for (const row of replacementRows) {
+		if (seenReplacementTickets.has(row.ticketId)) continue;
+		seenReplacementTickets.add(row.ticketId);
+		replacementValue += replacementCostForAction(row, ordersById);
+	}
+	// FLAG: goodwill spent is not a stored field anywhere in the app.
+	// Combined here as Shopify refund totals (order.totalRefundedSet /
+	// order.refunds[].totalRefundedSet) plus an estimate of replacement
+	// value from executed issue_replacement actions (replaced line items
+	// on the original order). Dedicated replacement-order costs are not
+	// tracked — confirm this formula before treating the figure as complete.
+	const goodwillSpent = roundToCents(refundsSent + replacementValue);
+
+	const latestOrderAddress = [...orders]
+		.sort((a, b) => b.shopifyCreatedAt.getTime() - a.shopifyCreatedAt.getTime())
+		.map((order) => order.shippingAddress)
+		.find(Boolean);
+	const shippingAddress =
+		toShippingAddress(shopifyCustomer?.defaultAddress) ??
+		toShippingAddress(latestOrderAddress);
+
+	const recentOrders = [...orders]
+		.sort((a, b) => b.shopifyCreatedAt.getTime() - a.shopifyCreatedAt.getTime())
+		.map((order) => ({
+			id: order.shopifyOrderId,
+			name: order.orderName,
+			createdAt: order.shopifyCreatedAt.toISOString(),
+			total: moneyAmount(order.total),
+			fulfillmentStatus: order.fulfillmentStatus,
+			cancelled: Boolean(order.cancelledAt),
+			isCurrent: false,
+		}));
+	const currentOrderId =
+		recentOrders.find((order) => !order.cancelled)?.id ?? recentOrders[0]?.id;
+	for (const order of recentOrders) {
+		order.isCurrent = order.id === currentOrderId;
+	}
 
 	return {
-		name: customerName || shopifyCustomer?.displayName || null,
+		name: identity.name,
+		firstName: identity.firstName,
+		lastName: identity.lastName,
+		initials: identity.initials,
 		email: customerEmail,
 		phone: latestPhone,
-		customerSince: sinceDate ? formatCustomerSince(sinceDate.toISOString()) : null,
+		customerSince: sinceDate ? formatLongDate(sinceDate.toISOString()) : null,
 		orderCount,
 		mostPopularItem,
 		tags,
 		ticketCount,
 		replacementsSent,
 		refundsSent,
+		refundsIssued,
+		goodwillSpent,
+		lastResolution: buildLastResolution(orders, resolutionRows),
 		lifetimeSpend,
 		averageOrderValue,
 		lastOrdered: lastOrderAt ? formatCustomerSince(lastOrderAt.toISOString()) : null,
@@ -524,7 +785,16 @@ function buildCustomerProfile({
 		subscriberStatus: shopifyCustomer?.productSubscriberStatus ?? null,
 		rfmGroup: shopifyCustomer?.rfmGroup ?? null,
 		predictedSpend: shopifyCustomer?.predictedSpendTier ?? null,
+		// FLAG: merchant note is Shopify Customer.note. Confirm this is the
+		// intended source (vs a metafield) before treating it as complete.
 		shopifyNote: shopifyCustomer?.note ?? null,
+		shippingAddress,
+		monthlyActivity: buildMonthlyActivity(orders),
+		recentOrders,
+		subscription: buildSubscription(
+			shopifyCustomer?.productSubscriberStatus ?? null,
+			tags,
+		),
 		standing: buildCustomerStanding({
 			orderCount,
 			lifetimeSpend,

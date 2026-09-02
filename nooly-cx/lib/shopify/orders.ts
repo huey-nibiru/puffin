@@ -11,13 +11,20 @@ const ORDER_FIELDS = `#graphql
   cancelledAt
   totalPriceSet { shopMoney { amount currencyCode } }
   totalRefundedSet { shopMoney { amount } }
+  refunds(first: 20) {
+    createdAt
+    totalRefundedSet { shopMoney { amount } }
+  }
   tags
   risk {
     recommendation
   }
   shippingAddress {
+    address1
+    address2
     city
     provinceCode
+    zip
   }
   shippingLine {
     title
@@ -94,8 +101,16 @@ export type ShopifyLineItem = {
 };
 
 export type ShopifyShippingAddress = {
+	address1: string | null;
+	address2: string | null;
 	city: string | null;
 	provinceCode: string | null;
+	zip: string | null;
+};
+
+export type ShopifyRefund = {
+	createdAt: Date;
+	amount: number;
 };
 
 export type ShopifyShippingLine = {
@@ -131,6 +146,7 @@ export type ShopifyOrder = {
 	shippingLine: ShopifyShippingLine | null;
 	total: string | null;
 	refundedAmount: string | null;
+	refunds: ShopifyRefund[];
 	tags: string[];
 	lineItems: ShopifyLineItem[];
 	shopifyCreatedAt: Date;
@@ -168,11 +184,18 @@ interface ShopifyOrderNode {
 	cancelledAt: string | null;
 	totalPriceSet: ShopifyMoneySet | null;
 	totalRefundedSet: { shopMoney: { amount: string } } | null;
+	refunds?: {
+		createdAt: string | null;
+		totalRefundedSet: { shopMoney: { amount: string } } | null;
+	}[] | null;
 	tags: string[];
 	risk?: { recommendation: string | null } | null;
 	shippingAddress?: {
+		address1?: string | null;
+		address2?: string | null;
 		city: string | null;
 		provinceCode: string | null;
+		zip?: string | null;
 	} | null;
 	shippingLine?: {
 		title: string;
@@ -208,8 +231,11 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 		currencyCode: node.totalPriceSet?.shopMoney.currencyCode ?? "USD",
 		shippingAddress: node.shippingAddress
 			? {
+					address1: node.shippingAddress.address1 ?? null,
+					address2: node.shippingAddress.address2 ?? null,
 					city: node.shippingAddress.city,
 					provinceCode: node.shippingAddress.provinceCode,
+					zip: node.shippingAddress.zip ?? null,
 				}
 			: null,
 		shippingLine: node.shippingLine
@@ -222,6 +248,12 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 			: null,
 		total: node.totalPriceSet?.shopMoney.amount ?? null,
 		refundedAmount: node.totalRefundedSet?.shopMoney.amount ?? null,
+		refunds: (node.refunds ?? [])
+			.filter((refund) => refund.createdAt)
+			.map((refund) => ({
+				createdAt: new Date(refund.createdAt as string),
+				amount: Number(refund.totalRefundedSet?.shopMoney.amount ?? 0) || 0,
+			})),
 		tags: node.tags,
 		lineItems: node.lineItems.edges.map((e) => ({
 			id: e.node.id ?? null,

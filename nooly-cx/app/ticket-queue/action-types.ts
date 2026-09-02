@@ -58,3 +58,16 @@ export const TICKET_CATEGORY_LABELS: Record<string, string> = {
 	general_inquiry: "General inquiry",
 	other: "Other",
 };
+
+/** Copy shown on the Issue Summary card, e.g. "Damaged item · Issue refund". */
+export function issueSummaryLabel(
+	actionType: ActionType | null,
+	category: string | null,
+): string {
+	const action = actionType ? ACTION_TYPE_LABELS[actionType] : null;
+	const categoryLabel = category
+		? (TICKET_CATEGORY_LABELS[category] ?? category)
+		: null;
+	if (action && categoryLabel) return `${categoryLabel} · ${action}`;
+	return action ?? categoryLabel ?? "Needs triage";
+}

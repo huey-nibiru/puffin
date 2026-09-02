@@ -20,7 +20,7 @@ export async function TicketQueueView({
 }: TicketQueueViewProps) {
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
-			<div className="flex min-h-0 flex-1">
+			<div className="flex min-h-0 flex-1 overflow-hidden">
 				<TicketQueueList selectedTicketId={selectedTicketId} view={view} />
 				{selectedTicketId ? (
 					<SelectedTicketPanes ticketId={selectedTicketId} />

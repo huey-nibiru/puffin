@@ -36,8 +36,11 @@ export interface Order {
 	id: string;
 	name: string;
 	shippingAddress: {
+		address1: string | null;
+		address2: string | null;
 		city: string | null;
 		provinceCode: string | null;
+		zip: string | null;
 	} | null;
 	displayFulfillmentStatus: string | null;
 	lineItems: {

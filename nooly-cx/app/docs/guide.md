@@ -92,7 +92,7 @@ It pairs a **category** (damaged item, refund request, where is my order, missin
 - **Escalate to Management** — pick an admin from the dropdown (name and email). Confirming assigns the ticket to that admin. Nothing else runs automatically.
 - **Other** — confirm what should happen next, then send a reply if there is one.
 
-**Change** lets you pick a different action. **Confirm** approves the pending action.
+**Change** lets you pick a different action. **Confirm** approves the pending action. Either one writes an internal remark automatically so the rest of the team can see what was decided.
 
 **What happens when you approve** spells out the next steps in plain language. If there is no order match, a warning asks you to confirm the customer manually before you proceed.
 
@@ -116,7 +116,7 @@ The email thread with the customer, including attachments. Support replies you h
 
 ### Remarks
 
-Internal notes. The customer never sees these. Use them for context the next agent will need (partial refund, waiting on a photo, which variant to replace, and so on).
+Internal notes. The customer never sees these. Use them for context the next agent will need (partial refund, waiting on a photo, which variant to replace, and so on). Confirming or changing the issue summary also adds a remark automatically.
 
 Switch to **Remarks**, type in the composer, and click **Add remark**.
 

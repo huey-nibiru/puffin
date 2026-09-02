@@ -27,7 +27,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 	const view: QueueView = isQueueView(params.view) ? params.view : "open";
 
 	return (
-		<div className="flex h-screen bg-[#FAF7EF] font-sans">
+		<div className="flex h-screen overflow-hidden bg-[#FAF7EF] font-sans">
 			<Sidebar activeView={view} />
 
 			<div className="flex min-h-0 flex-1 flex-col">

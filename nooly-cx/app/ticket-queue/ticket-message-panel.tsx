@@ -75,7 +75,12 @@ export function TicketMessagePanel({
 	}, []);
 
 	useEffect(() => {
-		bottomRef.current?.scrollIntoView({ block: "end" });
+		const messagesEl = splitRef.current?.firstElementChild;
+		if (messagesEl instanceof HTMLElement) {
+			messagesEl.scrollTop = messagesEl.scrollHeight;
+		} else {
+			bottomRef.current?.scrollIntoView({ block: "nearest" });
+		}
 	}, [messages.length, remarks.length, ticketId, pane]);
 
 	const persistHeight = useCallback((height: number) => {
