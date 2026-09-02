@@ -1,25 +1,15 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
 	ACTION_TYPE_LABELS,
 	TICKET_CATEGORY_LABELS,
 	type ActionType,
 } from "./action-types";
-import { formatAssigneeWithEmail, formatCurrency, formatShortDate } from "./format";
+import { formatAssigneeWithEmail, formatShortDate } from "./format";
 import { CheckIcon, ExternalLinkIcon, SparkleIcon } from "./icons";
-import type {
-	OrderTrackingShipment,
-	TicketAssignee,
-	TicketOrderItem,
-} from "./queue-types";
-import {
-	confirmTicketAction,
-	updateEscalateTarget,
-	updateRefundAmount,
-	updateRefundItems,
-	updateReplacementItems,
-} from "./select-action";
+import type { OrderTrackingShipment, TicketAssignee } from "./queue-types";
+import { confirmTicketAction, updateEscalateTarget } from "./select-action";
 import { TicketActionSelect } from "./ticket-action-select";
 
 type DetectedReasonCardProps = {
@@ -27,11 +17,6 @@ type DetectedReasonCardProps = {
 	actionId: string | null;
 	selectedActionType: ActionType | null;
 	category: string | null;
-	refundAmount: number | null;
-	refundItemIndexes: number[] | null;
-	replacementItemIndexes: number[] | null;
-	orderTotal: number | null;
-	orderItems: TicketOrderItem[];
 	tracking: OrderTrackingShipment[];
 	hasMatchedOrder: boolean;
 	canEdit: boolean;
@@ -39,50 +24,11 @@ type DetectedReasonCardProps = {
 	escalateToUserId: string | null;
 };
 
-const AMOUNT_PATTERN = /^\d*\.?\d{0,2}$/;
-
-function amountTextFrom(
-	refundAmount: number | null,
-	orderTotal: number | null,
-): string {
-	const value = refundAmount ?? orderTotal;
-	if (value == null) return "";
-	return value.toFixed(2);
-}
-
-function parseAmountText(raw: string): number | null {
-	const cleaned = raw.trim();
-	if (cleaned === "" || cleaned === ".") return null;
-	const next = Number(cleaned);
-	if (!Number.isFinite(next)) return null;
-	return Math.max(0, Math.round(next * 100) / 100);
-}
-
-function selectedIndexesFrom(
-	stored: number[] | null,
-	itemCount: number,
-): number[] {
-	if (stored == null) {
-		return Array.from({ length: itemCount }, (_, index) => index);
-	}
-	return stored.filter((index) => index >= 0 && index < itemCount);
-}
-
-function lineTotal(item: TicketOrderItem): number | null {
-	if (item.price == null) return null;
-	return Math.round(item.price * item.quantity * 100) / 100;
-}
-
 export function DetectedReasonCard({
 	ticketId,
 	actionId,
 	selectedActionType,
 	category,
-	refundAmount,
-	refundItemIndexes,
-	replacementItemIndexes,
-	orderTotal,
-	orderItems,
 	tracking,
 	hasMatchedOrder,
 	canEdit,
@@ -91,76 +37,9 @@ export function DetectedReasonCard({
 }: DetectedReasonCardProps) {
 	const [isPending, startTransition] = useTransition();
 	const [isChoosingAction, setIsChoosingAction] = useState(false);
-	const [amountText, setAmountText] = useState(
-		amountTextFrom(refundAmount, orderTotal),
-	);
-	const [selectedIndexes, setSelectedIndexes] = useState(() =>
-		selectedIndexesFrom(
-			selectedActionType === "issue_replacement"
-				? replacementItemIndexes
-				: refundItemIndexes,
-			orderItems.length,
-		),
-	);
-
-	useEffect(() => {
-		setAmountText(amountTextFrom(refundAmount, orderTotal));
-	}, [ticketId, actionId, refundAmount, orderTotal]);
-
-	useEffect(() => {
-		setSelectedIndexes(
-			selectedIndexesFrom(
-				selectedActionType === "issue_replacement"
-					? replacementItemIndexes
-					: refundItemIndexes,
-				orderItems.length,
-			),
-		);
-	}, [
-		ticketId,
-		actionId,
-		selectedActionType,
-		refundItemIndexes,
-		replacementItemIndexes,
-		orderItems.length,
-	]);
-
-	function persistAmount(next: number) {
-		if (!actionId || !canEdit) return;
-		startTransition(async () => {
-			await updateRefundAmount(ticketId, actionId, next);
-		});
-	}
-
-	function commitAmount() {
-		const parsed = parseAmountText(amountText);
-		if (parsed == null) {
-			setAmountText(amountTextFrom(refundAmount, orderTotal));
-			return;
-		}
-		setAmountText(parsed.toFixed(2));
-		persistAmount(parsed);
-	}
-
-	function persistSelectedItems(nextIndexes: number[]) {
-		if (!actionId || !canEdit) return;
-		startTransition(async () => {
-			if (selectedActionType === "issue_replacement") {
-				await updateReplacementItems(ticketId, actionId, nextIndexes);
-				return;
-			}
-			await updateRefundItems(ticketId, actionId, nextIndexes);
-		});
-	}
-
-	function toggleSelectedItem(index: number) {
-		if (!canEdit) return;
-		const next = selectedIndexes.includes(index)
-			? selectedIndexes.filter((value) => value !== index)
-			: [...selectedIndexes, index].sort((a, b) => a - b);
-		setSelectedIndexes(next);
-		persistSelectedItems(next);
-	}
+	const isResolutionAction =
+		selectedActionType === "issue_refund" ||
+		selectedActionType === "issue_replacement";
 
 	function persistEscalateTarget(userId: string) {
 		if (!actionId || !canEdit || !userId) return;
@@ -173,12 +52,6 @@ export function DetectedReasonCard({
 		if (!actionId || !canEdit) return;
 		if (selectedActionType === "escalate_to_human" && !escalateToUserId) return;
 		startTransition(async () => {
-			if (selectedActionType === "issue_refund") {
-				const parsed = parseAmountText(amountText);
-				if (parsed != null) {
-					await updateRefundAmount(ticketId, actionId, parsed);
-				}
-			}
 			await confirmTicketAction(ticketId, actionId);
 		});
 	}
@@ -193,70 +66,6 @@ export function DetectedReasonCard({
 				{detectedReasonLabel(selectedActionType, category)}
 			</p>
 			<p className="mt-1 text-[11px] text-zinc-400">Only visible to you</p>
-
-			{selectedActionType === "issue_refund" && (
-				<div className="mt-3">
-					<div className="flex items-center justify-between gap-2">
-						<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-							Refund amount
-						</p>
-						<label className="flex items-center gap-1">
-							<span className="text-[13px] font-semibold text-black">$</span>
-							<input
-								type="text"
-								inputMode="decimal"
-								value={amountText}
-								disabled={!actionId || !canEdit}
-								placeholder="0.00"
-								onChange={(event) => {
-									const next = event.target.value;
-									if (next === "" || AMOUNT_PATTERN.test(next)) {
-										setAmountText(next);
-									}
-								}}
-								onBlur={commitAmount}
-								onKeyDown={(event) => {
-									if (event.key === "Enter") {
-										event.currentTarget.blur();
-									}
-								}}
-								className="w-20 rounded-md border border-zinc-200 bg-white px-2 py-1 text-right text-[13px] font-semibold tabular-nums text-black outline-none focus:border-zinc-400"
-								aria-label="Refund amount in dollars"
-							/>
-						</label>
-					</div>
-					{orderTotal != null && (
-						<p className="mt-1 text-[11px] text-zinc-400">
-							Order total {formatCurrency(orderTotal)}
-						</p>
-					)}
-					<OrderItemToggles
-						label="Items to refund"
-						verb="Refund"
-						orderItems={orderItems}
-						hasMatchedOrder={hasMatchedOrder}
-						selectedIndexes={selectedIndexes}
-						canEdit={canEdit}
-						disabled={!actionId || !canEdit || isPending}
-						onToggle={toggleSelectedItem}
-					/>
-				</div>
-			)}
-
-			{selectedActionType === "issue_replacement" && (
-				<div className="mt-3">
-					<OrderItemToggles
-						label="Items to replace"
-						verb="Replace"
-						orderItems={orderItems}
-						hasMatchedOrder={hasMatchedOrder}
-						selectedIndexes={selectedIndexes}
-						canEdit={canEdit}
-						disabled={!actionId || !canEdit || isPending}
-						onToggle={toggleSelectedItem}
-					/>
-				</div>
-			)}
 
 			{selectedActionType === "send_tracking_info" && (
 				<TrackingInfoBlock
@@ -300,19 +109,21 @@ export function DetectedReasonCard({
 						className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-black transition-colors hover:bg-zinc-50">
 						{isChoosingAction ? "Close" : "Change"}
 					</button>
-					<button
-						type="button"
-						onClick={handleConfirm}
-						disabled={
-							isPending ||
-							!actionId ||
-							(selectedActionType === "escalate_to_human" &&
-								(!escalateToUserId || admins.length === 0))
-						}
-						className="flex items-center gap-1.5 rounded-lg bg-black px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50">
-						<CheckIcon className="h-3.5 w-3.5" />
-						{isPending ? "Confirming…" : "Confirm"}
-					</button>
+					{!isResolutionAction && (
+						<button
+							type="button"
+							onClick={handleConfirm}
+							disabled={
+								isPending ||
+								!actionId ||
+								(selectedActionType === "escalate_to_human" &&
+									(!escalateToUserId || admins.length === 0))
+							}
+							className="flex items-center gap-1.5 rounded-lg bg-black px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50">
+							<CheckIcon className="h-3.5 w-3.5" />
+							{isPending ? "Confirming…" : "Confirm"}
+						</button>
+					)}
 				</div>
 			)}
 			{canEdit && isChoosingAction && (
@@ -325,73 +136,6 @@ export function DetectedReasonCard({
 				</div>
 			)}
 		</div>
-	);
-}
-
-function OrderItemToggles({
-	label,
-	verb,
-	orderItems,
-	hasMatchedOrder,
-	selectedIndexes,
-	canEdit,
-	disabled,
-	onToggle,
-}: {
-	label: string;
-	verb: string;
-	orderItems: TicketOrderItem[];
-	hasMatchedOrder: boolean;
-	selectedIndexes: number[];
-	canEdit: boolean;
-	disabled: boolean;
-	onToggle: (index: number) => void;
-}) {
-	return (
-		<>
-			<p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400 first:mt-0">
-				{label}
-			</p>
-			{!hasMatchedOrder ? (
-				<p className="mt-1 text-sm text-zinc-500">
-					No matching order to list items from.
-				</p>
-			) : orderItems.length === 0 ? (
-				<p className="mt-1 text-sm text-zinc-500">No line items on file.</p>
-			) : (
-				<ul className="mt-1 space-y-1">
-					{orderItems.map((item, index) => {
-						const included = selectedIndexes.includes(index);
-						const total = lineTotal(item);
-						return (
-							<li key={`${item.name}-${index}`}>
-								<label
-									className={`flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm ${
-										canEdit ? "cursor-pointer hover:bg-white/70" : ""
-									} ${included ? "text-zinc-700" : "text-zinc-400"}`}>
-									<span className="flex min-w-0 items-center gap-2">
-										<input
-											type="checkbox"
-											checked={included}
-											disabled={disabled}
-											onChange={() => onToggle(index)}
-											className="h-3.5 w-3.5 shrink-0 rounded border-zinc-300 text-black accent-black"
-											aria-label={`${verb} ${item.quantity}× ${item.name}`}
-										/>
-										<span className={included ? "" : "line-through"}>
-											{item.quantity}× {item.name}
-										</span>
-									</span>
-									<span className="shrink-0 tabular-nums">
-										{total == null ? "—" : formatCurrency(total)}
-									</span>
-								</label>
-							</li>
-						);
-					})}
-				</ul>
-			)}
-		</>
 	);
 }
 

@@ -12,6 +12,7 @@ import {
 	WarningTriangleIcon,
 } from "./icons";
 import { DetectedReasonCardClient } from "./detected-reason-card-client";
+import { RefundReplacementCard } from "./refund-replacement-card";
 import { TheirOrderCard } from "./their-order-card";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import type {
@@ -65,16 +66,23 @@ export function TicketDetailPanel({
 						actionId={ticket.actionId}
 						selectedActionType={ticket.selectedActionType}
 						category={ticket.category}
-						refundAmount={ticket.refundAmount}
-						refundItemIndexes={ticket.refundItemIndexes}
-						replacementItemIndexes={ticket.replacementItemIndexes}
-						orderTotal={ticket.order?.total ?? null}
-						orderItems={ticket.order?.contents ?? []}
 						tracking={ticket.order?.tracking ?? []}
 						hasMatchedOrder={Boolean(ticket.order)}
 						canEdit={canEdit}
 						admins={admins}
 						escalateToUserId={ticket.escalateToUserId}
+					/>
+				</div>
+				<div className="mt-4">
+					<RefundReplacementCard
+						ticketId={ticket.id}
+						actionId={ticket.actionId}
+						selectedActionType={ticket.selectedActionType}
+						refundItemIndexes={ticket.refundItemIndexes}
+						replacementItemIndexes={ticket.replacementItemIndexes}
+						orderId={ticket.shopifyOrderId}
+						customerName={ticket.customerName ?? ticket.customerProfile.name}
+						canEdit={canEdit}
 					/>
 				</div>
 				<div className="mt-5">
