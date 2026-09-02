@@ -12,6 +12,7 @@ import {
 	WarningTriangleIcon,
 } from "./icons";
 import { DetectedReasonCardClient } from "./detected-reason-card-client";
+import { TheirOrderCard } from "./their-order-card";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import type {
 	CustomerProfile,
@@ -119,56 +120,7 @@ export function TicketDetailPanel({
 				</div>
 
 				<div className="mt-5">
-					<div className="flex items-center justify-between">
-						<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-							Their order
-						</p>
-						{ticket.order && (
-							<p className="text-[11px] text-zinc-400">Matched to this order</p>
-						)}
-					</div>
-					<div className="mt-2 rounded-xl border border-zinc-200 bg-white p-4">
-						{ticket.order ? (
-							<>
-								<p className="text-sm font-medium text-black">
-									#{ticket.order.orderNumber}{" "}
-									<span className="font-normal text-zinc-500">
-										· {ticket.order.status}
-									</span>
-								</p>
-								<p className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-									Contents
-								</p>
-								{ticket.order.contents.length === 0 ? (
-									<p className="mt-1 text-sm text-zinc-400">
-										No line items on file.
-									</p>
-								) : (
-									<ul className="mt-1 space-y-0.5">
-										{ticket.order.contents.map((item, index) => (
-											<li
-												key={`${item.name}-${index}`}
-												className="flex items-baseline justify-between gap-3 text-sm text-zinc-700">
-												<span>
-													{item.quantity}× {item.name}
-												</span>
-												<span className="shrink-0 text-zinc-500">
-													{item.price == null
-														? "—"
-														: formatCurrency(item.price)}
-												</span>
-											</li>
-										))}
-									</ul>
-								)}
-							</>
-						) : (
-							<p className="flex items-center gap-2 text-sm text-zinc-500">
-								<WarningTriangleIcon className="h-3.5 w-3.5 text-red-400" />
-								No matching order found for this customer.
-							</p>
-						)}
-					</div>
+					<TheirOrderCard orderId={ticket.shopifyOrderId} />
 				</div>
 				<CustomerProfileSections profile={ticket.customerProfile} />
 			</div>

@@ -53,6 +53,27 @@ export function ExternalLinkIcon({ className }: IconProps) {
 	);
 }
 
+export function TruckIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M1.5 3.5H9.5V11H1.5V3.5Z"
+				stroke="currentColor"
+				strokeWidth="1.3"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M9.5 6H12.5L14.5 8.2V11H9.5V6Z"
+				stroke="currentColor"
+				strokeWidth="1.3"
+				strokeLinejoin="round"
+			/>
+			<circle cx="4" cy="11.75" r="1.25" stroke="currentColor" strokeWidth="1.3" />
+			<circle cx="12" cy="11.75" r="1.25" stroke="currentColor" strokeWidth="1.3" />
+		</svg>
+	);
+}
+
 export function ChevronDownIcon({ className }: IconProps) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>

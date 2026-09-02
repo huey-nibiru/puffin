@@ -142,6 +142,8 @@ export type TicketDetail = {
 	messages: TicketThreadMessage[];
 	customerProfile: CustomerProfile;
 	order: TicketOrderSummary;
+	/** Numeric Shopify order id used to fetch the live Admin API order. */
+	shopifyOrderId: string | null;
 	category: string | null;
 	approvalOutcome: {
 		headline: string;

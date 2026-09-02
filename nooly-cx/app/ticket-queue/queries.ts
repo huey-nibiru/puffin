@@ -771,6 +771,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		),
 		customerProfile,
 		order,
+		shopifyOrderId: ticket.orderId ?? null,
 		category: ticket.category,
 		approvalOutcome: toApprovalOutcome(
 			pendingAction?.type ?? null,

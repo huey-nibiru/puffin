@@ -9,19 +9,32 @@ const ORDER_FIELDS = `#graphql
   displayFulfillmentStatus
   createdAt
   cancelledAt
-  totalPriceSet { shopMoney { amount } }
+  totalPriceSet { shopMoney { amount currencyCode } }
   totalRefundedSet { shopMoney { amount } }
   tags
   risk {
     recommendation
   }
+  shippingAddress {
+    city
+    provinceCode
+  }
+  shippingLine {
+    title
+    originalPriceSet { shopMoney { amount currencyCode } }
+  }
   lineItems(first: 100) {
     edges {
       node {
+        id
+        title
         name
         sku
         quantity
-        originalUnitPriceSet { shopMoney { amount } }
+        image { url }
+        originalUnitPriceSet { shopMoney { amount currencyCode } }
+        discountedTotalSet { shopMoney { amount currencyCode } }
+        customAttributes { key value }
       }
     }
   }
@@ -62,11 +75,33 @@ const ORDER_BY_ID = `#graphql
   }
 `;
 
+export type ShopifyLineItemAttribute = {
+	key: string;
+	value: string;
+};
+
 export type ShopifyLineItem = {
+	id: string | null;
+	title: string | null;
 	name: string;
 	sku: string | null;
 	quantity: number;
 	price: string | null;
+	discountedTotal: string | null;
+	imageUrl: string | null;
+	currencyCode: string | null;
+	customAttributes: ShopifyLineItemAttribute[];
+};
+
+export type ShopifyShippingAddress = {
+	city: string | null;
+	provinceCode: string | null;
+};
+
+export type ShopifyShippingLine = {
+	title: string;
+	price: string | null;
+	currencyCode: string | null;
 };
 
 export type ShopifyTrackingInfo = {
@@ -90,6 +125,10 @@ export type ShopifyOrder = {
 	phone: string | null;
 	financialStatus: string | null;
 	fulfillmentStatus: string | null;
+	displayFulfillmentStatus: string | null;
+	currencyCode: string;
+	shippingAddress: ShopifyShippingAddress | null;
+	shippingLine: ShopifyShippingLine | null;
 	total: string | null;
 	refundedAmount: string | null;
 	tags: string[];
@@ -114,6 +153,10 @@ interface ShopifyFulfillmentNode {
 	trackingInfo: ShopifyTrackingInfoNode[] | null;
 }
 
+interface ShopifyMoneySet {
+	shopMoney: { amount: string; currencyCode?: string };
+}
+
 interface ShopifyOrderNode {
 	id: string;
 	name: string;
@@ -123,17 +166,30 @@ interface ShopifyOrderNode {
 	displayFulfillmentStatus: string | null;
 	createdAt: string;
 	cancelledAt: string | null;
-	totalPriceSet: { shopMoney: { amount: string } } | null;
+	totalPriceSet: ShopifyMoneySet | null;
 	totalRefundedSet: { shopMoney: { amount: string } } | null;
 	tags: string[];
 	risk?: { recommendation: string | null } | null;
+	shippingAddress?: {
+		city: string | null;
+		provinceCode: string | null;
+	} | null;
+	shippingLine?: {
+		title: string;
+		originalPriceSet: ShopifyMoneySet | null;
+	} | null;
 	lineItems: {
 		edges: {
 			node: {
+				id?: string | null;
+				title?: string | null;
 				name: string;
 				sku: string | null;
 				quantity: number;
-				originalUnitPriceSet: { shopMoney: { amount: string } } | null;
+				image?: { url: string } | null;
+				originalUnitPriceSet: ShopifyMoneySet | null;
+				discountedTotalSet?: ShopifyMoneySet | null;
+				customAttributes?: { key: string; value: string }[] | null;
 			};
 		}[];
 	};
@@ -148,14 +204,39 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 		phone: node.phone,
 		financialStatus: node.displayFinancialStatus?.toLowerCase() ?? null,
 		fulfillmentStatus: node.displayFulfillmentStatus?.toLowerCase() ?? null,
+		displayFulfillmentStatus: node.displayFulfillmentStatus,
+		currencyCode: node.totalPriceSet?.shopMoney.currencyCode ?? "USD",
+		shippingAddress: node.shippingAddress
+			? {
+					city: node.shippingAddress.city,
+					provinceCode: node.shippingAddress.provinceCode,
+				}
+			: null,
+		shippingLine: node.shippingLine
+			? {
+					title: node.shippingLine.title,
+					price: node.shippingLine.originalPriceSet?.shopMoney.amount ?? null,
+					currencyCode:
+						node.shippingLine.originalPriceSet?.shopMoney.currencyCode ?? null,
+				}
+			: null,
 		total: node.totalPriceSet?.shopMoney.amount ?? null,
 		refundedAmount: node.totalRefundedSet?.shopMoney.amount ?? null,
 		tags: node.tags,
 		lineItems: node.lineItems.edges.map((e) => ({
+			id: e.node.id ?? null,
+			title: e.node.title ?? null,
 			name: e.node.name,
 			sku: e.node.sku,
 			quantity: e.node.quantity,
 			price: e.node.originalUnitPriceSet?.shopMoney.amount ?? null,
+			discountedTotal: e.node.discountedTotalSet?.shopMoney.amount ?? null,
+			imageUrl: e.node.image?.url ?? null,
+			currencyCode:
+				e.node.originalUnitPriceSet?.shopMoney.currencyCode ??
+				e.node.discountedTotalSet?.shopMoney.currencyCode ??
+				null,
+			customAttributes: e.node.customAttributes ?? [],
 		})),
 		shopifyCreatedAt: new Date(node.createdAt),
 		cancelledAt: node.cancelledAt ? new Date(node.cancelledAt) : null,
