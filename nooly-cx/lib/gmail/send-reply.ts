@@ -31,6 +31,19 @@ export type OutboundAttachment = {
 	body: Buffer;
 };
 
+export function isSyntheticGmailThreadId(threadId: string): boolean {
+	return threadId.startsWith("web-form-");
+}
+
+function isRealGmailThreadId(threadId: string | null | undefined): threadId is string {
+	return Boolean(threadId) && !isSyntheticGmailThreadId(threadId);
+}
+
+function isInvalidThreadError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : String(error);
+	return /thread[_ ]id/i.test(message) || /invalid.*thread/i.test(message);
+}
+
 export async function sendGmailThreadReply(options: {
 	threadId: string;
 	inReplyToGmailMessageId: string | null;
@@ -40,37 +53,49 @@ export async function sendGmailThreadReply(options: {
 	bodyText: string;
 	bodyHtml?: string | null;
 	attachments?: OutboundAttachment[];
-}): Promise<{ gmailMessageId: string }> {
+}): Promise<{ gmailMessageId: string; gmailThreadId: string }> {
 	const gmail = getGmailClient();
 
 	let inReplyTo: string | null = null;
 	let references: string | null = null;
 	let subject = options.subject?.trim() || "Your Nooly support request";
+	const threadId = isRealGmailThreadId(options.threadId)
+		? options.threadId
+		: null;
 
 	if (options.inReplyToGmailMessageId) {
-		const original = await gmail.users.messages.get({
-			userId: "me",
-			id: options.inReplyToGmailMessageId,
-			format: "metadata",
-			metadataHeaders: ["Message-ID", "References", "Subject"],
-		});
-		const headers = original.data.payload?.headers;
-		inReplyTo = getHeader(headers, "Message-ID");
-		const existingRefs = getHeader(headers, "References");
-		references = [existingRefs, inReplyTo].filter(Boolean).join(" ");
-		const originalSubject = getHeader(headers, "Subject");
-		if (originalSubject) {
-			subject = originalSubject;
+		try {
+			const original = await gmail.users.messages.get({
+				userId: "me",
+				id: options.inReplyToGmailMessageId,
+				format: "metadata",
+				metadataHeaders: ["Message-ID", "References", "Subject"],
+			});
+			const headers = original.data.payload?.headers;
+			inReplyTo = getHeader(headers, "Message-ID");
+			const existingRefs = getHeader(headers, "References");
+			references = [existingRefs, inReplyTo].filter(Boolean).join(" ");
+			const originalSubject = getHeader(headers, "Subject");
+			if (originalSubject) {
+				subject = originalSubject;
+			}
+		} catch (error) {
+			console.warn(
+				"[send-reply] could not load original Gmail headers; sending without In-Reply-To",
+				error,
+			);
 		}
 	}
 
-	if (!/^re:/i.test(subject)) {
+	if ((inReplyTo || threadId) && !/^re:/i.test(subject)) {
 		subject = `Re: ${subject}`;
 	}
 
-	const to = options.toName
-		? `${encodeHeader(options.toName)} <${options.toEmail}>`
-		: options.toEmail;
+	const displayName = options.toName?.trim();
+	const to =
+		displayName && displayName.toLowerCase() !== options.toEmail.toLowerCase()
+			? `${encodeHeader(displayName)} <${options.toEmail}>`
+			: options.toEmail;
 
 	const mime = buildMimeBody({
 		bodyText: options.bodyText,
@@ -90,19 +115,33 @@ export async function sendGmailThreadReply(options: {
 
 	const raw = toBase64Url(`${headerLines.join("\r\n")}\r\n\r\n${mime.body}`);
 
-	const sent = await gmail.users.messages.send({
-		userId: "me",
-		requestBody: {
-			raw,
-			threadId: options.threadId,
-		},
-	});
+	const requestBody: { raw: string; threadId?: string } = { raw };
+	if (threadId) requestBody.threadId = threadId;
+
+	let sent;
+	try {
+		sent = await gmail.users.messages.send({
+			userId: "me",
+			requestBody,
+		});
+	} catch (error) {
+		if (!requestBody.threadId || !isInvalidThreadError(error)) {
+			throw error;
+		}
+		sent = await gmail.users.messages.send({
+			userId: "me",
+			requestBody: { raw },
+		});
+	}
 
 	if (!sent.data.id) {
 		throw new Error("Gmail did not return a message id");
 	}
 
-	return { gmailMessageId: sent.data.id };
+	return {
+		gmailMessageId: sent.data.id,
+		gmailThreadId: sent.data.threadId || threadId || sent.data.id,
+	};
 }
 
 function wrapBase64(value: string): string {

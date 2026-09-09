@@ -390,6 +390,8 @@ export function TicketReplyComposer({
 
 		const form = new FormData();
 		form.set("ticketId", ticketId);
+		form.set("toEmail", recipient.email);
+		form.set("toName", recipient.name);
 		form.set("bodyText", body);
 		form.set("bodyHtml", editorRef.current?.innerHTML ?? "");
 		form.set("close", closeAfter ? "1" : "0");

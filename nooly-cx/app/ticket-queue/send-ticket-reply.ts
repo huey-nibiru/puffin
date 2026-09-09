@@ -8,6 +8,7 @@ import { recordTicketClosed } from "@/lib/agent-kpis";
 import { auth } from "@/lib/auth";
 import {
 	SUPPORT_FROM_EMAIL,
+	isSyntheticGmailThreadId,
 	sendGmailThreadReply,
 } from "@/lib/gmail/send-reply";
 import { uploadObject } from "@/lib/s3/client";
@@ -33,6 +34,8 @@ export async function sendTicketReply(
 	const session = await requireSession();
 
 	const ticketId = String(formData.get("ticketId") ?? "");
+	const requestedToEmail = String(formData.get("toEmail") ?? "").trim();
+	const requestedToName = String(formData.get("toName") ?? "").trim();
 	const text = String(formData.get("bodyText") ?? "").trim();
 	const html = sanitizeReplyHtml(String(formData.get("bodyHtml") ?? ""));
 	const close = formData.get("close") === "1";
@@ -78,6 +81,19 @@ export async function sendTicketReply(
 	if (ticket.status === "spam" || ticket.status === "trash") {
 		return { ok: false, error: "This ticket cannot be emailed." };
 	}
+
+	const requested = requestedToEmail ? normalizeEmail(requestedToEmail) : null;
+	if (requestedToEmail && !requested) {
+		return { ok: false, error: "Enter a valid recipient email." };
+	}
+	const toEmail = requested ?? ticket.customerEmail;
+	if (!isValidEmail(toEmail)) {
+		return { ok: false, error: "Enter a valid recipient email." };
+	}
+	const toName =
+		requestedToName && requestedToName.toLowerCase() !== toEmail
+			? requestedToName
+			: ticket.customerName;
 
 	const [originatingEmail] = await db
 		.select({
@@ -130,7 +146,7 @@ export async function sendTicketReply(
 					.set({
 						bodyText,
 						bodyHtml,
-						toEmail: ticket.customerEmail,
+						toEmail,
 						subject: replySubject,
 						updatedAt: now,
 					})
@@ -144,7 +160,7 @@ export async function sendTicketReply(
 						ticketId,
 						status: "draft",
 						fromEmail: SUPPORT_FROM_EMAIL,
-						toEmail: ticket.customerEmail,
+						toEmail,
 						subject: replySubject,
 						bodyText,
 						bodyHtml,
@@ -157,8 +173,8 @@ export async function sendTicketReply(
 		const sent = await sendGmailThreadReply({
 			threadId: ticket.gmailThreadId,
 			inReplyToGmailMessageId,
-			toEmail: ticket.customerEmail,
-			toName: ticket.customerName,
+			toEmail,
+			toName,
 			subject: replySubject,
 			bodyText,
 			bodyHtml,
@@ -176,6 +192,20 @@ export async function sendTicketReply(
 				updatedAt: now,
 			})
 			.where(eq(replies.id, replyId));
+
+		if (
+			sent.gmailThreadId &&
+			isSyntheticGmailThreadId(ticket.gmailThreadId) &&
+			sent.gmailThreadId !== ticket.gmailThreadId
+		) {
+			await db
+				.update(tickets)
+				.set({
+					gmailThreadId: sent.gmailThreadId,
+					updatedAt: now,
+				})
+				.where(eq(tickets.id, ticketId));
+		}
 
 		for (const [index, file] of outboundFiles.entries()) {
 			const key = `tickets/${ticketId}/outbound/${now.getTime()}-${index}-${sanitizeKey(file.filename)}`;
@@ -271,6 +301,15 @@ export async function closeTicket(
 
 	revalidatePath("/main");
 	return { ok: true };
+}
+
+function normalizeEmail(value: string): string | null {
+	const email = value.trim().toLowerCase();
+	return isValidEmail(email) ? email : null;
+}
+
+function isValidEmail(value: string): boolean {
+	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
 function sanitizeKey(name: string): string {
