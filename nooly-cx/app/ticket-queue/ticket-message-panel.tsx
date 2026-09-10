@@ -8,6 +8,7 @@ import {
 	type PointerEvent,
 	type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import { formatAssigneeName, formatInitials, formatReceivedAt } from "./format";
 import { TicketAssignment } from "./ticket-assignment";
 import { TicketReplyComposer } from "./ticket-reply-composer";
@@ -51,6 +52,7 @@ export function TicketMessagePanel({
 	currentUserRole,
 	assignableUsers,
 }: TicketMessagePanelProps) {
+	const router = useRouter();
 	const name = customerName ?? customerEmail;
 	const [pane, setPane] = useState<MessagePane>("messages");
 	const [paneTicketId, setPaneTicketId] = useState(ticketId);
@@ -64,6 +66,30 @@ export function TicketMessagePanel({
 	const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
 	const [replyHeight, setReplyHeight] = useState(DEFAULT_REPLY_HEIGHT);
 	const [dragging, setDragging] = useState(false);
+
+	const threadCursorRef = useRef(threadCursor(messages));
+	threadCursorRef.current = threadCursor(messages);
+
+	useEffect(() => {
+		const source = new EventSource(`/api/tickets/${ticketId}/thread-stream`);
+
+		function onThread(event: MessageEvent) {
+			try {
+				const data = JSON.parse(event.data) as { key?: string };
+				if (!data.key || data.key === threadCursorRef.current) return;
+				threadCursorRef.current = data.key;
+				router.refresh();
+			} catch {
+				// Ignore a malformed event and keep listening.
+			}
+		}
+
+		source.addEventListener("thread", onThread);
+		return () => {
+			source.removeEventListener("thread", onThread);
+			source.close();
+		};
+	}, [ticketId, router]);
 
 	useEffect(() => {
 		const stored = Number(window.localStorage.getItem(REPLY_HEIGHT_KEY));
@@ -418,6 +444,15 @@ function ThreadMessage({
 			</div>
 		</div>
 	);
+}
+
+function threadCursor(messages: TicketThreadMessage[]) {
+	if (messages.length === 0) return "0:";
+	let latest = messages[0].sentAt;
+	for (const message of messages) {
+		if (message.sentAt > latest) latest = message.sentAt;
+	}
+	return `${messages.length}:${latest}`;
 }
 
 function clampReplyHeight(height: number, split: HTMLDivElement | null) {

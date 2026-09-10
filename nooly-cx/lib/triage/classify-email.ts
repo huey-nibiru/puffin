@@ -7,6 +7,10 @@ import {
 	isActionType,
 	type ActionType,
 } from "@/app/ticket-queue/action-types";
+import {
+	attachInboundEmailToExistingTicket,
+	findTicketForGmailThread,
+} from "@/lib/gmail/attach-to-ticket";
 import { findCandidateOrders } from "./find-candidate-orders";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
 import { createProposedAction } from "./create-proposed-action";
@@ -139,6 +143,41 @@ export async function classifyEmail(emailId: string): Promise<{
 		.limit(1);
 
 	if (!email) throw new Error(`Email ${emailId} not found`);
+
+	const existingTicket = await findTicketForGmailThread(
+		email.gmailThreadId,
+		email.ticketId,
+	);
+	if (
+		existingTicket &&
+		existingTicket.status !== "spam" &&
+		existingTicket.status !== "trash"
+	) {
+		await attachInboundEmailToExistingTicket(emailId);
+		const [linked] = await db
+			.select()
+			.from(emails)
+			.where(eq(emails.id, emailId))
+			.limit(1);
+		if (!linked) throw new Error(`Email ${emailId} not found after attach`);
+		return {
+			email: linked,
+			classification: {
+				isSupportRequest: true,
+				ignoreReason: null,
+				category: existingTicket.category,
+				priority: existingTicket.priority,
+				matchedOrderId: existingTicket.orderId,
+				orderMatchConfidence: existingTicket.orderMatchConfidence
+					? Number(existingTicket.orderMatchConfidence)
+					: null,
+				confidence: 1,
+				reasoning: "Continuation of an existing ticket thread.",
+				proposedAction: null,
+				replyDraft: null,
+			},
+		};
+	}
 
 	await db
 		.update(emails)

@@ -15,6 +15,7 @@ import {
 	type ShopifyShippingAddress,
 } from "@/lib/shopify/orders";
 import { getObjectUrl } from "@/lib/s3/client";
+import { isSyntheticGmailThreadId } from "@/lib/gmail/send-reply";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
@@ -271,7 +272,7 @@ export async function getQueueTickets(
 			}
 			return eq(tickets.status, view);
 		},
-		orderBy: (tickets, { desc }) => [desc(tickets.openedAt)],
+		orderBy: (tickets, { desc }) => [desc(tickets.updatedAt)],
 		with: {
 			assignee: true,
 			actions: {
@@ -1007,12 +1008,24 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 	}
 
 	let inboundEmails = ticket.emails;
-	if (inboundEmails.length === 0) {
-		inboundEmails = await db.query.emails.findMany({
+	if (
+		ticket.gmailThreadId &&
+		!isSyntheticGmailThreadId(ticket.gmailThreadId)
+	) {
+		const threadEmails = await db.query.emails.findMany({
 			where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
 			orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
 			with: { attachments: true },
 		});
+		if (threadEmails.length > 0) {
+			const byId = new Map(inboundEmails.map((email) => [email.id, email]));
+			for (const email of threadEmails) {
+				byId.set(email.id, email);
+			}
+			inboundEmails = [...byId.values()].sort(
+				(a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
+			);
+		}
 	}
 
 	const customerProfile = await getCustomerProfile(
@@ -1070,10 +1083,19 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 	};
 }
 
+function stripQuotedHtml(html: string): string {
+	return html
+		.replace(/<div class="gmail_quote_container"[\s\S]*$/i, "")
+		.replace(/<div class="gmail_quote"[\s\S]*$/i, "")
+		.replace(/<blockquote[\s\S]*$/i, "")
+		.trim();
+}
+
 async function toThreadMessages(
 	inboundEmails: {
 		id: string;
 		bodyText: string | null;
+		bodyHtml?: string | null;
 		receivedAt: Date;
 		attachments?: {
 			id: string;
@@ -1120,11 +1142,13 @@ async function toThreadMessages(
 				}),
 			})),
 		);
-		if (!body && fileAttachments.length === 0) continue;
+		const html = email.bodyHtml ? stripQuotedHtml(email.bodyHtml) : "";
+		if (!body && !html && fileAttachments.length === 0) continue;
 		messages.push({
 			id: email.id,
 			role: "customer",
 			body,
+			html: html || null,
 			sentAt: email.receivedAt.toISOString(),
 			attachments: fileAttachments,
 		});

@@ -50,23 +50,33 @@ export async function promoteEmailToTicket(
 			if (existing) return existing; // already promoted — no-op
 		}
 
-		// Thread continuation: does another email in this thread already have
-		// a ticket? If so, attach this email to it rather than opening a new
-		// ticket for what's really the same conversation.
-		const [threadMate] = await tx
-			.select({ ticketId: emails.ticketId })
-			.from(emails)
-			.where(
-				and(
-					eq(emails.gmailThreadId, email.gmailThreadId),
-					eq(emails.classificationStatus, "linked_to_ticket"),
-				),
-			)
+		// Thread continuation: a ticket already owns this Gmail thread (or
+		// another email in it was promoted). Attach here instead of opening
+		// a second ticket for the same conversation.
+		const [ticketByThread] = await tx
+			.select()
+			.from(tickets)
+			.where(eq(tickets.gmailThreadId, email.gmailThreadId))
 			.limit(1);
+
+		const [threadMate] = ticketByThread
+			? [null]
+			: await tx
+					.select({ ticketId: emails.ticketId })
+					.from(emails)
+					.where(
+						and(
+							eq(emails.gmailThreadId, email.gmailThreadId),
+							eq(emails.classificationStatus, "linked_to_ticket"),
+						),
+					)
+					.limit(1);
 
 		let ticket: Ticket;
 
-		if (threadMate?.ticketId) {
+		if (ticketByThread) {
+			ticket = ticketByThread;
+		} else if (threadMate?.ticketId) {
 			const [existingTicket] = await tx
 				.select()
 				.from(tickets)

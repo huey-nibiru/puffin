@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emails } from "@/db/schema";
+import { attachInboundEmailToExistingTicket } from "./attach-to-ticket";
 import { getGmailClient } from "./client";
-import { ingestEmailAttachments } from "./attachments";
-import { parseGmailMessage } from "./parse-message";
+import { ingestGmailMessage } from "./ingest-message";
 
 export type PollInboxResult = {
 	scanned: number;
@@ -45,10 +45,12 @@ export async function pollGmailInbox(): Promise<PollInboxResult> {
 			try {
 				const existing = await db.query.emails.findFirst({
 					where: eq(emails.gmailMessageId, messageRef.id),
-					columns: { id: true },
+					columns: { id: true, ticketId: true },
 				});
-
 				if (existing) {
+					if (!existing.ticketId) {
+						await attachInboundEmailToExistingTicket(existing.id);
+					}
 					result.skipped += 1;
 					continue;
 				}
@@ -59,46 +61,15 @@ export async function pollGmailInbox(): Promise<PollInboxResult> {
 					format: "full",
 				});
 
-				const parsed = parseGmailMessage(messageResponse.data);
-				if (!parsed) {
-					result.skipped += 1;
-					continue;
-				}
+				const ingested = await ingestGmailMessage({
+					gmail,
+					message: messageResponse.data,
+				});
 
-				const inserted = await db
-					.insert(emails)
-					.values({
-						gmailMessageId: parsed.gmailMessageId,
-						gmailThreadId: parsed.gmailThreadId,
-						fromEmail: parsed.fromEmail,
-						fromName: parsed.fromName,
-						toEmail: parsed.toEmail,
-						subject: parsed.subject,
-						bodyText: parsed.bodyText,
-						bodyHtml: parsed.bodyHtml,
-						receivedAt: parsed.receivedAt,
-					})
-					.onConflictDoNothing({ target: emails.gmailMessageId })
-					.returning({ id: emails.id });
-
-				if (inserted.length === 0) {
-					result.skipped += 1;
-					continue;
-				}
-
-				const emailId = inserted[0].id;
-				try {
-					await ingestEmailAttachments({
-						gmail,
-						message: messageResponse.data,
-						emailId,
-					});
+				if (ingested.status === "ingested") {
 					result.ingested += 1;
-				} catch (error) {
-					// Roll the email back so the next poll retries instead of
-					// leaving a message permanently on file with missing files.
-					await db.delete(emails).where(eq(emails.id, emailId));
-					throw error;
+				} else {
+					result.skipped += 1;
 				}
 			} catch (error) {
 				const message =
