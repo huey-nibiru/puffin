@@ -91,6 +91,194 @@ function parseAmount(value: string | null | undefined): number | null {
  * Live Shopify customer record for an email. May be null when the shop has
  * no customer with that address, or when `read_customers` is not granted.
  */
+const ALL_CUSTOMERS_SEGMENT = "number_of_orders >= 0";
+const CUSTOMER_LIST_PAGE_SIZE = 100;
+
+const LIST_CUSTOMERS = `#graphql
+  query ListCustomers(
+    $first: Int
+    $after: String
+    $last: Int
+    $before: String
+    $query: String!
+    $sortKey: String
+    $reverse: Boolean
+  ) {
+    customerSegmentMembers(
+      first: $first
+      after: $after
+      last: $last
+      before: $before
+      query: $query
+      sortKey: $sortKey
+      reverse: $reverse
+    ) {
+      totalCount
+      pageInfo {
+        hasNextPage
+        hasPreviousPage
+        startCursor
+        endCursor
+      }
+      edges {
+        node {
+          id
+          displayName
+          firstName
+          lastName
+          numberOfOrders
+          amountSpent { amount currencyCode }
+          defaultEmailAddress { emailAddress marketingState }
+          defaultAddress {
+            city
+            provinceCode
+            country
+          }
+        }
+      }
+    }
+  }
+`;
+
+export type CustomerListSort = "orders" | "spent";
+export type CustomerListDirection = "asc" | "desc";
+export type EmailSubscription = "subscribed" | "unsubscribed";
+
+export type ListedCustomer = {
+	id: string;
+	name: string;
+	email: string | null;
+	emailSubscription: EmailSubscription;
+	location: string | null;
+	orderCount: number;
+	amountSpent: number;
+	currencyCode: string;
+};
+
+export type ListedCustomersPage = {
+	customers: ListedCustomer[];
+	totalCount: number;
+	pageInfo: {
+		hasNextPage: boolean;
+		hasPreviousPage: boolean;
+		startCursor: string | null;
+		endCursor: string | null;
+	};
+};
+
+interface ListedCustomerNode {
+	id: string;
+	displayName: string | null;
+	firstName: string | null;
+	lastName: string | null;
+	numberOfOrders: string | number | null;
+	amountSpent: { amount: string; currencyCode: string } | null;
+	defaultEmailAddress: {
+		emailAddress: string | null;
+		marketingState: string | null;
+	} | null;
+	defaultAddress: {
+		city: string | null;
+		provinceCode: string | null;
+		country: string | null;
+	} | null;
+}
+
+function customerName(node: ListedCustomerNode): string {
+	const display = node.displayName?.trim();
+	if (display) return display;
+	const combined = [node.firstName, node.lastName]
+		.map((part) => part?.trim())
+		.filter(Boolean)
+		.join(" ");
+	return combined || "—";
+}
+
+function emailSubscription(
+	state: string | null | undefined,
+): EmailSubscription {
+	return state?.toUpperCase() === "SUBSCRIBED" ? "subscribed" : "unsubscribed";
+}
+
+function formatLocation(
+	address: ListedCustomerNode["defaultAddress"],
+): string | null {
+	if (!address) return null;
+	const city = address.city?.trim() || null;
+	const province = address.provinceCode?.trim() || null;
+	const country = address.country?.trim() || null;
+	if (city && province) return `${city}, ${province}`;
+	if (city && country) return `${city}, ${country}`;
+	return city || province || country;
+}
+
+function mapListedCustomer(node: ListedCustomerNode): ListedCustomer {
+	return {
+		id: node.id,
+		name: customerName(node),
+		email: node.defaultEmailAddress?.emailAddress?.trim() || null,
+		emailSubscription: emailSubscription(
+			node.defaultEmailAddress?.marketingState,
+		),
+		location: formatLocation(node.defaultAddress),
+		orderCount: parseCount(node.numberOfOrders) ?? 0,
+		amountSpent: parseAmount(node.amountSpent?.amount) ?? 0,
+		currencyCode: node.amountSpent?.currencyCode ?? "USD",
+	};
+}
+
+/**
+ * Paginated Shopify customers for the Store customers table. Sorted by
+ * order count or lifetime spend via customerSegmentMembers.
+ */
+export async function listCustomers(options: {
+	sort?: CustomerListSort;
+	direction?: CustomerListDirection;
+	after?: string | null;
+	before?: string | null;
+	pageSize?: number;
+} = {}): Promise<ListedCustomersPage> {
+	const pageSize = options.pageSize ?? CUSTOMER_LIST_PAGE_SIZE;
+	const sortKey =
+		options.sort === "orders" ? "number_of_orders" : "amount_spent";
+	const reverse = (options.direction ?? "desc") === "desc";
+	const before = options.before?.trim() || null;
+	const after = options.after?.trim() || null;
+
+	const variables: Record<string, unknown> = {
+		query: ALL_CUSTOMERS_SEGMENT,
+		sortKey,
+		reverse,
+	};
+	if (before) {
+		variables.last = pageSize;
+		variables.before = before;
+	} else {
+		variables.first = pageSize;
+		if (after) variables.after = after;
+	}
+
+	const data = await shopifyGraphQL<{
+		customerSegmentMembers: {
+			totalCount: number;
+			pageInfo: {
+				hasNextPage: boolean;
+				hasPreviousPage: boolean;
+				startCursor: string | null;
+				endCursor: string | null;
+			};
+			edges: { node: ListedCustomerNode }[];
+		};
+	}>(LIST_CUSTOMERS, variables);
+
+	const connection = data.customerSegmentMembers;
+	return {
+		customers: connection.edges.map((edge) => mapListedCustomer(edge.node)),
+		totalCount: connection.totalCount,
+		pageInfo: connection.pageInfo,
+	};
+}
+
 export async function findCustomerByEmail(
 	email: string,
 ): Promise<ShopifyCustomer | null> {

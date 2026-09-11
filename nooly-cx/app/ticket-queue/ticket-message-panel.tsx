@@ -337,9 +337,7 @@ function RemarkEntry({ remark }: { remark: TicketRemark }) {
 							{author}
 						</p>
 						{remark.createdAt && (
-							<p className="shrink-0 text-[11px] text-zinc-400">
-								{formatReceivedAt(remark.createdAt)}
-							</p>
+							<ReceivedAt value={remark.createdAt} />
 						)}
 					</div>
 					<p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-6 text-zinc-700">
@@ -378,20 +376,9 @@ function ThreadMessage({
 						<p className="truncate text-[13px] font-semibold text-zinc-900">
 							{sender}
 						</p>
-						<p className="shrink-0 text-[11px] text-zinc-400">
-							{formatReceivedAt(message.sentAt)}
-						</p>
+						<ReceivedAt value={message.sentAt} />
 					</div>
-					{message.html ? (
-						<div
-							className="mt-1.5 text-[14px] leading-6 text-zinc-700 [&_a]:text-blue-600 [&_a]:underline [&_b]:font-bold [&_em]:italic [&_i]:italic [&_strong]:font-bold [&_u]:underline"
-							dangerouslySetInnerHTML={{ __html: message.html }}
-						/>
-					) : message.body ? (
-						<p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-6 text-zinc-700">
-							{message.body}
-						</p>
-					) : null}
+					<MessageBody html={message.html} body={message.body} />
 					{message.attachments && message.attachments.length > 0 && (
 						<ul className="mt-3 flex flex-col gap-2">
 							{message.attachments.map((file) => (
@@ -444,6 +431,53 @@ function ThreadMessage({
 			</div>
 		</div>
 	);
+}
+
+function ReceivedAt({ value }: { value: string }) {
+	const [label, setLabel] = useState("");
+
+	useEffect(() => {
+		setLabel(formatReceivedAt(value));
+	}, [value]);
+
+	return (
+		<time dateTime={value} className="shrink-0 text-[11px] text-zinc-400">
+			{label}
+		</time>
+	);
+}
+
+function MessageBody({
+	html,
+	body,
+}: {
+	html?: string | null;
+	body: string;
+}) {
+	const [canRenderHtml, setCanRenderHtml] = useState(false);
+
+	useEffect(() => {
+		setCanRenderHtml(true);
+	}, []);
+
+	if (html && canRenderHtml) {
+		return (
+			<div
+				className="mt-1.5 text-[14px] leading-6 text-zinc-700 [&_a]:text-blue-600 [&_a]:underline [&_b]:font-bold [&_em]:italic [&_i]:italic [&_strong]:font-bold [&_u]:underline"
+				dangerouslySetInnerHTML={{ __html: html }}
+			/>
+		);
+	}
+
+	if (body) {
+		return (
+			<p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-6 text-zinc-700">
+				{body}
+			</p>
+		);
+	}
+
+	return null;
 }
 
 function threadCursor(messages: TicketThreadMessage[]) {

@@ -6,8 +6,15 @@ import type { QueueView } from "./queue-types";
 
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
 const TICKET_QUEUE_OPEN_KEY = "nooly-ticket-queue-open";
+const STORE_OPEN_KEY = "nooly-store-open";
 
-type SidebarView = QueueView | "settings" | "create-order" | "docs" | "metrics";
+type SidebarView =
+	| QueueView
+	| "settings"
+	| "create-order"
+	| "docs"
+	| "metrics"
+	| "customers";
 
 type NavItem = {
 	label: string;
@@ -231,6 +238,52 @@ function CreateOrderIcon({ className }: { className?: string }) {
 	);
 }
 
+function StoreIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M2.5 6.5L3.5 3.5H12.5L13.5 6.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M3 6.5H13V13H3V6.5Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M6.5 13V9.5H9.5V13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function CustomersIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="6" cy="5.5" r="2" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M2.5 12.5C2.8 10.6 4.2 9.5 6 9.5S9.2 10.6 9.5 12.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<circle cx="11" cy="6" r="1.6" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M10.6 9.6C12.1 9.8 13.2 10.8 13.5 12.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 function DocsIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -283,6 +336,10 @@ const TICKET_QUEUE_ITEMS: NavItem[] = [
 	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
 ];
 
+const STORE_ITEMS: NavItem[] = [
+	{ label: "Customers", href: "/customers", icon: CustomersIcon, view: "customers" },
+];
+
 const BOTTOM_NAV_ITEMS: NavItem[] = [
 	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
 	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
@@ -295,6 +352,12 @@ const TICKET_QUEUE_VIEWS = new Set(
 	),
 );
 
+const STORE_VIEWS = new Set(
+	STORE_ITEMS.map((item) => item.view).filter(
+		(view): view is SidebarView => Boolean(view),
+	),
+);
+
 type SidebarProps = {
 	activeView?: SidebarView;
 };
@@ -302,7 +365,9 @@ type SidebarProps = {
 export function Sidebar({ activeView = "open" }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
 	const queueActive = TICKET_QUEUE_VIEWS.has(activeView);
+	const storeActive = STORE_VIEWS.has(activeView);
 	const [queueOpen, setQueueOpen] = useState(queueActive);
+	const [storeOpen, setStoreOpen] = useState(storeActive);
 
 	useEffect(() => {
 		const html = document.documentElement;
@@ -320,16 +385,22 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 	useEffect(() => {
 		try {
 			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
-			const stored = localStorage.getItem(TICKET_QUEUE_OPEN_KEY);
-			if (stored === "false" && !queueActive) {
+			const storedQueue = localStorage.getItem(TICKET_QUEUE_OPEN_KEY);
+			if (storedQueue === "false" && !queueActive) {
 				setQueueOpen(false);
-			} else if (stored === "true" || queueActive) {
+			} else if (storedQueue === "true" || queueActive) {
 				setQueueOpen(true);
+			}
+			const storedStore = localStorage.getItem(STORE_OPEN_KEY);
+			if (storedStore === "false" && !storeActive) {
+				setStoreOpen(false);
+			} else if (storedStore === "true" || storeActive) {
+				setStoreOpen(true);
 			}
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
-	}, [queueActive]);
+	}, [queueActive, storeActive]);
 
 	function toggleCollapsed() {
 		setCollapsed((prev) => {
@@ -348,6 +419,18 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 			const next = !prev;
 			try {
 				localStorage.setItem(TICKET_QUEUE_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleStore() {
+		setStoreOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(STORE_OPEN_KEY, String(next));
 			} catch {
 				// Ignore storage access errors (private browsing, etc).
 			}
@@ -432,6 +515,56 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 								/>
 							)}
 							{TICKET_QUEUE_ITEMS.map((item) => (
+								<NavLink
+									key={item.label}
+									item={item}
+									activeView={activeView}
+									collapsed={collapsed}
+									nested
+								/>
+							))}
+						</div>
+					)}
+				</div>
+
+				<div className="mt-1">
+					<button
+						type="button"
+						onClick={toggleStore}
+						aria-expanded={storeOpen}
+						title={collapsed ? "Store" : undefined}
+						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
+							collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
+						} ${
+							storeActive && !storeOpen
+								? "bg-white text-black"
+								: "text-zinc-400 hover:bg-white/60 hover:text-black"
+						}`}>
+						<StoreIcon className="h-4 w-4 shrink-0" />
+						{!collapsed && (
+							<>
+								<span className="min-w-0 flex-1 truncate text-left">
+									Store
+								</span>
+								<ChevronIcon
+									open={storeOpen}
+									className="h-3.5 w-3.5 shrink-0"
+								/>
+							</>
+						)}
+					</button>
+					{storeOpen && (
+						<div
+							role="group"
+							aria-label="Store"
+							className={collapsed ? "mt-0.5" : "relative ml-4 mt-0.5"}>
+							{!collapsed && (
+								<span
+									aria-hidden
+									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
+								/>
+							)}
+							{STORE_ITEMS.map((item) => (
 								<NavLink
 									key={item.label}
 									item={item}
