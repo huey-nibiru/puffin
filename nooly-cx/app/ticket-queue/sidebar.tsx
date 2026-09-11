@@ -14,7 +14,8 @@ type SidebarView =
 	| "create-order"
 	| "docs"
 	| "metrics"
-	| "customers";
+	| "customers"
+	| "products";
 
 type NavItem = {
 	label: string;
@@ -284,6 +285,33 @@ function CustomersIcon({ className }: { className?: string }) {
 	);
 }
 
+function ProductsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="2.5"
+				y="3.5"
+				width="11"
+				height="9"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M2.5 6.5H13.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M5.5 9H8"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 function DocsIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -338,6 +366,7 @@ const TICKET_QUEUE_ITEMS: NavItem[] = [
 
 const STORE_ITEMS: NavItem[] = [
 	{ label: "Customers", href: "/customers", icon: CustomersIcon, view: "customers" },
+	{ label: "Products", href: "/products", icon: ProductsIcon, view: "products" },
 ];
 
 const BOTTOM_NAV_ITEMS: NavItem[] = [
