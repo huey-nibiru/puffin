@@ -71,6 +71,14 @@ export function TicketMessagePanel({
 	threadCursorRef.current = threadCursor(messages);
 
 	useEffect(() => {
+		function onFocusReply() {
+			setPane("messages");
+		}
+		window.addEventListener("nooly:focus-reply", onFocusReply);
+		return () => window.removeEventListener("nooly:focus-reply", onFocusReply);
+	}, []);
+
+	useEffect(() => {
 		const source = new EventSource(`/api/tickets/${ticketId}/thread-stream`);
 
 		function onThread(event: MessageEvent) {

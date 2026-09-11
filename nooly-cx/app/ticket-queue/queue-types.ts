@@ -211,6 +211,8 @@ export type TicketDetail = {
 	refundItemIndexes: number[] | null;
 	/** Line-item indexes included in the replacement. Null means every item. */
 	replacementItemIndexes: number[] | null;
+	/** Whether shipping is included in the pending refund. Defaults to true. */
+	includeShipping: boolean | null;
 	/** Admin chosen for `escalate_to_human`. Null until one is picked. */
 	escalateToUserId: string | null;
 	/** Internal notes for the reviewing agent. Empty when none are set. */

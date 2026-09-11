@@ -207,6 +207,14 @@ function parseRefundAmount(payload: unknown, orderTotal: number | null): number 
 	return null;
 }
 
+function parseIncludeShipping(payload: unknown): boolean | null {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return null;
+	}
+	const value = (payload as { includeShipping?: unknown }).includeShipping;
+	return typeof value === "boolean" ? value : null;
+}
+
 function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
 	const tags: string[] = [];
 	if (ticket.category) {
@@ -975,6 +983,10 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 					order?.contents.length ?? 0,
 				)
 			: null;
+	const includeShipping =
+		pendingAction?.type === "issue_refund"
+			? parseIncludeShipping(pendingAction.payload)
+			: null;
 	const escalateToUserId =
 		pendingAction?.type === "escalate_to_human"
 			? parseEscalateToUserId(pendingAction.payload)
@@ -1070,6 +1082,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		refundAmount,
 		refundItemIndexes,
 		replacementItemIndexes,
+		includeShipping,
 		escalateToUserId: escalateTo?.id ?? escalateToUserId,
 		remarks: parseTicketRemarks(ticket.remarks),
 		assignedTo: ticket.assignee

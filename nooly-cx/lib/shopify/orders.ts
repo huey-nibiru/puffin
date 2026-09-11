@@ -38,6 +38,7 @@ const ORDER_FIELDS = `#graphql
         name
         sku
         quantity
+        refundableQuantity
         image { url }
         originalUnitPriceSet { shopMoney { amount currencyCode } }
         discountedTotalSet { shopMoney { amount currencyCode } }
@@ -93,6 +94,7 @@ export type ShopifyLineItem = {
 	name: string;
 	sku: string | null;
 	quantity: number;
+	refundableQuantity: number;
 	price: string | null;
 	discountedTotal: string | null;
 	imageUrl: string | null;
@@ -209,6 +211,7 @@ interface ShopifyOrderNode {
 				name: string;
 				sku: string | null;
 				quantity: number;
+				refundableQuantity?: number | null;
 				image?: { url: string } | null;
 				originalUnitPriceSet: ShopifyMoneySet | null;
 				discountedTotalSet?: ShopifyMoneySet | null;
@@ -261,6 +264,10 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 			name: e.node.name,
 			sku: e.node.sku,
 			quantity: e.node.quantity,
+			refundableQuantity:
+				typeof e.node.refundableQuantity === "number"
+					? e.node.refundableQuantity
+					: e.node.quantity,
 			price: e.node.originalUnitPriceSet?.shopMoney.amount ?? null,
 			discountedTotal: e.node.discountedTotalSet?.shopMoney.amount ?? null,
 			imageUrl: e.node.image?.url ?? null,
@@ -300,7 +307,7 @@ function escapeSearchValue(value: string): string {
 	return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-function toOrderGid(shopifyOrderId: string): string {
+export function toOrderGid(shopifyOrderId: string): string {
 	return shopifyOrderId.startsWith("gid://")
 		? shopifyOrderId
 		: `gid://shopify/Order/${shopifyOrderId}`;

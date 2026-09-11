@@ -37,6 +37,8 @@ export function TicketDetailActions({
 		if (!actionId) return;
 		startTransition(async () => {
 			await confirmTicketAction(ticketId, actionId);
+			window.dispatchEvent(new Event("nooly:focus-reply"));
+			router.refresh();
 		});
 	}
 

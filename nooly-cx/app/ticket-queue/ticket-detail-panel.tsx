@@ -67,6 +67,7 @@ export function TicketDetailPanel({
 						selectedActionType={ticket.selectedActionType}
 						refundItemIndexes={ticket.refundItemIndexes}
 						replacementItemIndexes={ticket.replacementItemIndexes}
+						includeShipping={ticket.includeShipping}
 						orderId={ticket.shopifyOrderId}
 						customerName={ticket.customerName ?? ticket.customerProfile.name}
 						canEdit={canEdit}

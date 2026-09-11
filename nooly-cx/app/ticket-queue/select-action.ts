@@ -5,10 +5,16 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { actions, emails, replies, tickets, users } from "@/db/schema";
 import { recordActionReviewed } from "@/lib/agent-kpis";
-import { getOrderById } from "@/lib/shopify/orders";
+import { getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
+import {
+	createReplacementOrder,
+	getOrderForResolution,
+	refundSelectedItems,
+	visibleResolutionItems,
+} from "@/lib/shopify/resolutions";
 import { isActionType, issueSummaryLabel, type ActionType } from "./action-types";
 import { assignTicket } from "./assign-ticket";
-import { formatAssigneeName } from "./format";
+import { formatAssigneeName, formatCurrency } from "./format";
 import { requireTicketEditor } from "./require-ticket-editor";
 import { writeTicketRemark } from "./write-ticket-remark";
 
@@ -78,14 +84,19 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 		if (summaryChanged) {
 			payload.agentOverrode = true;
 		}
-		if (actionType === "issue_refund" && payload.refundAmount == null) {
-			if (typeof payload.refundPercent === "number" && orderTotal != null) {
-				const percent = Math.min(100, Math.max(0, payload.refundPercent));
-				payload.refundAmount = roundToCents((orderTotal * percent) / 100);
-			} else if (orderTotal != null) {
-				payload.refundAmount = orderTotal;
+		if (actionType === "issue_refund") {
+			if (payload.refundAmount == null) {
+				if (typeof payload.refundPercent === "number" && orderTotal != null) {
+					const percent = Math.min(100, Math.max(0, payload.refundPercent));
+					payload.refundAmount = roundToCents((orderTotal * percent) / 100);
+				} else if (orderTotal != null) {
+					payload.refundAmount = orderTotal;
+				}
+				delete payload.refundPercent;
 			}
-			delete payload.refundPercent;
+			if (typeof payload.includeShipping !== "boolean") {
+				payload.includeShipping = true;
+			}
 		}
 		await db
 			.update(actions)
@@ -98,7 +109,7 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 			status: "pending_approval",
 			payload:
 				actionType === "issue_refund" && orderTotal != null
-					? { refundAmount: orderTotal }
+					? { refundAmount: orderTotal, includeShipping: true }
 					: {},
 		});
 	}
@@ -162,7 +173,9 @@ async function getTicketOrderLineItems(ticketId: string) {
 		console.error("[getTicketOrderLineItems] Shopify order lookup failed:", err);
 		return null;
 	});
-	return (order?.lineItems ?? []).filter((item) => Boolean(item.name?.trim()));
+	return (order?.lineItems ?? []).filter((item) =>
+		Boolean(item.name?.trim() || item.title?.trim()),
+	);
 }
 
 /** Persist which order line items are included in an `issue_refund` action. */
@@ -170,6 +183,7 @@ export async function updateRefundItems(
 	ticketId: string,
 	actionId: string,
 	itemIndexes: number[],
+	options?: { includeShipping?: boolean; amount?: number },
 ) {
 	await requireTicketEditor(ticketId);
 
@@ -200,7 +214,12 @@ export async function updateRefundItems(
 
 	const payload = asPayload(action.payload);
 	payload.refundItemIndexes = indexes;
-	payload.refundAmount = clampRefundAmount(amount);
+	payload.refundAmount = clampRefundAmount(
+		options?.amount != null ? options.amount : amount,
+	);
+	if (typeof options?.includeShipping === "boolean") {
+		payload.includeShipping = options.includeShipping;
+	}
 	delete payload.refundPercent;
 
 	await db
@@ -301,6 +320,8 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 			type: actions.type,
 			status: actions.status,
 			payload: actions.payload,
+			executedAt: actions.executedAt,
+			executionResult: actions.executionResult,
 		})
 		.from(actions)
 		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)))
@@ -325,6 +346,35 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 		}
 	}
 
+	let executionResult = asPayload(action.executionResult);
+	let executedAt =
+		action.executedAt instanceof Date ? action.executedAt : now;
+	if (
+		(action.type === "issue_refund" || action.type === "issue_replacement") &&
+		!action.executedAt
+	) {
+		try {
+			executionResult = await executeShopifyResolution(
+				ticketId,
+				action.id,
+				action.type,
+				payload,
+			);
+			executedAt = now;
+		} catch (error) {
+			const message =
+				error instanceof Error ? error.message : "Shopify request failed";
+			await db
+				.update(actions)
+				.set({
+					failureReason: message,
+					updatedAt: now,
+				})
+				.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)));
+			throw error;
+		}
+	}
+
 	await db
 		.update(actions)
 		.set({
@@ -332,6 +382,13 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 			reviewedBy: session.user.id,
 			reviewedAt: now,
 			updatedAt: now,
+			...(action.type === "issue_refund" || action.type === "issue_replacement"
+				? {
+						executedAt,
+						executionResult,
+						failureReason: null,
+					}
+				: {}),
 		})
 		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)));
 
@@ -354,16 +411,120 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 					? payload.escalateToUserId
 					: null,
 		});
+		if (action.type === "issue_refund") {
+			const amount =
+				typeof executionResult.refundAmount === "string"
+					? executionResult.refundAmount
+					: refundAmount.toFixed(2);
+			await writeTicketRemark(
+				ticketId,
+				session.user.id,
+				`Issued a Shopify refund of $${amount} on the matched order.`,
+				now,
+			);
+		}
+		if (action.type === "issue_replacement") {
+			const orderName =
+				typeof executionResult.replacementOrderName === "string"
+					? executionResult.replacementOrderName
+					: "a new Shopify order";
+			await writeTicketRemark(
+				ticketId,
+				session.user.id,
+				`Created complimentary replacement ${orderName}.`,
+				now,
+			);
+		}
+	}
+
+	if (isActionType(action.type)) {
+		await writeConfirmedActionReply({
+			ticketId,
+			actionId: action.id,
+			actionType: action.type,
+			now,
+			payload,
+			executionResult,
+		});
 	}
 
 	revalidatePath("/main");
+	return executionResult;
 }
 
 /** "Edit the reply" — overwrite the drafted reply before it goes out. */
 export async function updateReplyDraft(ticketId: string, actionId: string, body: string) {
 	await requireTicketEditor(ticketId);
+	await upsertReplyDraft(ticketId, actionId, body, "user", new Date());
+	revalidatePath("/main");
+}
 
-	const now = new Date();
+async function writeConfirmedActionReply(options: {
+	ticketId: string;
+	actionId: string;
+	actionType: ActionType;
+	now: Date;
+	payload: Record<string, unknown>;
+	executionResult: Record<string, unknown>;
+}) {
+	const overwrite =
+		options.actionType === "issue_refund" ||
+		options.actionType === "issue_replacement" ||
+		options.actionType === "send_tracking_info" ||
+		options.actionType === "escalate_to_human";
+	if (!overwrite) {
+		const existing = await existingDraftBody(options.ticketId, options.actionId);
+		if (existing?.trim()) return;
+	}
+
+	const body = await buildActionReplyDraft(
+		options.ticketId,
+		options.actionType,
+		{
+			refundAmount: refundAmountLabel(
+				options.executionResult.refundAmount ?? options.payload.refundAmount,
+				options.executionResult.currencyCode,
+			),
+			replacementOrderName:
+				typeof options.executionResult.replacementOrderName === "string"
+					? options.executionResult.replacementOrderName
+					: null,
+		},
+	);
+	await upsertReplyDraft(
+		options.ticketId,
+		options.actionId,
+		body,
+		"system",
+		options.now,
+	);
+}
+
+async function existingDraftBody(
+	ticketId: string,
+	actionId: string,
+): Promise<string | null> {
+	const [existing] = await db
+		.select({ bodyText: replies.bodyText })
+		.from(replies)
+		.where(
+			and(
+				eq(replies.ticketId, ticketId),
+				eq(replies.actionId, actionId),
+				eq(replies.status, "draft"),
+			),
+		)
+		.limit(1);
+	return existing?.bodyText ?? null;
+}
+
+async function upsertReplyDraft(
+	ticketId: string,
+	actionId: string,
+	body: string,
+	draftedBy: "user" | "system",
+	now: Date,
+) {
 	const [existingReply] = await db
 		.select({ id: replies.id })
 		.from(replies)
@@ -381,32 +542,234 @@ export async function updateReplyDraft(ticketId: string, actionId: string, body:
 			.update(replies)
 			.set({ bodyText: body, updatedAt: now })
 			.where(eq(replies.id, existingReply.id));
-	} else {
-		const [ticket] = await db
-			.select({ customerEmail: tickets.customerEmail })
-			.from(tickets)
-			.where(eq(tickets.id, ticketId))
-			.limit(1);
-		if (ticket) {
-			const [originatingEmail] = await db
-				.select({ subject: emails.subject })
-				.from(emails)
-				.where(eq(emails.ticketId, ticketId))
-				.limit(1);
-			await db.insert(replies).values({
-				ticketId,
-				actionId,
-				status: "draft",
-				fromEmail: "hello@drinknooly.com",
-				toEmail: ticket.customerEmail,
-				subject: originatingEmail?.subject ?? null,
-				bodyText: body,
-				draftedBy: "user",
-			});
-		}
+		return;
 	}
 
-	revalidatePath("/main");
+	const [ticket] = await db
+		.select({ customerEmail: tickets.customerEmail })
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	if (!ticket) return;
+
+	const [originatingEmail] = await db
+		.select({ subject: emails.subject })
+		.from(emails)
+		.where(eq(emails.ticketId, ticketId))
+		.limit(1);
+	await db.insert(replies).values({
+		ticketId,
+		actionId,
+		status: "draft",
+		fromEmail: "hello@drinknooly.com",
+		toEmail: ticket.customerEmail,
+		subject: originatingEmail?.subject ?? null,
+		bodyText: body,
+		draftedBy,
+	});
+}
+
+async function buildActionReplyDraft(
+	ticketId: string,
+	actionType: ActionType,
+	extras: {
+		refundAmount: string | null;
+		replacementOrderName: string | null;
+	},
+): Promise<string> {
+	const ctx = await loadReplyContext(ticketId);
+	switch (actionType) {
+		case "issue_refund":
+			return buildRefundReply(ctx, extras.refundAmount);
+		case "issue_replacement":
+			return buildReplacementReply(ctx, extras.replacementOrderName);
+		case "send_tracking_info":
+			return buildTrackingReply(ctx);
+		case "escalate_to_human":
+			return buildEscalateReply(ctx);
+		case "send_info_reply":
+			return buildInfoReply(ctx);
+		case "other":
+			return buildOtherReply(ctx);
+	}
+}
+
+type ReplyContext = {
+	firstName: string;
+	orderName: string | null;
+	order: ShopifyOrder | null;
+};
+
+async function loadReplyContext(ticketId: string): Promise<ReplyContext> {
+	const [ticket] = await db
+		.select({
+			customerName: tickets.customerName,
+			customerEmail: tickets.customerEmail,
+			orderId: tickets.orderId,
+		})
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+
+	const firstName = customerFirstName(
+		ticket?.customerName ?? null,
+		ticket?.customerEmail ?? "",
+	);
+	if (!ticket?.orderId) {
+		return { firstName, orderName: null, order: null };
+	}
+
+	const order = await getOrderById(ticket.orderId).catch((err) => {
+		console.error("[loadReplyContext] Shopify order lookup failed:", err);
+		return null;
+	});
+	return {
+		firstName,
+		orderName: formatOrderName(order?.orderName ?? ticket.orderId),
+		order,
+	};
+}
+
+function buildRefundReply(ctx: ReplyContext, amount: string | null): string {
+	const orderBit = ctx.orderName ? ` for your order ${ctx.orderName}` : "";
+	const refundBit = amount
+		? `I've issued a ${amount} refund${orderBit}.`
+		: `I've issued your refund${orderBit}.`;
+	return signedReply(ctx.firstName, [
+		refundBit,
+		"It should show back on the original payment method within 5–10 business days.",
+		"Thanks for your patience — we're here if you have any other questions.",
+	]);
+}
+
+function buildReplacementReply(
+	ctx: ReplyContext,
+	replacementOrderName: string | null,
+): string {
+	const original = ctx.orderName
+		? `I'm sorry about the trouble with your order ${ctx.orderName}.`
+		: "I'm sorry about the trouble with your order.";
+	const created = replacementOrderName
+		? `I've gone ahead and arranged a replacement for you at no extra cost (${replacementOrderName}).`
+		: "I've gone ahead and arranged a replacement for you at no extra cost.";
+	return signedReply(ctx.firstName, [
+		original,
+		created,
+		"You'll get a confirmation email shortly with the new shipping details.",
+	]);
+}
+
+function buildTrackingReply(ctx: ReplyContext): string {
+	if (!ctx.orderName) {
+		return signedReply(ctx.firstName, [
+			"I looked this up, but I don't have a matching order with tracking yet. I'll follow up as soon as I have a tracking number for you.",
+		]);
+	}
+
+	const packages = trackingPackages(ctx.order);
+	if (packages.length === 0) {
+		return signedReply(ctx.firstName, [
+			`I looked up your order ${ctx.orderName} — a tracking number isn't available yet. I'll follow up as soon as it ships.`,
+		]);
+	}
+
+	if (packages.length === 1) {
+		const shipment = packages[0]!;
+		const trackingLine = shipment.company
+			? `Your order ${ctx.orderName} is on the way with ${shipment.company}. The tracking number is ${shipment.number}.`
+			: `Your order ${ctx.orderName} is on the way. The tracking number is ${shipment.number}.`;
+		const paragraphs = [trackingLine];
+		if (shipment.url) {
+			paragraphs.push(`You can track it here: ${shipment.url}`);
+		}
+		paragraphs.push("Let me know if you need anything else.");
+		return signedReply(ctx.firstName, paragraphs);
+	}
+
+	const packageLines = packages.map((shipment) => {
+		const label = [shipment.company, shipment.number].filter(Boolean).join(" ");
+		return shipment.url ? `• ${label} — ${shipment.url}` : `• ${label}`;
+	});
+	return signedReply(ctx.firstName, [
+		`Your order ${ctx.orderName} is on the way. Here are the tracking numbers:\n\n${packageLines.join("\n")}`,
+		"Let me know if you need anything else.",
+	]);
+}
+
+function buildEscalateReply(ctx: ReplyContext): string {
+	const about = ctx.orderName ? ` regarding your order ${ctx.orderName}` : "";
+	return signedReply(ctx.firstName, [
+		`I've shared this with our management team${about}, and they'll follow up with you shortly.`,
+	]);
+}
+
+function buildInfoReply(ctx: ReplyContext): string {
+	const about = ctx.orderName ? ` about your order ${ctx.orderName}` : "";
+	return signedReply(ctx.firstName, [
+		`Thanks for reaching out${about}. Happy to help — let me know if you have any other questions.`,
+	]);
+}
+
+function buildOtherReply(ctx: ReplyContext): string {
+	const about = ctx.orderName ? ` about your order ${ctx.orderName}` : "";
+	return signedReply(ctx.firstName, [
+		`Thanks for reaching out${about}. I'm looking into this and will follow up shortly.`,
+	]);
+}
+
+function signedReply(firstName: string, paragraphs: string[]): string {
+	return [`Hi ${firstName},`, "", paragraphs.join("\n\n"), "", "Best,", "Nooly Support"].join(
+		"\n",
+	);
+}
+
+function refundAmountLabel(amount: unknown, currencyCode: unknown): string | null {
+	const parsed =
+		typeof amount === "number"
+			? amount
+			: typeof amount === "string"
+				? Number(amount)
+				: NaN;
+	if (!Number.isFinite(parsed) || parsed <= 0) return null;
+	const currency =
+		typeof currencyCode === "string" && /^[A-Z]{3}$/i.test(currencyCode)
+			? currencyCode.toUpperCase()
+			: "USD";
+	return formatCurrency(parsed, currency);
+}
+
+function customerFirstName(customerName: string | null, email: string): string {
+	const fromName = customerName?.trim().split(/[\s@]/)[0];
+	if (fromName) return fromName;
+	const fromEmail = email.trim().split(/[\s@]/)[0];
+	return fromEmail || "there";
+}
+
+function formatOrderName(value: string): string {
+	const trimmed = value.trim();
+	if (!trimmed) return "your order";
+	return trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+}
+
+function trackingPackages(order: ShopifyOrder | null): Array<{
+	number: string;
+	company: string | null;
+	url: string | null;
+}> {
+	if (!order) return [];
+	return order.fulfillments.flatMap((fulfillment) =>
+		fulfillment.tracking.flatMap((info) => {
+			const number = info.number?.trim();
+			if (!number) return [];
+			return [
+				{
+					number,
+					company: info.company?.trim() || null,
+					url: info.url?.trim() || null,
+				},
+			];
+		}),
+	);
 }
 
 /** "Come back to this" — park the ticket until it should resurface. */
@@ -417,6 +780,88 @@ export async function deferTicket(ticketId: string) {
 		.set({ status: "snoozed", updatedAt: new Date() })
 		.where(eq(tickets.id, ticketId));
 	revalidatePath("/main");
+}
+
+async function executeShopifyResolution(
+	ticketId: string,
+	actionId: string,
+	actionType: string,
+	payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+	const [ticket] = await db
+		.select({ orderId: tickets.orderId })
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	if (!ticket?.orderId) {
+		throw new Error("No matching Shopify order to refund or replace from.");
+	}
+
+	const order = await getOrderForResolution(ticket.orderId);
+	if (!order) {
+		throw new Error("This Shopify order could not be loaded.");
+	}
+
+	const visibleCount = visibleResolutionItems(order).length;
+	if (actionType === "issue_refund") {
+		const indexes = parseStoredIndexes(payload.refundItemIndexes, visibleCount);
+		const amount =
+			typeof payload.refundAmount === "number"
+				? payload.refundAmount
+				: Number(payload.refundAmount);
+		if (!Number.isFinite(amount) || amount <= 0) {
+			throw new Error("Enter a refund amount greater than $0.00.");
+		}
+		const result = await refundSelectedItems({
+			order,
+			itemIndexes: indexes,
+			amount: clampRefundAmount(amount),
+			includeShipping: payload.includeShipping !== false,
+			note: `Refund issued from Nooly support for ${order.name}`,
+			idempotencyKey: actionId,
+		});
+		return {
+			refundId: result.refundId,
+			refundAmount: result.amount,
+			currencyCode: result.currencyCode,
+		};
+	}
+
+	const indexes = parseStoredIndexes(
+		payload.replacementItemIndexes,
+		visibleCount,
+	);
+	const result = await createReplacementOrder({
+		order,
+		itemIndexes: indexes,
+		note: `Complimentary replacement for ${order.name}`,
+	});
+	return {
+		replacementOrderId: result.orderId,
+		replacementOrderName: result.orderName,
+		statusPageUrl: result.statusPageUrl,
+	};
+}
+
+function parseStoredIndexes(raw: unknown, itemCount: number): number[] {
+	if (!Array.isArray(raw)) {
+		return Array.from({ length: itemCount }, (_, index) => index);
+	}
+	const indexes = [
+		...new Set(
+			raw.filter(
+				(value): value is number =>
+					typeof value === "number" &&
+					Number.isInteger(value) &&
+					value >= 0 &&
+					value < itemCount,
+			),
+		),
+	].sort((a, b) => a - b);
+	if (indexes.length === 0) {
+		throw new Error("Select at least one item.");
+	}
+	return indexes;
 }
 
 async function writeIssueSummaryRemark(

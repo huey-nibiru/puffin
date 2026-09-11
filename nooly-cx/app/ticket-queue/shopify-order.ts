@@ -10,6 +10,7 @@ export interface MoneySet {
 export interface OrderLineItem {
 	id: string | null;
 	quantity: number;
+	refundableQuantity: number;
 	title: string | null;
 	name: string;
 	image: { url: string } | null;
@@ -66,6 +67,7 @@ export function toOrder(order: ShopifyOrder): Order {
 				node: {
 					id: item.id,
 					quantity: item.quantity,
+					refundableQuantity: item.refundableQuantity,
 					title: item.title,
 					name: item.name,
 					image: item.imageUrl ? { url: item.imageUrl } : null,

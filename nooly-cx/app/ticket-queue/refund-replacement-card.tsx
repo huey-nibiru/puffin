@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
 	Check,
 	Loader2,
@@ -39,6 +40,7 @@ type RefundReplacementCardProps = {
 	orderId: string | null;
 	customerName: string | null;
 	canEdit: boolean;
+	includeShipping?: boolean | null;
 };
 
 const AMOUNT_PATTERN = /^\d*\.?\d{0,2}$/;
@@ -52,14 +54,18 @@ export function RefundReplacementCard({
 	orderId,
 	customerName,
 	canEdit,
+	includeShipping: storedIncludeShipping,
 }: RefundReplacementCardProps) {
+	const router = useRouter();
 	const { order, isLoading, error } = useShopifyOrder(orderId);
 	const [isPending, startTransition] = useTransition();
 	const [mode, setMode] = useState<Mode>(() =>
 		selectedActionType === "issue_replacement" ? "replace" : "refund",
 	);
 	const [selectedIndexes, setSelectedIndexes] = useState<number[]>([]);
-	const [includeShipping, setIncludeShipping] = useState(true);
+	const [includeShipping, setIncludeShipping] = useState(
+		storedIncludeShipping !== false,
+	);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [customAmountOpen, setCustomAmountOpen] = useState(false);
 	const [customAmountText, setCustomAmountText] = useState("");
@@ -143,6 +149,10 @@ export function RefundReplacementCard({
 	}, [ticketId, actionId, mode]);
 
 	useEffect(() => {
+		setIncludeShipping(storedIncludeShipping !== false);
+	}, [ticketId, actionId, storedIncludeShipping]);
+
+	useEffect(() => {
 		if (!canEdit) return;
 		function onKeyDown(event: KeyboardEvent) {
 			if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
@@ -166,6 +176,8 @@ export function RefundReplacementCard({
 	const canSubmit =
 		canEdit &&
 		Boolean(actionId) &&
+		Boolean(orderId) &&
+		Boolean(order) &&
 		!isPending &&
 		selectedIndexes.length > 0 &&
 		(mode === "replace" || refundTotal > 0);
@@ -194,20 +206,16 @@ export function RefundReplacementCard({
 				await updateReplacementItems(ticketId, actionId, nextIndexes);
 				return;
 			}
-			await updateRefundItems(ticketId, actionId, nextIndexes);
 			const items = nextIndexes.reduce((sum, index) => {
 				const item = lineItems[index];
 				return sum + (item ? (lineItemTotal(item) ?? 0) : 0);
 			}, 0);
 			const shipping =
 				nextIncludeShipping && hasShipping ? (shippingAmount ?? 0) : 0;
-			// Existing updateRefundItems writes amount from items only (no shipping
-			// flag or line-item IDs). Re-persist the live total so shipping is included.
-			await updateRefundAmount(
-				ticketId,
-				actionId,
-				roundToCents(items + shipping),
-			);
+			await updateRefundItems(ticketId, actionId, nextIndexes, {
+				includeShipping: nextIncludeShipping,
+				amount: roundToCents(items + shipping),
+			});
 		});
 	}
 
@@ -255,18 +263,26 @@ export function RefundReplacementCard({
 				if (mode === "replace") {
 					await updateReplacementItems(ticketId, actionId, selectedIndexes);
 				} else {
-					// NOTE: No Shopify refundCreate mutation is wired yet. confirmTicketAction
-					// marks the pending action approved. Handlers take line-item indexes, not
-					// Shopify line IDs / per-item quantities / a shipping-included flag —
-					// shipping is folded into the persisted refundAmount.
-					await updateRefundItems(ticketId, actionId, selectedIndexes);
-					await updateRefundAmount(ticketId, actionId, refundTotal);
+					await updateRefundItems(ticketId, actionId, selectedIndexes, {
+						includeShipping,
+						amount: refundTotal,
+					});
 				}
-				await confirmTicketAction(ticketId, actionId);
+				const result = await confirmTicketAction(ticketId, actionId);
 				setStatus("success");
+				const replacementName =
+					result && typeof result.replacementOrderName === "string"
+						? result.replacementOrderName
+						: null;
 				setStatusMessage(
-					mode === "refund" ? "Refund issued." : "Replacement confirmed.",
+					mode === "refund"
+						? "Refund issued to the original payment method."
+						: replacementName
+							? `Replacement ${replacementName} created.`
+							: "Replacement order created.",
 				);
+				window.dispatchEvent(new Event("nooly:focus-reply"));
+				router.refresh();
 			} catch (err) {
 				setStatus("error");
 				setStatusMessage(
@@ -497,9 +513,7 @@ export function RefundReplacementCard({
 									<Check className="h-3.5 w-3.5" />
 								)}
 								{isPending
-									? mode === "refund"
-										? "Issuing…"
-										: "Confirming…"
+									? "Issuing…"
 									: mode === "refund"
 										? "Issue refund"
 										: "Issue replacement"}
@@ -688,14 +702,8 @@ function namedLineItems(order: Order | null): OrderLineItem[] {
 }
 
 function refundableQuantity(item: OrderLineItem): number {
-	// NOTE: `refundableQuantity` is not on the current Shopify line-item
-	// payload (`ORDER_FIELDS` in lib/shopify/orders.ts). Add
-	// `refundableQuantity` (and optionally fulfillment / already-refunded
-	// units) to filter fulfilled, not-already-refunded items. Until then,
-	// ordered quantity is treated as refundable.
-	const extra = item as OrderLineItem & { refundableQuantity?: number };
-	if (typeof extra.refundableQuantity === "number") {
-		return extra.refundableQuantity;
+	if (typeof item.refundableQuantity === "number") {
+		return item.refundableQuantity;
 	}
 	return item.quantity;
 }

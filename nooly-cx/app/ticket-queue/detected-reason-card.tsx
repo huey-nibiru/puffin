@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { issueSummaryLabel, type ActionType } from "./action-types";
 import { formatAssigneeWithEmail, formatShortDate } from "./format";
 import { CheckIcon, ExternalLinkIcon, SparkleIcon } from "./icons";
@@ -31,6 +32,7 @@ export function DetectedReasonCard({
 	admins,
 	escalateToUserId,
 }: DetectedReasonCardProps) {
+	const router = useRouter();
 	const [isPending, startTransition] = useTransition();
 	const [isChoosingAction, setIsChoosingAction] = useState(false);
 	const isResolutionAction =
@@ -49,6 +51,8 @@ export function DetectedReasonCard({
 		if (selectedActionType === "escalate_to_human" && !escalateToUserId) return;
 		startTransition(async () => {
 			await confirmTicketAction(ticketId, actionId);
+			window.dispatchEvent(new Event("nooly:focus-reply"));
+			router.refresh();
 		});
 	}
 
