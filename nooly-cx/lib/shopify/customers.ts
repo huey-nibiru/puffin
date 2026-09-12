@@ -94,6 +94,51 @@ function parseAmount(value: string | null | undefined): number | null {
 const ALL_CUSTOMERS_SEGMENT = "number_of_orders >= 0";
 const CUSTOMER_LIST_PAGE_SIZE = 100;
 
+const SEARCH_CUSTOMERS = `#graphql
+  query SearchCustomers(
+    $first: Int
+    $after: String
+    $last: Int
+    $before: String
+    $query: String!
+  ) {
+    customers(
+      first: $first
+      after: $after
+      last: $last
+      before: $before
+      query: $query
+      sortKey: RELEVANCE
+    ) {
+      pageInfo {
+        hasNextPage
+        hasPreviousPage
+        startCursor
+        endCursor
+      }
+      edges {
+        node {
+          id
+          displayName
+          firstName
+          lastName
+          numberOfOrders
+          amountSpent { amount currencyCode }
+          defaultEmailAddress { emailAddress marketingState }
+          defaultAddress {
+            city
+            provinceCode
+            country
+          }
+        }
+      }
+    }
+    customersCount(query: $query) {
+      count
+    }
+  }
+`;
+
 const LIST_CUSTOMERS = `#graphql
   query ListCustomers(
     $first: Int
@@ -232,6 +277,7 @@ function mapListedCustomer(node: ListedCustomerNode): ListedCustomer {
  * order count or lifetime spend via customerSegmentMembers.
  */
 export async function listCustomers(options: {
+	search?: string | null;
 	sort?: CustomerListSort;
 	direction?: CustomerListDirection;
 	after?: string | null;
@@ -239,12 +285,24 @@ export async function listCustomers(options: {
 	pageSize?: number;
 } = {}): Promise<ListedCustomersPage> {
 	const pageSize = options.pageSize ?? CUSTOMER_LIST_PAGE_SIZE;
-	const sortKey =
-		options.sort === "orders" ? "number_of_orders" : "amount_spent";
+	const sort = options.sort ?? "spent";
 	const reverse = (options.direction ?? "desc") === "desc";
 	const before = options.before?.trim() || null;
 	const after = options.after?.trim() || null;
+	const search = options.search?.trim() || null;
 
+	if (search) {
+		return searchCustomers({
+			search,
+			sort,
+			reverse,
+			after,
+			before,
+			pageSize,
+		});
+	}
+
+	const sortKey = sort === "orders" ? "number_of_orders" : "amount_spent";
 	const variables: Record<string, unknown> = {
 		query: ALL_CUSTOMERS_SEGMENT,
 		sortKey,
@@ -276,6 +334,70 @@ export async function listCustomers(options: {
 		customers: connection.edges.map((edge) => mapListedCustomer(edge.node)),
 		totalCount: connection.totalCount,
 		pageInfo: connection.pageInfo,
+	};
+}
+
+function toShopifyCustomerQuery(term: string): string {
+	const safe = term.replace(/["\\]/g, "").slice(0, 120);
+	if (safe.includes("@")) return `email:"${safe}"`;
+	return safe;
+}
+
+function sortListedCustomers(
+	customers: ListedCustomer[],
+	sort: CustomerListSort,
+	reverse: boolean,
+): ListedCustomer[] {
+	return [...customers].sort((a, b) => {
+		const cmp =
+			sort === "orders"
+				? a.orderCount - b.orderCount
+				: a.amountSpent - b.amountSpent;
+		return reverse ? -cmp : cmp;
+	});
+}
+
+async function searchCustomers(options: {
+	search: string;
+	sort: CustomerListSort;
+	reverse: boolean;
+	after: string | null;
+	before: string | null;
+	pageSize: number;
+}): Promise<ListedCustomersPage> {
+	const variables: Record<string, unknown> = {
+		query: toShopifyCustomerQuery(options.search),
+	};
+	if (options.before) {
+		variables.last = options.pageSize;
+		variables.before = options.before;
+	} else {
+		variables.first = options.pageSize;
+		if (options.after) variables.after = options.after;
+	}
+
+	const data = await shopifyGraphQL<{
+		customers: {
+			pageInfo: {
+				hasNextPage: boolean;
+				hasPreviousPage: boolean;
+				startCursor: string | null;
+				endCursor: string | null;
+			};
+			edges: { node: ListedCustomerNode }[];
+		};
+		customersCount: { count: number } | null;
+	}>(SEARCH_CUSTOMERS, variables);
+
+	const customers = sortListedCustomers(
+		data.customers.edges.map((edge) => mapListedCustomer(edge.node)),
+		options.sort,
+		options.reverse,
+	);
+	return {
+		customers,
+		totalCount: data.customersCount?.count ?? customers.length,
+		pageInfo: data.customers.pageInfo,
 	};
 }
 

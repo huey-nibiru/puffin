@@ -12,7 +12,7 @@ Access is by invitation. Sign in with the Google account that was invited. If yo
 
 After you sign in you land on the queue. The screen has four parts:
 
-1. **Sidebar** — switch views, open **My Metrics**, create an order link, open this documentation, or go to Settings.
+1. **Sidebar** — switch queue views, open **My Metrics**, open **Store** (customers and products), create an order link, open this documentation, or go to Settings.
 2. **Queue** — the list of tickets in the current view, newest first.
 3. **Conversation** — the customer thread, internal remarks, and the reply composer.
 4. **Ticket details** — assignment, detected reason, approval outcome, customer profile, and matched order.
@@ -48,6 +48,40 @@ Resolved tickets. A ticket lands here when you **Send & Close**.
 ### Spam and Trash
 
 Tickets already marked spam or trash. They stay out of the working queue and should not be treated as live support.
+
+---
+
+## Store
+
+The **Store** dropdown in the sidebar is the live Shopify catalog for this shop. Use it when you need to look someone up or check stock without leaving Nooly CX.
+
+Open or refresh the page to see current Shopify data. The spreadsheet does not change by itself while you leave it open — if a customer just placed an order, reload to see the new spend or inventory.
+
+### Customers
+
+A spreadsheet of store customers, one row each, left to right:
+
+- **Customer name**
+- **Customer email**
+- **Email subscription** — Subscribed or Unsubscribed
+- **Location**
+- **Orders** — how many orders they have placed
+- **Amount spent** — lifetime spend
+
+Click **Orders** or **Amount spent** to sort. The first click is highest first; click again to reverse.
+
+Use **Search name or email** in the page header to find someone across the whole store, not just the current page. Press Enter to search. **Clear** returns you to the full list. Sort and pagination keep the current search.
+
+### Products
+
+A spreadsheet of store products, one row each, left to right:
+
+- **Image**
+- **Name**
+- **Price**
+- **Availability** — on-hand inventory. **Out of stock** when the count is 0; **Not tracked** when Shopify is not tracking inventory for that product. Negative numbers mean the item was oversold.
+
+Click **Price** or **Availability** to sort. The first click is highest first; click again to reverse.
 
 ---
 
@@ -89,7 +123,7 @@ It pairs a **category** (damaged item, refund request, where is my order, missin
 - **Issue replacement** — create a replacement for the matched order.
 - **Send tracking info** — look up tracking on the matched order. Shipment status, carrier, tracking number, and a tracking link appear here when available.
 - **Send info reply** — no store change; send a written reply.
-- **Escalate to Management** — pick an admin from the dropdown (name and email). Confirming assigns the ticket to that admin. Nothing else runs automatically.
+- **Escalate to Management** — pick an admin from the dropdown (name and email). Confirming assigns the ticket to that admin and emails them the ticket details for management attention. A remark records that the escalation email was sent.
 - **Other** — confirm what should happen next, then send a reply if there is one.
 
 **Change** lets you pick a different action. **Confirm** approves the pending action. Either one writes an internal remark automatically so the rest of the team can see what was decided.

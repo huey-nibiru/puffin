@@ -37,8 +37,8 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 		"You may still send the drafted reply provided.",
 	],
 	escalate_to_human: [
-		"Nothing will run automatically.",
-		"Management/Admin will handle this ticket.",
+		"This ticket will be assigned to the selected admin.",
+		"We'll email them the ticket details for management attention.",
 	],
 	other: [
 		"You'll confirm what should happen next.",

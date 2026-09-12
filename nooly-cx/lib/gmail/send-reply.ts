@@ -44,6 +44,25 @@ function isInvalidThreadError(error: unknown): boolean {
 	return /thread[_ ]id/i.test(message) || /invalid.*thread/i.test(message);
 }
 
+/** Send a new email that is not part of an existing customer thread. */
+export async function sendGmailMessage(options: {
+	toEmail: string;
+	toName?: string | null;
+	subject: string;
+	bodyText: string;
+	bodyHtml?: string | null;
+}): Promise<{ gmailMessageId: string; gmailThreadId: string }> {
+	return sendGmailThreadReply({
+		threadId: "",
+		inReplyToGmailMessageId: null,
+		toEmail: options.toEmail,
+		toName: options.toName,
+		subject: options.subject,
+		bodyText: options.bodyText,
+		bodyHtml: options.bodyHtml,
+	});
+}
+
 export async function sendGmailThreadReply(options: {
 	threadId: string;
 	inReplyToGmailMessageId: string | null;

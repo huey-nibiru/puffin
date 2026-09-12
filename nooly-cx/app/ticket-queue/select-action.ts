@@ -14,8 +14,13 @@ import {
 } from "@/lib/shopify/resolutions";
 import { isActionType, issueSummaryLabel, type ActionType } from "./action-types";
 import { assignTicket } from "./assign-ticket";
-import { formatAssigneeName, formatCurrency } from "./format";
+import {
+	formatAssigneeName,
+	formatAssigneeWithEmail,
+	formatCurrency,
+} from "./format";
 import { requireTicketEditor } from "./require-ticket-editor";
+import { sendEscalationEmail } from "./send-escalation-email";
 import { writeTicketRemark } from "./write-ticket-remark";
 
 async function getPendingAction(ticketId: string) {
@@ -349,21 +354,39 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 	let executionResult = asPayload(action.executionResult);
 	let executedAt =
 		action.executedAt instanceof Date ? action.executedAt : now;
-	if (
+	const shouldExecuteShopify =
 		(action.type === "issue_refund" || action.type === "issue_replacement") &&
-		!action.executedAt
-	) {
+		!action.executedAt;
+	const shouldSendEscalation =
+		action.type === "escalate_to_human" && action.status === "pending_approval";
+	if (shouldExecuteShopify || shouldSendEscalation) {
 		try {
-			executionResult = await executeShopifyResolution(
-				ticketId,
-				action.id,
-				action.type,
-				payload,
-			);
+			if (shouldExecuteShopify) {
+				executionResult = await executeShopifyResolution(
+					ticketId,
+					action.id,
+					action.type,
+					payload,
+				);
+			} else {
+				const escalateToUserId =
+					typeof payload.escalateToUserId === "string"
+						? payload.escalateToUserId
+						: "";
+				executionResult = await sendEscalationEmail({
+					ticketId,
+					escalateToUserId,
+					escalatedByUserId: session.user.id,
+				});
+			}
 			executedAt = now;
 		} catch (error) {
 			const message =
-				error instanceof Error ? error.message : "Shopify request failed";
+				error instanceof Error
+					? error.message
+					: shouldSendEscalation
+						? "Failed to send escalation email"
+						: "Shopify request failed";
 			await db
 				.update(actions)
 				.set({
@@ -382,7 +405,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 			reviewedBy: session.user.id,
 			reviewedAt: now,
 			updatedAt: now,
-			...(action.type === "issue_refund" || action.type === "issue_replacement"
+			...(shouldExecuteShopify || shouldSendEscalation
 				? {
 						executedAt,
 						executionResult,
@@ -432,6 +455,25 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 				ticketId,
 				session.user.id,
 				`Created complimentary replacement ${orderName}.`,
+				now,
+			);
+		}
+		if (action.type === "escalate_to_human") {
+			const sentToEmail =
+				typeof executionResult.sentToEmail === "string"
+					? executionResult.sentToEmail
+					: null;
+			const sentToName =
+				typeof executionResult.sentToName === "string"
+					? executionResult.sentToName
+					: null;
+			const adminLabel = sentToEmail
+				? formatAssigneeWithEmail({ name: sentToName, email: sentToEmail })
+				: "the selected admin";
+			await writeTicketRemark(
+				ticketId,
+				session.user.id,
+				`Escalation email sent to ${adminLabel}.`,
 				now,
 			);
 		}

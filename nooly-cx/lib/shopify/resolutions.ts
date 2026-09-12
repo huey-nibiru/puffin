@@ -368,13 +368,17 @@ export async function createReplacementOrder(input: {
 
 	const lineItems = items.map((item) => {
 		const quantity = Math.max(1, item.quantity);
+		const priceSet = {
+			shopMoney: {
+				amount: moneyString(parseAmount(item.price) ?? 0),
+				currencyCode: input.order.currencyCode,
+			},
+		};
 		if (item.variantId) {
 			return {
 				variantId: item.variantId,
 				quantity,
-				priceSet: {
-					shopMoney: { amount: "0.00", currencyCode: input.order.currencyCode },
-				},
+				priceSet,
 				requiresShipping: true,
 				taxable: false,
 			};
@@ -383,9 +387,7 @@ export async function createReplacementOrder(input: {
 			title: item.title?.trim() || item.name.trim() || "Replacement item",
 			quantity,
 			sku: item.sku,
-			priceSet: {
-				shopMoney: { amount: "0.00", currencyCode: input.order.currencyCode },
-			},
+			priceSet,
 			requiresShipping: true,
 			taxable: false,
 		};
@@ -418,19 +420,16 @@ export async function createReplacementOrder(input: {
 			customAttributes: [
 				{ key: "replacement_for", value: input.order.name },
 			],
+			// Complimentary: 100% off. Shopify rejects SALE transactions of $0.
+			discountCode: {
+				itemPercentageDiscountCode: {
+					code: "REPLACEMENT",
+					percentage: 100,
+				},
+			},
 			lineItems,
 			shippingAddress: address,
 			billingAddress: address,
-			transactions: [
-				{
-					kind: "SALE",
-					status: "SUCCESS",
-					gateway: "manual",
-					amountSet: {
-						shopMoney: { amount: "0.00", currencyCode: input.order.currencyCode },
-					},
-				},
-			],
 			...(customer ? { customer } : {}),
 		},
 		options: {

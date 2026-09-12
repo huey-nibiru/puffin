@@ -8,6 +8,7 @@ import type {
 
 type CustomersTableProps = {
 	customers: ListedCustomer[];
+	search?: string;
 	sort: CustomerListSort;
 	direction: CustomerListDirection;
 	totalCount: number;
@@ -21,6 +22,7 @@ type CustomersTableProps = {
 
 export function CustomersTable({
 	customers,
+	search = "",
 	sort,
 	direction,
 	totalCount,
@@ -29,7 +31,9 @@ export function CustomersTable({
 	if (customers.length === 0) {
 		return (
 			<div className="flex flex-1 items-center justify-center px-6 text-sm text-zinc-500">
-				No customers found.
+				{search
+					? `No customers match “${search}”.`
+					: "No customers found."}
 			</div>
 		);
 	}
@@ -55,6 +59,7 @@ export function CustomersTable({
 							<SortHeader
 								label="Orders"
 								column="orders"
+								search={search}
 								sort={sort}
 								direction={direction}
 								align="right"
@@ -62,6 +67,7 @@ export function CustomersTable({
 							<SortHeader
 								label="Amount spent"
 								column="spent"
+								search={search}
 								sort={sort}
 								direction={direction}
 								align="right"
@@ -101,12 +107,14 @@ export function CustomersTable({
 
 			<div className="flex items-center justify-between border-t border-zinc-200 px-4 py-3 text-[13px] text-zinc-500">
 				<span>
-					{customers.length.toLocaleString()} of {totalCount.toLocaleString()}{" "}
-					customers
+					{search
+						? `${customers.length.toLocaleString()} matching customers`
+						: `${customers.length.toLocaleString()} of ${totalCount.toLocaleString()} customers`}
 				</span>
 				<div className="flex items-center gap-2">
 					{pageInfo.hasPreviousPage && pageInfo.startCursor ? (
 						<PageLink
+							search={search}
 							sort={sort}
 							direction={direction}
 							before={pageInfo.startCursor}>
@@ -117,6 +125,7 @@ export function CustomersTable({
 					)}
 					{pageInfo.hasNextPage && pageInfo.endCursor ? (
 						<PageLink
+							search={search}
 							sort={sort}
 							direction={direction}
 							after={pageInfo.endCursor}>
@@ -155,12 +164,14 @@ function HeaderCell({
 function SortHeader({
 	label,
 	column,
+	search,
 	sort,
 	direction,
 	align = "left",
 }: {
 	label: string;
 	column: CustomerListSort;
+	search: string;
 	sort: CustomerListSort;
 	direction: CustomerListDirection;
 	align?: "left" | "right";
@@ -168,7 +179,11 @@ function SortHeader({
 	const isActive = sort === column;
 	const nextDirection: CustomerListDirection =
 		isActive && direction === "desc" ? "asc" : "desc";
-	const href = customersHref({ sort: column, direction: nextDirection });
+	const href = customersHref({
+		search,
+		sort: column,
+		direction: nextDirection,
+	});
 
 	return (
 		<HeaderCell
@@ -248,12 +263,14 @@ function SubscriptionBadge({
 
 function PageLink({
 	children,
+	search,
 	sort,
 	direction,
 	after,
 	before,
 }: {
 	children: React.ReactNode;
+	search: string;
 	sort: CustomerListSort;
 	direction: CustomerListDirection;
 	after?: string;
@@ -261,7 +278,7 @@ function PageLink({
 }) {
 	return (
 		<Link
-			href={customersHref({ sort, direction, after, before })}
+			href={customersHref({ search, sort, direction, after, before })}
 			className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-black transition-colors hover:bg-zinc-50">
 			{children}
 		</Link>
@@ -277,17 +294,20 @@ function DisabledPageLink({ children }: { children: React.ReactNode }) {
 }
 
 function customersHref({
+	search,
 	sort,
 	direction,
 	after,
 	before,
 }: {
+	search?: string;
 	sort: CustomerListSort;
 	direction: CustomerListDirection;
 	after?: string;
 	before?: string;
 }) {
 	const params = new URLSearchParams({ sort, dir: direction });
+	if (search) params.set("q", search);
 	if (after) params.set("after", after);
 	if (before) params.set("before", before);
 	return `/customers?${params.toString()}`;

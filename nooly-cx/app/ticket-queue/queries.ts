@@ -135,7 +135,7 @@ function toApprovalOutcome(
 			description: escalateTo
 				? [
 						`This ticket will be assigned to ${formatAssigneeWithEmail(escalateTo)}.`,
-						"Nothing else will run automatically.",
+						"We'll email them the ticket details for management attention.",
 					]
 				: ACTION_APPROVAL_DESCRIPTIONS[actionType],
 			warning,

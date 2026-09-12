@@ -35,6 +35,7 @@ export function DetectedReasonCard({
 	const router = useRouter();
 	const [isPending, startTransition] = useTransition();
 	const [isChoosingAction, setIsChoosingAction] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 	const isResolutionAction =
 		selectedActionType === "issue_refund" ||
 		selectedActionType === "issue_replacement";
@@ -49,10 +50,19 @@ export function DetectedReasonCard({
 	function handleConfirm() {
 		if (!actionId || !canEdit) return;
 		if (selectedActionType === "escalate_to_human" && !escalateToUserId) return;
+		setError(null);
 		startTransition(async () => {
-			await confirmTicketAction(ticketId, actionId);
-			window.dispatchEvent(new Event("nooly:focus-reply"));
-			router.refresh();
+			try {
+				await confirmTicketAction(ticketId, actionId);
+				window.dispatchEvent(new Event("nooly:focus-reply"));
+				router.refresh();
+			} catch (err) {
+				setError(
+					err instanceof Error
+						? err.message
+						: "Couldn't confirm this action.",
+				);
+			}
 		});
 	}
 
@@ -125,6 +135,9 @@ export function DetectedReasonCard({
 						</button>
 					)}
 				</div>
+			)}
+			{error && (
+				<p className="mt-2 text-[13px] text-red-600">{error}</p>
 			)}
 			{canEdit && isChoosingAction && (
 				<div className="mt-2 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
