@@ -7,12 +7,18 @@ import { actions, emails, replies, tickets, users } from "@/db/schema";
 import { recordActionReviewed } from "@/lib/agent-kpis";
 import { getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
 import {
+	cancelShopifyOrder,
 	createReplacementOrder,
 	getOrderForResolution,
 	refundSelectedItems,
 	visibleResolutionItems,
 } from "@/lib/shopify/resolutions";
-import { isActionType, issueSummaryLabel, type ActionType } from "./action-types";
+import {
+	isActionType,
+	isShopifyResolutionAction,
+	issueSummaryLabel,
+	type ActionType,
+} from "./action-types";
 import { assignTicket } from "./assign-ticket";
 import {
 	formatAssigneeName,
@@ -355,8 +361,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 	let executedAt =
 		action.executedAt instanceof Date ? action.executedAt : now;
 	const shouldExecuteShopify =
-		(action.type === "issue_refund" || action.type === "issue_replacement") &&
-		!action.executedAt;
+		isShopifyResolutionAction(action.type) && !action.executedAt;
 	const shouldSendEscalation =
 		action.type === "escalate_to_human" && action.status === "pending_approval";
 	if (shouldExecuteShopify || shouldSendEscalation) {
@@ -458,6 +463,21 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 				now,
 			);
 		}
+		if (action.type === "cancel_order") {
+			const orderName =
+				typeof executionResult.cancelledOrderName === "string"
+					? executionResult.cancelledOrderName
+					: "the matched Shopify order";
+			const alreadyCancelled = executionResult.alreadyCancelled === true;
+			await writeTicketRemark(
+				ticketId,
+				session.user.id,
+				alreadyCancelled
+					? `${orderName} was already cancelled in Shopify.`
+					: `Cancelled ${orderName} in Shopify and refunded the original payment method.`,
+				now,
+			);
+		}
 		if (action.type === "escalate_to_human") {
 			const sentToEmail =
 				typeof executionResult.sentToEmail === "string"
@@ -512,6 +532,7 @@ async function writeConfirmedActionReply(options: {
 	const overwrite =
 		options.actionType === "issue_refund" ||
 		options.actionType === "issue_replacement" ||
+		options.actionType === "cancel_order" ||
 		options.actionType === "send_tracking_info" ||
 		options.actionType === "escalate_to_human";
 	if (!overwrite) {
@@ -625,6 +646,8 @@ async function buildActionReplyDraft(
 			return buildRefundReply(ctx, extras.refundAmount);
 		case "issue_replacement":
 			return buildReplacementReply(ctx, extras.replacementOrderName);
+		case "cancel_order":
+			return buildCancelReply(ctx);
 		case "send_tracking_info":
 			return buildTrackingReply(ctx);
 		case "escalate_to_human":
@@ -698,6 +721,15 @@ function buildReplacementReply(
 		original,
 		created,
 		"You'll get a confirmation email shortly with the new shipping details.",
+	]);
+}
+
+function buildCancelReply(ctx: ReplyContext): string {
+	const orderBit = ctx.orderName ? ` ${ctx.orderName}` : "";
+	return signedReply(ctx.firstName, [
+		`I've cancelled your order${orderBit} and issued a refund to the original payment method.`,
+		"It should show back on the original payment method within 5–10 business days.",
+		"Thanks for your patience — we're here if you have any other questions.",
 	]);
 }
 
@@ -836,12 +868,25 @@ async function executeShopifyResolution(
 		.where(eq(tickets.id, ticketId))
 		.limit(1);
 	if (!ticket?.orderId) {
-		throw new Error("No matching Shopify order to refund or replace from.");
+		throw new Error("No matching Shopify order to refund, replace, or cancel.");
 	}
 
 	const order = await getOrderForResolution(ticket.orderId);
 	if (!order) {
 		throw new Error("This Shopify order could not be loaded.");
+	}
+
+	if (actionType === "cancel_order") {
+		const result = await cancelShopifyOrder({
+			order,
+			note: `Cancelled from Nooly support for ${order.name}`,
+		});
+		return {
+			cancelledOrderId: result.orderId,
+			cancelledOrderName: result.orderName,
+			alreadyCancelled: result.alreadyCancelled,
+			jobId: result.jobId,
+		};
 	}
 
 	const visibleCount = visibleResolutionItems(order).length;

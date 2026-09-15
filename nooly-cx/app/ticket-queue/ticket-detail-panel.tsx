@@ -3,6 +3,7 @@
 import { formatWaitingSince } from "./format";
 import { ExternalLinkIcon } from "./icons";
 import { CustomerProfileCard } from "./customer-profile-card";
+import { CancelOrderCard } from "./cancel-order-card";
 import { DetectedReasonCardClient } from "./detected-reason-card-client";
 import { RefundReplacementCard } from "./refund-replacement-card";
 import { TheirOrderCard } from "./their-order-card";
@@ -61,17 +62,26 @@ export function TicketDetailPanel({
 					/>
 				</div>
 				<div className="mt-4">
-					<RefundReplacementCard
-						ticketId={ticket.id}
-						actionId={ticket.actionId}
-						selectedActionType={ticket.selectedActionType}
-						refundItemIndexes={ticket.refundItemIndexes}
-						replacementItemIndexes={ticket.replacementItemIndexes}
-						includeShipping={ticket.includeShipping}
-						orderId={ticket.shopifyOrderId}
-						customerName={ticket.customerName ?? ticket.customerProfile.name}
-						canEdit={canEdit}
-					/>
+					{ticket.selectedActionType === "cancel_order" ? (
+						<CancelOrderCard
+							ticketId={ticket.id}
+							actionId={ticket.actionId}
+							orderId={ticket.shopifyOrderId}
+							canEdit={canEdit}
+						/>
+					) : (
+						<RefundReplacementCard
+							ticketId={ticket.id}
+							actionId={ticket.actionId}
+							selectedActionType={ticket.selectedActionType}
+							refundItemIndexes={ticket.refundItemIndexes}
+							replacementItemIndexes={ticket.replacementItemIndexes}
+							includeShipping={ticket.includeShipping}
+							orderId={ticket.shopifyOrderId}
+							customerName={ticket.customerName ?? ticket.customerProfile.name}
+							canEdit={canEdit}
+						/>
+					)}
 				</div>
 				<div className="mt-5">
 					<TheirOrderCard orderId={ticket.shopifyOrderId} />

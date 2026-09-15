@@ -54,6 +54,7 @@ export interface Order {
 	totalPriceSet: MoneySet | null;
 	fulfillments: OrderFulfillment[];
 	currencyCode: string;
+	cancelledAt: string | null;
 }
 
 export function toOrder(order: ShopifyOrder): Order {
@@ -124,6 +125,7 @@ export function toOrder(order: ShopifyOrder): Order {
 			})),
 		})),
 		currencyCode: order.currencyCode,
+		cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,
 	};
 }
 

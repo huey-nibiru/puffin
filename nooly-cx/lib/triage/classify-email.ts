@@ -91,7 +91,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 				type: ["string", "null"],
 				enum: [...ACTION_TYPES, null],
 				description:
-					"Required (non-null) when is_support_request is true. The action a human would confirm. Null when false.",
+					"Required (non-null) when is_support_request is true. The action a human would confirm. Use cancel_order for a full order cancellation (refund + restock). Null when false.",
 			},
 			reply_draft: {
 				type: ["string", "null"],
@@ -307,7 +307,8 @@ async function runClassifier(
 			"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
 			"rather than forcing a high-confidence answer either way. " +
 			"When it is a support request, also pick the correct proposed_action and write reply_draft " +
-			"from the full Gmail thread. The draft is what an agent would send after approving the action.",
+			"from the full Gmail thread. The draft is what an agent would send after approving the action. " +
+			"Use cancel_order when the customer wants the whole order cancelled (not a partial refund or replacement).",
 		tools: [CLASSIFY_TOOL],
 		tool_choice: { type: "tool", name: "submit_classification" },
 		messages: [

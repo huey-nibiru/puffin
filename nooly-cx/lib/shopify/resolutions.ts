@@ -7,6 +7,7 @@ const RESOLUTION_ORDER = `#graphql
       id
       name
       email
+      cancelledAt
       presentmentCurrencyCode
       customer { id }
       shippingAddress {
@@ -99,6 +100,49 @@ const CREATE_REPLACEMENT = `#graphql
   }
 `;
 
+const ORDER_CANCEL = `#graphql
+  mutation OrderCancel(
+    $orderId: ID!
+    $notifyCustomer: Boolean
+    $refundMethod: OrderCancelRefundMethodInput!
+    $restock: Boolean!
+    $reason: OrderCancelReason!
+    $staffNote: String
+  ) {
+    orderCancel(
+      orderId: $orderId
+      notifyCustomer: $notifyCustomer
+      refundMethod: $refundMethod
+      restock: $restock
+      reason: $reason
+      staffNote: $staffNote
+    ) {
+      job {
+        id
+        done
+      }
+      orderCancelUserErrors {
+        field
+        message
+        code
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const JOB_BY_ID = `#graphql
+  query JobById($id: ID!) {
+    job(id: $id) {
+      id
+      done
+    }
+  }
+`;
+
 export type ResolutionLineItem = {
 	id: string;
 	title: string | null;
@@ -129,6 +173,7 @@ export type ResolutionOrder = {
 	gid: string;
 	name: string;
 	email: string | null;
+	cancelledAt: Date | null;
 	currencyCode: string;
 	customerId: string | null;
 	shippingAddress: ResolutionShippingAddress | null;
@@ -148,6 +193,13 @@ export type IssuedReplacement = {
 	statusPageUrl: string | null;
 };
 
+export type CancelledOrder = {
+	orderId: string;
+	orderName: string;
+	alreadyCancelled: boolean;
+	jobId: string | null;
+};
+
 type MoneySet = { shopMoney: { amount: string; currencyCode?: string } };
 
 type UserError = { field?: string[] | null; message: string };
@@ -156,6 +208,7 @@ type ResolutionOrderNode = {
 	id: string;
 	name: string;
 	email: string | null;
+	cancelledAt: string | null;
 	presentmentCurrencyCode: string | null;
 	customer: { id: string } | null;
 	shippingAddress: {
@@ -215,6 +268,7 @@ export async function getOrderForResolution(
 		gid: node.id,
 		name: node.name,
 		email: node.email,
+		cancelledAt: node.cancelledAt ? new Date(node.cancelledAt) : null,
 		currencyCode: node.presentmentCurrencyCode ?? "USD",
 		customerId: node.customer?.id ?? null,
 		shippingAddress: node.shippingAddress
@@ -453,6 +507,95 @@ export async function createReplacementOrder(input: {
 		orderName: created.name,
 		statusPageUrl: created.statusPageUrl,
 	};
+}
+
+export async function cancelShopifyOrder(input: {
+	order: ResolutionOrder;
+	note: string;
+}): Promise<CancelledOrder> {
+	if (input.order.cancelledAt) {
+		return {
+			orderId: input.order.gid,
+			orderName: input.order.name,
+			alreadyCancelled: true,
+			jobId: null,
+		};
+	}
+
+	const staffNote = input.note.trim().slice(0, 255);
+	const data = await shopifyGraphQL<{
+		orderCancel: {
+			job: { id: string; done: boolean } | null;
+			orderCancelUserErrors: UserError[];
+			userErrors: UserError[];
+		};
+	}>(ORDER_CANCEL, {
+		orderId: input.order.gid,
+		reason: "CUSTOMER",
+		restock: true,
+		notifyCustomer: false,
+		staffNote: staffNote || null,
+		refundMethod: { originalPaymentMethodsRefund: true },
+	});
+
+	throwIfUserErrors(
+		[
+			...(data.orderCancel.orderCancelUserErrors ?? []),
+			...(data.orderCancel.userErrors ?? []),
+		],
+		"Couldn't cancel this order",
+	);
+
+	const job = data.orderCancel.job;
+	const settled = await waitForCancelToSettle(input.order.gid, job);
+	if (!settled?.cancelledAt) {
+		throw new Error(
+			"Shopify accepted the cancellation, but the order is still processing. Check the order in Shopify before retrying.",
+		);
+	}
+
+	return {
+		orderId: settled.gid,
+		orderName: settled.name,
+		alreadyCancelled: false,
+		jobId: job?.id ?? null,
+	};
+}
+
+async function waitForCancelToSettle(
+	orderGid: string,
+	startedJob: { id: string; done: boolean } | null,
+): Promise<ResolutionOrder | null> {
+	const deadline = Date.now() + 20_000;
+	let delay = 400;
+	let job = startedJob;
+
+	while (Date.now() < deadline) {
+		if (job && !job.done) {
+			try {
+				const data = await shopifyGraphQL<{
+					job: { id: string; done: boolean } | null;
+				}>(JOB_BY_ID, { id: job.id });
+				if (data.job?.done) {
+					job = data.job;
+				}
+			} catch (error) {
+				console.error("[cancelShopifyOrder] job poll failed:", error);
+			}
+		}
+
+		const order = await getOrderForResolution(orderGid);
+		if (order?.cancelledAt) return order;
+
+		await sleep(delay);
+		delay = Math.min(Math.round(delay * 1.5), 2000);
+	}
+
+	return getOrderForResolution(orderGid);
+}
+
+function sleep(ms: number) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function selectedItems(

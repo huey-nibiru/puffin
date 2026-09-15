@@ -20,6 +20,7 @@ import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
 	TICKET_CATEGORY_LABELS,
+	isActionType,
 	type ActionType,
 } from "./action-types";
 import {
@@ -78,6 +79,10 @@ function stripQuotedReplyLines(body: string): string {
 function pickPendingAction(actions: Action[]): Action | null {
 	const pending = actions.find((action) => action.status === "pending_approval");
 	return pending ?? actions[0] ?? null;
+}
+
+function asActionType(value: string | null | undefined): ActionType | null {
+	return value && isActionType(value) ? value : null;
 }
 
 function toQueueStatus(ticket: Ticket, pendingAction: Action | null): QueueStatus {
@@ -220,7 +225,10 @@ function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
 	if (ticket.category) {
 		tags.push(TICKET_CATEGORY_LABELS[ticket.category] ?? ticket.category);
 	}
-	if (pendingAction) tags.push(ACTION_TYPE_TAG_LABELS[pendingAction.type] ?? pendingAction.type);
+	if (pendingAction) {
+		const type = asActionType(pendingAction.type);
+		tags.push((type && ACTION_TYPE_TAG_LABELS[type]) ?? pendingAction.type);
+	}
 	return tags;
 }
 
@@ -230,6 +238,7 @@ function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
 const ACTION_TYPE_TAG_LABELS: Partial<Record<ActionType, string>> = {
 	issue_refund: "Issue refund",
 	issue_replacement: "Send replacement",
+	cancel_order: "Cancel order",
 	send_tracking_info: "Send tracking",
 	send_info_reply: "Send info reply",
 	escalate_to_human: "Send to you",
@@ -310,7 +319,7 @@ export async function getQueueTickets(
 			orderMatched,
 			hasWarning: !orderMatched,
 			tags: toTags(ticket, pendingAction),
-			selectedActionType: pendingAction?.type ?? null,
+			selectedActionType: asActionType(pendingAction?.type),
 		};
 	});
 
@@ -1069,7 +1078,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		shopifyOrderId: ticket.orderId ?? null,
 		category: ticket.category,
 		approvalOutcome: toApprovalOutcome(
-			pendingAction?.type ?? null,
+			asActionType(pendingAction?.type),
 			orderMatched,
 			refundAmount,
 			order?.total ?? null,
@@ -1077,7 +1086,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		),
 		replyDraft:
 			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
-		selectedActionType: pendingAction?.type ?? null,
+		selectedActionType: asActionType(pendingAction?.type),
 		actionId: pendingAction?.id ?? null,
 		refundAmount,
 		refundItemIndexes,

@@ -1,6 +1,7 @@
 export const ACTION_TYPES = [
 	"issue_refund",
 	"issue_replacement",
+	"cancel_order",
 	"send_tracking_info",
 	"send_info_reply",
 	"escalate_to_human",
@@ -12,6 +13,7 @@ export type ActionType = (typeof ACTION_TYPES)[number];
 export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
 	issue_refund: "Issue refund",
 	issue_replacement: "Issue replacement",
+	cancel_order: "Cancel order",
 	send_tracking_info: "Send tracking info",
 	send_info_reply: "Send info reply",
 	escalate_to_human: "Escalate to Management",
@@ -26,6 +28,10 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 	],
 	issue_replacement: [
 		"A replacement will be created for the matched order.",
+		"Then we'll send the reply above.",
+	],
+	cancel_order: [
+		"The matched Shopify order will be cancelled, restocked, and refunded.",
 		"Then we'll send the reply above.",
 	],
 	send_tracking_info: [
@@ -48,6 +54,16 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 
 export function isActionType(value: string): value is ActionType {
 	return (ACTION_TYPES as readonly string[]).includes(value);
+}
+
+export function isShopifyResolutionAction(
+	value: string | null | undefined,
+): value is "issue_refund" | "issue_replacement" | "cancel_order" {
+	return (
+		value === "issue_refund" ||
+		value === "issue_replacement" ||
+		value === "cancel_order"
+	);
 }
 
 export const TICKET_CATEGORY_LABELS: Record<string, string> = {

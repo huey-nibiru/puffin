@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { issueSummaryLabel, type ActionType } from "./action-types";
+import { issueSummaryLabel, isShopifyResolutionAction, type ActionType } from "./action-types";
 import { formatAssigneeWithEmail, formatShortDate } from "./format";
 import { CheckIcon, ExternalLinkIcon, SparkleIcon } from "./icons";
 import type { OrderTrackingShipment, TicketAssignee } from "./queue-types";
@@ -36,9 +36,7 @@ export function DetectedReasonCard({
 	const [isPending, startTransition] = useTransition();
 	const [isChoosingAction, setIsChoosingAction] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const isResolutionAction =
-		selectedActionType === "issue_refund" ||
-		selectedActionType === "issue_replacement";
+	const isResolutionAction = isShopifyResolutionAction(selectedActionType);
 
 	function persistEscalateTarget(userId: string) {
 		if (!actionId || !canEdit || !userId) return;

@@ -86,6 +86,7 @@ export const ticketPriorityEnum = pgEnum("ticket_priority", [
 export const actionTypeEnum = pgEnum("action_type", [
 	"issue_refund",
 	"issue_replacement",
+	"cancel_order",
 	"send_tracking_info",
 	"send_info_reply", // no account changes, just an informational reply
 	"escalate_to_human",

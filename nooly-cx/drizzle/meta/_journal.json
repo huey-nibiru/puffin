@@ -22,6 +22,13 @@
       "when": 1788120000000,
       "tag": "0002_users_agent_kpis",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1789518000000,
+      "tag": "0003_cancel_order_action",
+      "breakpoints": true
     }
   ]
 }
