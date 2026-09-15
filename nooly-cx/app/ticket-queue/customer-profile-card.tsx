@@ -402,14 +402,26 @@ function SubscriptionCard({
 }
 
 function RecentOrderRow({ order }: { order: CustomerRecentOrder }) {
+	const nameClass = "min-w-0 truncate text-[13px] font-medium text-zinc-800";
+	const orderName = order.adminUrl ? (
+		<a
+			href={order.adminUrl}
+			target="_blank"
+			rel="noreferrer"
+			title="Open order in Shopify"
+			className={cn(nameClass, "underline-offset-2 hover:underline")}>
+			{order.name}
+		</a>
+	) : (
+		<p className={nameClass}>{order.name}</p>
+	);
+
 	return (
 		<li className="flex items-center gap-2">
 			<span
 				className={cn("h-2 w-2 shrink-0 rounded-full", orderDotClass(order))}
 			/>
-			<p className="min-w-0 truncate text-[13px] font-medium text-zinc-800">
-				{order.name}
-			</p>
+			{orderName}
 			<p className="shrink-0 text-[12px] text-zinc-400">
 				{formatShortDate(order.createdAt)}
 			</p>

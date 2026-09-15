@@ -34,6 +34,7 @@ import {
 	getLatestMessage,
 } from "./format";
 import { parseTicketRemarks } from "./remarks";
+import { shopifyAdminOrderUrl } from "./shopify-order";
 import {
 	type CustomerLastResolution,
 	type CustomerProfile,
@@ -769,6 +770,7 @@ function buildCustomerProfile({
 			fulfillmentStatus: order.fulfillmentStatus,
 			cancelled: Boolean(order.cancelledAt),
 			isCurrent: false,
+			adminUrl: shopifyAdminOrderUrl(order.shopifyOrderId),
 		}));
 	const currentOrderId =
 		recentOrders.find((order) => !order.cancelled)?.id ?? recentOrders[0]?.id;

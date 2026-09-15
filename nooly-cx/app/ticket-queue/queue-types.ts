@@ -95,6 +95,7 @@ export type CustomerRecentOrder = {
 	fulfillmentStatus: string | null;
 	cancelled: boolean;
 	isCurrent: boolean;
+	adminUrl: string | null;
 };
 
 export type CustomerLastResolution = {
