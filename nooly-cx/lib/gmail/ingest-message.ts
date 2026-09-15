@@ -7,6 +7,8 @@ import { ingestEmailAttachments } from "./attachments";
 import { parseGmailMessage } from "./parse-message";
 import { SUPPORT_FROM_EMAIL } from "./send-reply";
 
+const INGEST_AFTER_MS = Date.UTC(2026, 8, 15);
+
 export type IngestGmailMessageResult =
 	| { status: "ingested"; emailId: string; ticketId: string | null }
 	| { status: "exists"; emailId: string }
@@ -26,6 +28,9 @@ export async function ingestGmailMessage(options: {
 }): Promise<IngestGmailMessageResult> {
 	const parsed = parseGmailMessage(options.message);
 	if (!parsed || isSupportOutbound(parsed.fromEmail)) {
+		return { status: "skipped" };
+	}
+	if (parsed.receivedAt.getTime() < INGEST_AFTER_MS) {
 		return { status: "skipped" };
 	}
 

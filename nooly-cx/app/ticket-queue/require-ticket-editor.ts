@@ -15,7 +15,10 @@ type LoadedTicket = {
 	assignedTo: string | null;
 };
 
-export async function requireTicketEditor(ticketId: string): Promise<{
+export async function requireTicketEditor(
+	ticketId: string,
+	options?: { allowArchived?: boolean },
+): Promise<{
 	ticket: LoadedTicket;
 	session: TicketEditorSession;
 }> {
@@ -37,7 +40,10 @@ export async function requireTicketEditor(ticketId: string): Promise<{
 	if (!ticket) {
 		throw new Error("Ticket not found");
 	}
-	if (ticket.status === "spam" || ticket.status === "trash") {
+	if (
+		!options?.allowArchived &&
+		(ticket.status === "spam" || ticket.status === "trash")
+	) {
 		throw new Error("This ticket cannot be updated");
 	}
 	if (
@@ -62,12 +68,13 @@ export async function requireTicketEditor(ticketId: string): Promise<{
 
 export async function assertTicketEditor(
 	ticketId: string,
+	options?: { allowArchived?: boolean },
 ): Promise<
 	| { ok: true; ticket: LoadedTicket; session: TicketEditorSession }
 	| { ok: false; error: string }
 > {
 	try {
-		return { ok: true, ...(await requireTicketEditor(ticketId)) };
+		return { ok: true, ...(await requireTicketEditor(ticketId, options)) };
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Unauthorized";
 		if (message === "Unauthorized") throw error;

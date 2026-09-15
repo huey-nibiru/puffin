@@ -72,6 +72,7 @@ async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
 				currentUserId={currentUserId}
 				currentUserRole={currentUserRole}
 				assignableUsers={assignableUsers}
+				ticketStatus={ticket.ticketStatus}
 			/>
 			<TicketDetailPanel
 				ticket={ticket}

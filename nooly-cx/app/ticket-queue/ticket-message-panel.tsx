@@ -12,10 +12,12 @@ import { useRouter } from "next/navigation";
 import { formatAssigneeName, formatInitials, formatReceivedAt } from "./format";
 import { TicketAssignment } from "./ticket-assignment";
 import { TicketReplyComposer } from "./ticket-reply-composer";
+import { TicketStatusMenu } from "./ticket-status-menu";
 import type {
 	TicketAssignee,
 	TicketRemark,
 	TicketThreadMessage,
+	TicketView,
 } from "./queue-types";
 
 type MessagePane = "messages" | "remarks";
@@ -37,6 +39,7 @@ type TicketMessagePanelProps = {
 	currentUserId: string | null;
 	currentUserRole: "admin" | "agent" | null;
 	assignableUsers: TicketAssignee[];
+	ticketStatus: TicketView;
 };
 
 export function TicketMessagePanel({
@@ -51,6 +54,7 @@ export function TicketMessagePanel({
 	currentUserId,
 	currentUserRole,
 	assignableUsers,
+	ticketStatus,
 }: TicketMessagePanelProps) {
 	const router = useRouter();
 	const name = customerName ?? customerEmail;
@@ -177,13 +181,20 @@ export function TicketMessagePanel({
 				<h1 className="min-w-0 truncate text-lg font-semibold tracking-tight text-zinc-900">
 					{name}
 				</h1>
-				<TicketAssignment
-					ticketId={ticketId}
-					assignedTo={assignedTo}
-					currentUserId={currentUserId}
-					currentUserRole={currentUserRole}
-					assignableUsers={assignableUsers}
-				/>
+				<div className="flex items-center justify-center gap-2">
+					<TicketAssignment
+						ticketId={ticketId}
+						assignedTo={assignedTo}
+						currentUserId={currentUserId}
+						currentUserRole={currentUserRole}
+						assignableUsers={assignableUsers}
+					/>
+					<TicketStatusMenu
+						ticketId={ticketId}
+						status={ticketStatus}
+						canEdit={canEdit}
+					/>
+				</div>
 			</div>
 			<div
 				role="tablist"

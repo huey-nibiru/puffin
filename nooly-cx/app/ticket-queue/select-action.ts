@@ -26,6 +26,7 @@ import {
 	formatCurrency,
 } from "./format";
 import { requireTicketEditor } from "./require-ticket-editor";
+import { setTicketStatus } from "./update-ticket-status";
 import { sendEscalationEmail } from "./send-escalation-email";
 import { writeTicketRemark } from "./write-ticket-remark";
 
@@ -848,12 +849,10 @@ function trackingPackages(order: ShopifyOrder | null): Array<{
 
 /** "Come back to this" — park the ticket until it should resurface. */
 export async function deferTicket(ticketId: string) {
-	await requireTicketEditor(ticketId);
-	await db
-		.update(tickets)
-		.set({ status: "snoozed", updatedAt: new Date() })
-		.where(eq(tickets.id, ticketId));
-	revalidatePath("/main");
+	const result = await setTicketStatus(ticketId, "snoozed");
+	if (!result.ok) {
+		throw new Error(result.error);
+	}
 }
 
 async function executeShopifyResolution(

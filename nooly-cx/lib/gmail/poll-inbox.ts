@@ -12,7 +12,9 @@ export type PollInboxResult = {
 	errors: string[];
 };
 
-const INBOX_QUERY = "in:inbox -from:me newer_than:30d";
+// Gmail `after:` is exclusive of that calendar day (Pacific Time), so
+// 2026/09/14 is the search that includes 2026-09-15 onward.
+const INBOX_QUERY = "in:inbox -from:me after:2026/09/14";
 
 export async function pollGmailInbox(): Promise<PollInboxResult> {
 	const gmail = getGmailClient();

@@ -47,32 +47,38 @@ type ComposerFile = {
 
 const CHANNELS = ["Email"] as const;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
+const SIGN_OFF = "Best,\nNooly Support";
 
 const MACROS = [
 	{
 		name: "Order tracking",
 		tags: ["wismo", "shipping"],
-		body: "Hi {{name}},\n\nYour order is on the way. You can track it here, and it should arrive within the delivery window shown on the tracking page.\n\nLet me know if you need anything else.\n",
+		body: "Hi {{name}},\n\nYour order is on the way. You can track it here, and it should arrive within the delivery window shown on the tracking page.\n\nLet me know if you need anything else.\n\nBest,\nNooly Support\n",
 	},
 	{
 		name: "Refund issued",
 		tags: ["refund"],
-		body: "Hi {{name}},\n\nI've issued your refund. It should show back on the original payment method within 5–10 business days.\n\nThanks for your patience — we're here if you have any other questions.\n",
+		body: "Hi {{name}},\n\nI've issued your refund. It should show back on the original payment method within 5–10 business days.\n\nThanks for your patience — we're here if you have any other questions.\n\nBest,\nNooly Support\n",
 	},
 	{
 		name: "Damaged item",
 		tags: ["damage", "replacement"],
-		body: "Hi {{name}},\n\nI'm sorry your order arrived damaged. I've gone ahead and arranged a replacement for you at no extra cost.\n\nYou'll get a confirmation email shortly with the new shipping details.\n",
+		body: "Hi {{name}},\n\nI'm sorry your order arrived damaged. I've gone ahead and arranged a replacement for you at no extra cost.\n\nYou'll get a confirmation email shortly with the new shipping details.\n\nBest,\nNooly Support\n",
+	},
+	{
+		name: "Cancel order",
+		tags: ["cancel", "refund"],
+		body: "Hi {{name}},\n\nI've cancelled your order and issued a refund to the original payment method. It should show back within 5–10 business days.\n\nThanks for your patience — we're here if you have any other questions.\n\nBest,\nNooly Support\n",
+	},
+	{
+		name: "Escalate to Management",
+		tags: ["escalate", "management"],
+		body: "Hi {{name}},\n\nI've shared this with our management team, and they'll follow up with you shortly.\n\nBest,\nNooly Support\n",
 	},
 	{
 		name: "Generic greeting",
 		tags: ["greeting"],
-		body: "Hi {{name}},\n\nThanks for reaching out to Nooly support — happy to help.\n\n",
-	},
-	{
-		name: "Sign off",
-		tags: ["signoff"],
-		body: "\n\nBest,\nNooly Support",
+		body: "Hi {{name}},\n\nThanks for reaching out to Nooly support — happy to help.\n\nBest,\nNooly Support\n",
 	},
 ];
 
@@ -96,16 +102,22 @@ const SLASH_COMMANDS = [
 		body: "I've arranged a replacement for you at no extra cost. You'll receive a confirmation email with the new shipping details shortly.",
 	},
 	{
+		trigger: "cancel",
+		label: "Cancel order",
+		description: "Confirm the order was cancelled and refunded",
+		body: "I've cancelled your order and issued a refund to the original payment method. It should show back within 5–10 business days.",
+	},
+	{
+		trigger: "escalate",
+		label: "Escalate to Management",
+		description: "Let the customer know management will follow up",
+		body: "I've shared this with our management team, and they'll follow up with you shortly.",
+	},
+	{
 		trigger: "greeting",
 		label: "Greeting",
 		description: "Warm opening line",
 		body: "Hi there — thanks for reaching out to Nooly support. Happy to help.",
-	},
-	{
-		trigger: "signoff",
-		label: "Sign off",
-		description: "Close the reply",
-		body: "Best,\nNooly Support",
 	},
 ];
 
@@ -298,10 +310,22 @@ export function TicketReplyComposer({
 	}
 
 	function applyTemplate(body: string) {
-		insertPlainText(body.replaceAll("{{name}}", firstName));
+		const editor = editorRef.current;
+		const next = withSignOff(body.replaceAll("{{name}}", firstName));
+		if (editor) {
+			editor.innerHTML = escapeHtml(next).replace(/\n/g, "<br>");
+			editor.focus();
+			placeCaretAtEnd(editor);
+			const selection = window.getSelection();
+			savedRange.current =
+				selection && selection.rangeCount > 0
+					? selection.getRangeAt(0).cloneRange()
+					: null;
+		}
 		setMacrosOpen(false);
 		setMacroQuery("");
 		setSlashDismissed(true);
+		syncFromEditor();
 	}
 
 	function applySlashCommand(body: string) {
@@ -939,6 +963,14 @@ function ToolbarMenu({
 			</div>
 		</>
 	);
+}
+
+function withSignOff(body: string): string {
+	const trimmed = body.replace(/\s+$/g, "");
+	if (/(?:^|\n)Best,\nNooly Support$/i.test(trimmed)) {
+		return `${trimmed}\n`;
+	}
+	return `${trimmed}\n\n${SIGN_OFF}\n`;
 }
 
 function escapeHtml(value: string) {

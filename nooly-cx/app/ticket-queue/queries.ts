@@ -48,6 +48,7 @@ import {
 	type TicketDetail,
 	type TicketOrderSummary,
 	type TicketThreadMessage,
+	isTicketView,
 } from "./queue-types";
 
 /**
@@ -1103,6 +1104,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 					email: ticket.assignee.email,
 				}
 			: null,
+		ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
 }

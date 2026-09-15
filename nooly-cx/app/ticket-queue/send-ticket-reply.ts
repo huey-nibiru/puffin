@@ -13,6 +13,7 @@ import {
 } from "@/lib/gmail/send-reply";
 import { uploadObject } from "@/lib/s3/client";
 import { assertTicketEditor } from "./require-ticket-editor";
+import { setTicketStatus } from "./update-ticket-status";
 
 export type SendTicketReplyResult =
 	| { ok: true }
@@ -258,49 +259,7 @@ export async function sendTicketReply(
 export async function closeTicket(
 	ticketId: string,
 ): Promise<SendTicketReplyResult> {
-	if (!ticketId) {
-		return { ok: false, error: "Ticket not found." };
-	}
-	const access = await assertTicketEditor(ticketId);
-	if (!access.ok) return access;
-
-	const [ticket] = await db
-		.select({
-			id: tickets.id,
-			status: tickets.status,
-			openedAt: tickets.openedAt,
-			assignedTo: tickets.assignedTo,
-		})
-		.from(tickets)
-		.where(eq(tickets.id, ticketId))
-		.limit(1);
-
-	if (!ticket) {
-		return { ok: false, error: "Ticket not found." };
-	}
-	if (ticket.status === "spam" || ticket.status === "trash") {
-		return { ok: false, error: "This ticket cannot be closed." };
-	}
-	if (ticket.status === "closed") {
-		revalidatePath("/main");
-		return { ok: true };
-	}
-
-	const now = new Date();
-	await db
-		.update(tickets)
-		.set({
-			status: "closed",
-			resolvedAt: now,
-			updatedAt: now,
-		})
-		.where(eq(tickets.id, ticketId));
-	if (ticket.assignedTo) {
-		await recordTicketClosed(ticket.assignedTo, ticket.openedAt, now);
-	}
-
-	revalidatePath("/main");
-	return { ok: true };
+	return setTicketStatus(ticketId, "closed");
 }
 
 function normalizeEmail(value: string): string | null {

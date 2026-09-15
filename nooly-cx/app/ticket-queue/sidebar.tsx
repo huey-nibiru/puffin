@@ -486,7 +486,7 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 					onClick={toggleCollapsed}
 					aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
 					title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/60 hover:text-black">
+					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black transition-colors hover:bg-white/60">
 					<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
 				</button>
 				{!collapsed && (
@@ -517,7 +517,7 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 						} ${
 							queueActive && !queueOpen
 								? "bg-white text-black"
-								: "text-zinc-400 hover:bg-white/60 hover:text-black"
+								: "text-black hover:bg-white/60"
 						}`}>
 						<TicketQueueIcon className="h-4 w-4 shrink-0" />
 						{!collapsed && (
@@ -567,7 +567,7 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 						} ${
 							storeActive && !storeOpen
 								? "bg-white text-black"
-								: "text-zinc-400 hover:bg-white/60 hover:text-black"
+								: "text-black hover:bg-white/60"
 						}`}>
 						<StoreIcon className="h-4 w-4 shrink-0" />
 						{!collapsed && (
@@ -648,7 +648,7 @@ function NavLink({
 			} ${
 				isActive
 					? "bg-white text-black"
-					: "text-zinc-400 hover:bg-white/60 hover:text-black"
+					: "text-black hover:bg-white/60"
 			}`}>
 			<Icon className="h-4 w-4 shrink-0" />
 			{!collapsed && <span className="truncate">{item.label}</span>}

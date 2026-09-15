@@ -220,6 +220,8 @@ export type TicketDetail = {
 	remarks: TicketRemark[];
 	/** Agent currently assigned to this ticket. Null when unassigned. */
 	assignedTo: TicketAssignee | null;
+	/** Queue lifecycle: open, snoozed, closed, spam, or trash. */
+	ticketStatus: TicketView;
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */
 	slaLabel: string | null;
 };
