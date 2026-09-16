@@ -245,6 +245,7 @@ export async function sendTicketReply(
 				status: "closed",
 				resolvedAt: now,
 				updatedAt: now,
+				assignedTo: null,
 			})
 			.where(eq(tickets.id, ticketId));
 		if (ticket.assignedTo) {

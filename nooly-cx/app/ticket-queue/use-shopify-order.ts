@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { fetchShopifyOrder } from "./get-shopify-order";
 import type { Order } from "./shopify-order";
 
-export function useShopifyOrder(orderId: string | null | undefined): {
+export function useShopifyOrder(
+	orderId: string | null | undefined,
+	refreshKey?: string | null,
+): {
 	order: Order | null;
 	adminUrl: string | null;
 	isLoading: boolean;
@@ -53,7 +56,7 @@ export function useShopifyOrder(orderId: string | null | undefined): {
 		return () => {
 			cancelled = true;
 		};
-	}, [orderId]);
+	}, [orderId, refreshKey]);
 
 	return { order, adminUrl, isLoading, error };
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { QueueView } from "./queue-types";
+import { SidebarFeedback } from "./sidebar-feedback";
 
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
 const TICKET_QUEUE_OPEN_KEY = "nooly-ticket-queue-open";
@@ -496,7 +497,7 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 				)}
 			</div>
 
-			<nav className="flex flex-1 flex-col gap-0.5 px-2 py-2">
+			<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
 				{TOP_NAV_ITEMS.map((item) => (
 					<NavLink
 						key={item.label}
@@ -616,6 +617,8 @@ export function Sidebar({ activeView = "open" }: SidebarProps) {
 						/>
 					))}
 				</div>
+
+				{!collapsed && <SidebarFeedback />}
 			</nav>
 		</aside>
 	);

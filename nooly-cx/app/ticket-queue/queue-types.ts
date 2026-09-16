@@ -222,6 +222,20 @@ export type TicketDetail = {
 	assignedTo: TicketAssignee | null;
 	/** Queue lifecycle: open, snoozed, closed, spam, or trash. */
 	ticketStatus: TicketView;
+	/** Executed Shopify refund / replacement / cancel from this ticket. */
+	orderResolutions: TicketOrderResolution[];
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */
 	slaLabel: string | null;
+};
+
+export type TicketOrderResolution = {
+	id: string;
+	type: "issue_refund" | "issue_replacement" | "cancel_order";
+	status: "done" | "failed";
+	executedAt: string | null;
+	summary: string;
+	amount: string | null;
+	replacementOrderName: string | null;
+	replacementAdminUrl: string | null;
+	failureReason: string | null;
 };

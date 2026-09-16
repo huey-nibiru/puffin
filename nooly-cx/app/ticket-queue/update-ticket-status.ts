@@ -73,6 +73,12 @@ export async function setTicketStatus(
 		return { ok: true };
 	}
 
+	const shouldUnassign =
+		status === "snoozed" ||
+		status === "spam" ||
+		status === "closed" ||
+		status === "trash";
+
 	const now = new Date();
 	await db
 		.update(tickets)
@@ -81,6 +87,7 @@ export async function setTicketStatus(
 			updatedAt: now,
 			...(status === "closed" ? { resolvedAt: now } : {}),
 			...(status === "open" ? { resolvedAt: null } : {}),
+			...(shouldUnassign ? { assignedTo: null } : {}),
 		})
 		.where(eq(tickets.id, ticketId));
 
@@ -97,7 +104,7 @@ export async function setTicketStatus(
 		await incrementOpenClaimed(ticket.assignedTo);
 	}
 	if (
-		(status === "spam" || status === "trash") &&
+		(status === "spam" || status === "trash" || status === "snoozed") &&
 		ticket.assignedTo &&
 		ticket.status !== "closed" &&
 		ticket.status !== "spam" &&
@@ -118,7 +125,12 @@ export async function setTicketStatus(
 		event: AUDIT_EVENTS[status],
 		actorType: "user",
 		actorId: access.session.user.id,
-		metadata: { status, previousStatus: ticket.status },
+		metadata: {
+			status,
+			previousStatus: ticket.status,
+			previousAssignedTo: ticket.assignedTo,
+			assignedTo: shouldUnassign ? null : ticket.assignedTo,
+		},
 	});
 
 	revalidatePath("/main");

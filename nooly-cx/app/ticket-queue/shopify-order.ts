@@ -55,6 +55,10 @@ export interface Order {
 	fulfillments: OrderFulfillment[];
 	currencyCode: string;
 	cancelledAt: string | null;
+	financialStatus: string | null;
+	refundedAmount: string | null;
+	refunds: Array<{ createdAt: string; amount: number }>;
+	tags: string[];
 }
 
 export function toOrder(order: ShopifyOrder): Order {
@@ -126,6 +130,13 @@ export function toOrder(order: ShopifyOrder): Order {
 		})),
 		currencyCode: order.currencyCode,
 		cancelledAt: order.cancelledAt ? order.cancelledAt.toISOString() : null,
+		financialStatus: order.financialStatus,
+		refundedAmount: order.refundedAmount,
+		refunds: order.refunds.map((refund) => ({
+			createdAt: refund.createdAt.toISOString(),
+			amount: refund.amount,
+		})),
+		tags: order.tags,
 	};
 }
 

@@ -21,6 +21,7 @@ import {
 	ACTION_TYPE_LABELS,
 	TICKET_CATEGORY_LABELS,
 	isActionType,
+	isShopifyResolutionAction,
 	type ActionType,
 } from "./action-types";
 import {
@@ -46,6 +47,7 @@ import {
 	type QueueView,
 	type TicketAssignee,
 	type TicketDetail,
+	type TicketOrderResolution,
 	type TicketOrderSummary,
 	type TicketThreadMessage,
 	isTicketView,
@@ -220,6 +222,76 @@ function parseIncludeShipping(payload: unknown): boolean | null {
 	}
 	const value = (payload as { includeShipping?: unknown }).includeShipping;
 	return typeof value === "boolean" ? value : null;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return {};
+	}
+	return value as Record<string, unknown>;
+}
+
+function asNonEmptyString(value: unknown): string | null {
+	return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function toOrderResolutions(ticketActions: Action[]): TicketOrderResolution[] {
+	const rows: TicketOrderResolution[] = [];
+	for (const action of ticketActions) {
+		if (!isShopifyResolutionAction(action.type)) continue;
+		const executed = Boolean(action.executedAt);
+		const failed = Boolean(action.failureReason) && !executed;
+		if (!executed && !failed) continue;
+
+		const result = asRecord(action.executionResult);
+		const amountRaw = result.refundAmount;
+		const amountNum =
+			typeof amountRaw === "number"
+				? amountRaw
+				: typeof amountRaw === "string"
+					? Number(amountRaw)
+					: NaN;
+		const currency = asNonEmptyString(result.currencyCode) ?? "USD";
+		const amount =
+			action.type === "issue_refund" && Number.isFinite(amountNum)
+				? formatCurrency(amountNum, currency)
+				: null;
+		const replacementOrderName = asNonEmptyString(result.replacementOrderName);
+		const replacementOrderId = asNonEmptyString(result.replacementOrderId);
+		const cancelledOrderName = asNonEmptyString(result.cancelledOrderName);
+		const alreadyCancelled = result.alreadyCancelled === true;
+
+		let summary = ACTION_TYPE_LABELS[action.type];
+		if (action.type === "issue_refund") {
+			summary = amount
+				? `Refunded ${amount} in Shopify`
+				: "Refund issued in Shopify";
+		} else if (action.type === "issue_replacement") {
+			summary = replacementOrderName
+				? `Replacement ${replacementOrderName} created`
+				: "Replacement order created";
+		} else if (action.type === "cancel_order") {
+			const name = cancelledOrderName ?? "the order";
+			summary = alreadyCancelled
+				? `${name} was already cancelled in Shopify`
+				: `Cancelled ${name} in Shopify`;
+		}
+
+		rows.push({
+			id: action.id,
+			type: action.type,
+			status: executed ? "done" : "failed",
+			executedAt: action.executedAt?.toISOString() ?? null,
+			summary,
+			amount,
+			replacementOrderName,
+			replacementAdminUrl: replacementOrderId
+				? shopifyAdminOrderUrl(replacementOrderId)
+				: null,
+			failureReason: action.failureReason ?? null,
+		});
+	}
+	return rows;
 }
 
 function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
@@ -1105,6 +1177,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 				}
 			: null,
 		ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
+		orderResolutions: toOrderResolutions(ticket.actions),
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
 }

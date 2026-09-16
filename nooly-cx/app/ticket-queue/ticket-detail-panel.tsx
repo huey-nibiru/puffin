@@ -6,6 +6,7 @@ import { CustomerProfileCard } from "./customer-profile-card";
 import { CancelOrderCard } from "./cancel-order-card";
 import { DetectedReasonCardClient } from "./detected-reason-card-client";
 import { RefundReplacementCard } from "./refund-replacement-card";
+import { OrderStatusCard } from "./order-status-card";
 import { TheirOrderCard } from "./their-order-card";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import type { TicketAssignee, TicketDetail } from "./queue-types";
@@ -82,6 +83,12 @@ export function TicketDetailPanel({
 							canEdit={canEdit}
 						/>
 					)}
+				</div>
+				<div className="mt-5">
+					<OrderStatusCard
+						orderId={ticket.shopifyOrderId}
+						resolutions={ticket.orderResolutions}
+					/>
 				</div>
 				<div className="mt-5">
 					<TheirOrderCard orderId={ticket.shopifyOrderId} />
