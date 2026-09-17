@@ -11,13 +11,12 @@ import * as schema from "./schema";
 // over HTTP — no new env var needed.
 const pool = new Pool({
 	connectionString: process.env.DATABASE_URL!,
-	// Kept modest deliberately: on Vercel Fluid compute, each warm instance
-	// holds its own pool, and instances can scale out concurrently. A high
-	// per-instance max here multiplies against instance count and can blow
-	// past Neon's total connection limit under load — revisit this number
-	// during the performance-optimization pass once real traffic patterns
-	// are known, rather than guessing higher now.
-	max: 10,
+	// Modest on purpose: each Vercel Fluid instance holds its own pool, so
+	// max here multiplies against instance count against Neon's limit.
+	max: 4,
+	idleTimeoutMillis: 10_000,
+	connectionTimeoutMillis: 8_000,
+	allowExitOnIdle: true,
 });
 
 // Avoid crashing the whole process if an idle client in the pool errors

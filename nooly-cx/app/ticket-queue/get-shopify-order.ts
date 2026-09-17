@@ -11,6 +11,7 @@ export type ShopifyOrderPayload = {
 
 export async function fetchShopifyOrder(
 	orderId: string,
+	bust = false,
 ): Promise<ShopifyOrderPayload | null> {
 	const session = await auth();
 	if (!session?.user) return null;
@@ -18,7 +19,7 @@ export async function fetchShopifyOrder(
 	const trimmed = orderId.trim();
 	if (!trimmed) return null;
 
-	const shopifyOrder = await getOrderById(trimmed);
+	const shopifyOrder = await getOrderById(trimmed, { bust });
 	if (!shopifyOrder) return null;
 
 	return {

@@ -20,10 +20,11 @@ import { useShopifyOrder } from "./use-shopify-order";
 
 type TheirOrderCardProps = {
 	orderId: string | null;
+	refreshKey?: string | null;
 };
 
-export function TheirOrderCard({ orderId }: TheirOrderCardProps) {
-	const { order, adminUrl, isLoading, error } = useShopifyOrder(orderId);
+export function TheirOrderCard({ orderId, refreshKey }: TheirOrderCardProps) {
+	const { order, adminUrl, isLoading, error } = useShopifyOrder(orderId, refreshKey);
 
 	if (!orderId) {
 		return (

@@ -21,22 +21,23 @@ export async function getTicketThreadSnapshot(
 				)
 			: eq(emails.ticketId, ticketId);
 
-	const inbound = await db
-		.select({
-			id: emails.id,
-			receivedAt: emails.receivedAt,
-		})
-		.from(emails)
-		.where(emailFilter);
-
-	const outbound = await db
-		.select({
-			id: replies.id,
-			sentAt: replies.sentAt,
-			createdAt: replies.createdAt,
-		})
-		.from(replies)
-		.where(and(eq(replies.ticketId, ticketId), eq(replies.status, "sent")));
+	const [inbound, outbound] = await Promise.all([
+		db
+			.select({
+				id: emails.id,
+				receivedAt: emails.receivedAt,
+			})
+			.from(emails)
+			.where(emailFilter),
+		db
+			.select({
+				id: replies.id,
+				sentAt: replies.sentAt,
+				createdAt: replies.createdAt,
+			})
+			.from(replies)
+			.where(and(eq(replies.ticketId, ticketId), eq(replies.status, "sent"))),
+	]);
 
 	const times = [
 		...inbound.map((row) => row.receivedAt.getTime()),

@@ -41,6 +41,7 @@ type RefundReplacementCardProps = {
 	customerName: string | null;
 	canEdit: boolean;
 	includeShipping?: boolean | null;
+	refreshKey?: string | null;
 };
 
 const AMOUNT_PATTERN = /^\d*\.?\d{0,2}$/;
@@ -55,9 +56,10 @@ export function RefundReplacementCard({
 	customerName,
 	canEdit,
 	includeShipping: storedIncludeShipping,
+	refreshKey,
 }: RefundReplacementCardProps) {
 	const router = useRouter();
-	const { order, isLoading, error } = useShopifyOrder(orderId);
+	const { order, isLoading, error } = useShopifyOrder(orderId, refreshKey);
 	const [isPending, startTransition] = useTransition();
 	const [mode, setMode] = useState<Mode>(() =>
 		selectedActionType === "issue_replacement" ? "replace" : "refund",

@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { cache } from "react";
 import { db } from "@/db";
-import { actions, tickets, users, type Action, type Ticket } from "@/db/schema";
+import { actions, tickets, users, type Action } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import {
 	findCustomerByEmail,
@@ -35,7 +36,7 @@ import {
 	getLatestMessage,
 } from "./format";
 import { parseTicketRemarks } from "./remarks";
-import { shopifyAdminOrderUrl } from "./shopify-order";
+import { shopifyAdminOrderUrl, toOrder, type Order } from "./shopify-order";
 import {
 	type CustomerLastResolution,
 	type CustomerProfile,
@@ -49,6 +50,7 @@ import {
 	type TicketDetail,
 	type TicketOrderResolution,
 	type TicketOrderSummary,
+	type TicketThreadAttachment,
 	type TicketThreadMessage,
 	isTicketView,
 } from "./queue-types";
@@ -80,7 +82,7 @@ function stripQuotedReplyLines(body: string): string {
 		.trim();
 }
 
-function pickPendingAction(actions: Action[]): Action | null {
+function pickPendingAction<T extends { status: string }>(actions: T[]): T | null {
 	const pending = actions.find((action) => action.status === "pending_approval");
 	return pending ?? actions[0] ?? null;
 }
@@ -89,7 +91,7 @@ function asActionType(value: string | null | undefined): ActionType | null {
 	return value && isActionType(value) ? value : null;
 }
 
-function toQueueStatus(ticket: Ticket, pendingAction: Action | null): QueueStatus {
+function toQueueStatus(pendingAction: { status: string; type: string } | null): QueueStatus {
 	if (pendingAction?.status === "pending_approval") return "needs_you";
 	if (pendingAction?.type === "escalate_to_human") return "needs_you";
 	if (pendingAction?.type === "send_info_reply" || pendingAction?.type === "send_tracking_info") {
@@ -294,7 +296,10 @@ function toOrderResolutions(ticketActions: Action[]): TicketOrderResolution[] {
 	return rows;
 }
 
-function toTags(ticket: Ticket, pendingAction: Action | null): string[] {
+function toTags(
+	ticket: { category: string | null },
+	pendingAction: { type: string } | null,
+): string[] {
 	const tags: string[] = [];
 	if (ticket.category) {
 		tags.push(TICKET_CATEGORY_LABELS[ticket.category] ?? ticket.category);
@@ -319,30 +324,37 @@ const ACTION_TYPE_TAG_LABELS: Partial<Record<ActionType, string>> = {
 };
 
 export async function getAssignableUsers(): Promise<TicketAssignee[]> {
-	return db
+	const { assignableUsers } = await getQueueStaff();
+	return assignableUsers;
+}
+
+export async function getAdminUsers(): Promise<TicketAssignee[]> {
+	const { admins } = await getQueueStaff();
+	return admins;
+}
+
+export const getQueueStaff = cache(async (): Promise<{
+	assignableUsers: TicketAssignee[];
+	admins: TicketAssignee[];
+}> => {
+	const rows = await db
 		.select({
 			id: users.id,
 			name: users.name,
 			email: users.email,
+			role: users.role,
 		})
 		.from(users)
 		.where(inArray(users.status, ["active", "invited"]))
 		.orderBy(asc(users.email));
-}
 
-export async function getAdminUsers(): Promise<TicketAssignee[]> {
-	return db
-		.select({
-			id: users.id,
-			name: users.name,
-			email: users.email,
-		})
-		.from(users)
-		.where(
-			and(eq(users.role, "admin"), inArray(users.status, ["active", "invited"])),
-		)
-		.orderBy(asc(users.email));
-}
+	return {
+		assignableUsers: rows.map(({ id, name, email }) => ({ id, name, email })),
+		admins: rows
+			.filter((row) => row.role === "admin")
+			.map(({ id, name, email }) => ({ id, name, email })),
+	};
+});
 
 export async function getQueueTickets(
 	view: QueueView = "open",
@@ -354,6 +366,16 @@ export async function getQueueTickets(
 	}
 
 	const rows = await db.query.tickets.findMany({
+		columns: {
+			id: true,
+			customerName: true,
+			customerEmail: true,
+			openedAt: true,
+			orderId: true,
+			category: true,
+			status: true,
+			assignedTo: true,
+		},
 		where: (tickets, { and, eq, isNull }) => {
 			if (view === "mine") {
 				return eq(tickets.assignedTo, currentUserId as string);
@@ -365,8 +387,11 @@ export async function getQueueTickets(
 		},
 		orderBy: (tickets, { desc }) => [desc(tickets.updatedAt)],
 		with: {
-			assignee: true,
+			assignee: {
+				columns: { id: true, name: true, email: true },
+			},
 			actions: {
+				columns: { type: true, status: true, createdAt: true },
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
 			},
 		},
@@ -382,7 +407,7 @@ export async function getQueueTickets(
 			customerName: ticket.customerName,
 			customerEmail: ticket.customerEmail,
 			receivedAt: ticket.openedAt.toISOString(),
-			queueStatus: toQueueStatus(ticket, pendingAction),
+			queueStatus: toQueueStatus(pendingAction),
 			assignedTo: ticket.assignee
 				? {
 						id: ticket.assignee.id,
@@ -656,8 +681,8 @@ async function getCustomerProfile(
 ): Promise<CustomerProfile> {
 	const email = customerEmail.toLowerCase();
 
-	const [orders, shopifyCustomer, ticketRows, resolutionRows] = await Promise.all([
-		findOrdersByEmail(email, { first: 50 }).catch((err) => {
+	const [orders, shopifyCustomer, ticketCountRows, resolutionRows] = await Promise.all([
+		findOrdersByEmail(email, { first: 20, detail: "history" }).catch((err) => {
 			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
 			return [] as ShopifyOrder[];
 		}),
@@ -666,7 +691,7 @@ async function getCustomerProfile(
 			return null;
 		}),
 		db
-			.select({ id: tickets.id })
+			.select({ count: sql<number>`count(*)::int` })
 			.from(tickets)
 			.where(sql`lower(${tickets.customerEmail}) = ${email}`),
 		db
@@ -698,7 +723,7 @@ async function getCustomerProfile(
 		customerName,
 		orders,
 		shopifyCustomer,
-		ticketCount: ticketRows.length,
+		ticketCount: ticketCountRows[0]?.count ?? 0,
 		replacementsSent: new Set(replacementRows.map((row) => row.ticketId)).size,
 		resolutionRows,
 	});
@@ -835,6 +860,7 @@ function buildCustomerProfile({
 
 	const recentOrders = [...orders]
 		.sort((a, b) => b.shopifyCreatedAt.getTime() - a.shopifyCreatedAt.getTime())
+		.slice(0, 12)
 		.map((order) => ({
 			id: order.shopifyOrderId,
 			name: order.orderName,
@@ -1017,34 +1043,120 @@ function standingFromRfm(
 	return { label, summary, tone };
 }
 
+const EMAIL_COLUMNS = {
+	id: true,
+	bodyText: true,
+	bodyHtml: true,
+	receivedAt: true,
+} as const;
+
+const ATTACHMENT_COLUMNS = {
+	id: true,
+	emailId: true,
+	s3Bucket: true,
+	s3Key: true,
+	contentType: true,
+	originalFilename: true,
+	createdAt: true,
+} as const;
+
 export async function getTicketDetail(ticketId: string): Promise<TicketDetail | null> {
 	const ticket = await db.query.tickets.findFirst({
+		columns: {
+			id: true,
+			gmailThreadId: true,
+			customerEmail: true,
+			customerName: true,
+			message: true,
+			category: true,
+			status: true,
+			openedAt: true,
+			orderId: true,
+			assignedTo: true,
+			remarks: true,
+		},
 		where: (tickets, { eq }) => eq(tickets.id, ticketId),
 		with: {
-			assignee: true,
+			assignee: {
+				columns: { id: true, name: true, email: true },
+			},
 			actions: {
+				columns: {
+					id: true,
+					type: true,
+					status: true,
+					payload: true,
+					createdAt: true,
+					executedAt: true,
+					executionResult: true,
+					failureReason: true,
+				},
 				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
 			},
 			emails: {
+				columns: EMAIL_COLUMNS,
 				orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
-				with: { attachments: true },
+				with: { attachments: { columns: ATTACHMENT_COLUMNS } },
 			},
 			replies: {
+				columns: {
+					id: true,
+					status: true,
+					bodyText: true,
+					bodyHtml: true,
+					sentAt: true,
+					createdAt: true,
+				},
 				orderBy: (replies, { desc }) => [desc(replies.createdAt)],
 			},
-			attachments: true,
+			attachments: {
+				columns: ATTACHMENT_COLUMNS,
+			},
 		},
 	});
 
 	if (!ticket) return null;
 
 	const pendingAction = pickPendingAction(ticket.actions);
-	const shopifyOrder = ticket.orderId
-		? await getOrderById(ticket.orderId).catch((err) => {
-				console.error("[getTicketDetail] Shopify order lookup failed:", err);
-				return null;
-			})
-		: null;
+	const escalateToUserId =
+		pendingAction?.type === "escalate_to_human"
+			? parseEscalateToUserId(pendingAction.payload)
+			: null;
+	const loadThreadEmails =
+		Boolean(ticket.gmailThreadId) &&
+		!isSyntheticGmailThreadId(ticket.gmailThreadId);
+
+	const [shopifyOrder, escalateTo, threadEmails, customerProfile] =
+		await Promise.all([
+			ticket.orderId
+				? getOrderById(ticket.orderId).catch((err) => {
+						console.error("[getTicketDetail] Shopify order lookup failed:", err);
+						return null;
+					})
+				: Promise.resolve(null),
+			escalateToUserId
+				? db
+						.select({
+							id: users.id,
+							name: users.name,
+							email: users.email,
+						})
+						.from(users)
+						.where(eq(users.id, escalateToUserId))
+						.limit(1)
+						.then((rows) => rows[0] ?? null)
+				: Promise.resolve(null),
+			loadThreadEmails
+				? db.query.emails.findMany({
+						columns: EMAIL_COLUMNS,
+						where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
+						orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+						with: { attachments: { columns: ATTACHMENT_COLUMNS } },
+					})
+				: Promise.resolve([]),
+			getCustomerProfile(ticket.customerEmail, ticket.customerName),
+		]);
+
 	const order = toOrderSummary(shopifyOrder);
 	const orderMatched = Boolean(order);
 	const refundAmount =
@@ -1071,63 +1183,24 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		pendingAction?.type === "issue_refund"
 			? parseIncludeShipping(pendingAction.payload)
 			: null;
-	const escalateToUserId =
-		pendingAction?.type === "escalate_to_human"
-			? parseEscalateToUserId(pendingAction.payload)
-			: null;
-	const escalateTo = escalateToUserId
-		? await db
-				.select({
-					id: users.id,
-					name: users.name,
-					email: users.email,
-				})
-				.from(users)
-				.where(eq(users.id, escalateToUserId))
-				.limit(1)
-				.then((rows) => rows[0] ?? null)
-		: null;
 
-	// Tickets store gmail_thread_id; body_text lives on the originating
-	// emails row (linked via emails.ticket_id, same Gmail thread).
-	let messageBody = stripQuotedReplyLines(ticket.emails[0]?.bodyText ?? "");
-	if (!messageBody) {
-		const threadEmail = await db.query.emails.findFirst({
-			where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
-			orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
-			columns: { bodyText: true },
-		});
-		messageBody = stripQuotedReplyLines(threadEmail?.bodyText ?? "");
+	let inboundEmails = ticket.emails;
+	if (threadEmails.length > 0) {
+		const byId = new Map(inboundEmails.map((email) => [email.id, email]));
+		for (const email of threadEmails) {
+			byId.set(email.id, email);
+		}
+		inboundEmails = [...byId.values()].sort(
+			(a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
+		);
 	}
+
+	let messageBody = stripQuotedReplyLines(inboundEmails[0]?.bodyText ?? "");
 	if (!messageBody) {
 		messageBody = ticket.message ?? "";
 	}
 
-	let inboundEmails = ticket.emails;
-	if (
-		ticket.gmailThreadId &&
-		!isSyntheticGmailThreadId(ticket.gmailThreadId)
-	) {
-		const threadEmails = await db.query.emails.findMany({
-			where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
-			orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
-			with: { attachments: true },
-		});
-		if (threadEmails.length > 0) {
-			const byId = new Map(inboundEmails.map((email) => [email.id, email]));
-			for (const email of threadEmails) {
-				byId.set(email.id, email);
-			}
-			inboundEmails = [...byId.values()].sort(
-				(a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
-			);
-		}
-	}
-
-	const customerProfile = await getCustomerProfile(
-		ticket.customerEmail,
-		ticket.customerName,
-	);
+	const matchedOrder = shopifyOrder ? toOrder(shopifyOrder) : null;
 
 	return {
 		id: ticket.id,
@@ -1151,6 +1224,8 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		customerProfile,
 		order,
 		shopifyOrderId: ticket.orderId ?? null,
+		shopifyOrder: matchedOrder,
+		shopifyAdminUrl: ticket.orderId ? shopifyAdminOrderUrl(ticket.orderId) : null,
 		category: ticket.category,
 		approvalOutcome: toApprovalOutcome(
 			asActionType(pendingAction?.type),
@@ -1177,7 +1252,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 				}
 			: null,
 		ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
-		orderResolutions: toOrderResolutions(ticket.actions),
+		orderResolutions: toOrderResolutions(ticket.actions as Action[]),
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
 }
@@ -1225,22 +1300,41 @@ async function toThreadMessages(
 	openedAt: Date,
 ): Promise<TicketThreadMessage[]> {
 	const messages: TicketThreadMessage[] = [];
+	const filesToSign = [
+		...inboundEmails.flatMap((email) => email.attachments ?? []),
+		...outboundAttachments,
+	];
+	const signedUrls = new Map<string, string | null>(
+		await Promise.all(
+			filesToSign.map(async (file) => {
+				const url = await getObjectUrl(file.s3Bucket, file.s3Key).catch((err) => {
+					console.error("[toThreadMessages] failed to sign attachment URL:", err);
+					return null;
+				});
+				return [file.id, url] as const;
+			}),
+		),
+	);
+
+	function toAttachment(file: {
+		id: string;
+		s3Key: string;
+		contentType: string;
+		originalFilename: string | null;
+	}): TicketThreadAttachment {
+		return {
+			id: file.id,
+			filename: file.originalFilename || file.s3Key.split("/").pop() || "attachment",
+			contentType: file.contentType,
+			url: signedUrls.get(file.id) ?? null,
+		};
+	}
 
 	for (const email of inboundEmails) {
 		const body =
 			getLatestMessage(email.bodyText) ||
 			stripQuotedReplyLines(email.bodyText ?? "");
-		const fileAttachments = await Promise.all(
-			(email.attachments ?? []).map(async (file) => ({
-				id: file.id,
-				filename: file.originalFilename || file.s3Key.split("/").pop() || "attachment",
-				contentType: file.contentType,
-				url: await getObjectUrl(file.s3Bucket, file.s3Key).catch((err) => {
-					console.error("[toThreadMessages] failed to sign attachment URL:", err);
-					return null;
-				}),
-			})),
-		);
+		const fileAttachments = (email.attachments ?? []).map(toAttachment);
 		const html = email.bodyHtml ? stripQuotedHtml(email.bodyHtml) : "";
 		if (!body && !html && fileAttachments.length === 0) continue;
 		messages.push({
@@ -1274,17 +1368,7 @@ async function toThreadMessages(
 		});
 		for (const file of replyFiles) usedOutbound.add(file.id);
 
-		const fileAttachments = await Promise.all(
-			replyFiles.map(async (file) => ({
-				id: file.id,
-				filename: file.originalFilename || file.s3Key.split("/").pop() || "attachment",
-				contentType: file.contentType,
-				url: await getObjectUrl(file.s3Bucket, file.s3Key).catch((err) => {
-					console.error("[toThreadMessages] failed to sign outbound attachment URL:", err);
-					return null;
-				}),
-			})),
-		);
+		const fileAttachments = replyFiles.map(toAttachment);
 
 		const body = reply.bodyText?.trim() ?? "";
 		if (!body && fileAttachments.length === 0) continue;

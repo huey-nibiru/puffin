@@ -12,12 +12,14 @@ import { useShopifyOrder } from "./use-shopify-order";
 type OrderStatusCardProps = {
 	orderId: string | null;
 	resolutions: TicketOrderResolution[];
+	refreshKey?: string | null;
 };
 
-export function OrderStatusCard({ orderId, resolutions }: OrderStatusCardProps) {
-	const refreshKey = resolutions
-		.map((row) => row.executedAt ?? row.id)
-		.join("|");
+export function OrderStatusCard({
+	orderId,
+	resolutions,
+	refreshKey,
+}: OrderStatusCardProps) {
 	const { order, adminUrl, isLoading, error } = useShopifyOrder(
 		orderId,
 		refreshKey,

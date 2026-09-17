@@ -1,3 +1,4 @@
+import { createTtlCache } from "@/lib/ttl-cache";
 import { shopifyGraphQL } from "./client";
 
 const CUSTOMER_BY_EMAIL = `#graphql
@@ -401,46 +402,50 @@ async function searchCustomers(options: {
 	};
 }
 
+const customerByEmailCache = createTtlCache<ShopifyCustomer | null>(20_000);
+
 export async function findCustomerByEmail(
 	email: string,
 ): Promise<ShopifyCustomer | null> {
 	const trimmed = email.trim().toLowerCase();
 	if (!trimmed) return null;
 
-	const data = await shopifyGraphQL<{ customer: ShopifyCustomerNode | null }>(
-		CUSTOMER_BY_EMAIL,
-		{ identifier: { emailAddress: trimmed } },
-	);
+	return customerByEmailCache.get(trimmed, async () => {
+		const data = await shopifyGraphQL<{ customer: ShopifyCustomerNode | null }>(
+			CUSTOMER_BY_EMAIL,
+			{ identifier: { emailAddress: trimmed } },
+		);
 
-	const node = data.customer;
-	if (!node) return null;
+		const node = data.customer;
+		if (!node) return null;
 
-	return {
-		firstName: node.firstName?.trim() || null,
-		lastName: node.lastName?.trim() || null,
-		displayName: node.displayName?.trim() || null,
-		createdAt: node.createdAt ? new Date(node.createdAt) : null,
-		note: node.note?.trim() || null,
-		tags: node.tags ?? [],
-		numberOfOrders: parseCount(node.numberOfOrders),
-		amountSpent: parseAmount(node.amountSpent?.amount),
-		currencyCode: node.amountSpent?.currencyCode ?? null,
-		productSubscriberStatus: node.productSubscriberStatus?.toLowerCase() ?? null,
-		phone: node.defaultPhoneNumber?.phoneNumber ?? null,
-		defaultAddress: node.defaultAddress
-			? {
-					address1: node.defaultAddress.address1?.trim() || null,
-					address2: node.defaultAddress.address2?.trim() || null,
-					city: node.defaultAddress.city?.trim() || null,
-					provinceCode: node.defaultAddress.provinceCode?.trim() || null,
-					zip: node.defaultAddress.zip?.trim() || null,
-				}
-			: null,
-		lastOrderName: node.lastOrder?.name ?? null,
-		lastOrderAt: node.lastOrder?.createdAt
-			? new Date(node.lastOrder.createdAt)
-			: null,
-		predictedSpendTier: node.statistics?.predictedSpendTier?.toLowerCase() ?? null,
-		rfmGroup: node.statistics?.rfmGroup ?? null,
-	};
+		return {
+			firstName: node.firstName?.trim() || null,
+			lastName: node.lastName?.trim() || null,
+			displayName: node.displayName?.trim() || null,
+			createdAt: node.createdAt ? new Date(node.createdAt) : null,
+			note: node.note?.trim() || null,
+			tags: node.tags ?? [],
+			numberOfOrders: parseCount(node.numberOfOrders),
+			amountSpent: parseAmount(node.amountSpent?.amount),
+			currencyCode: node.amountSpent?.currencyCode ?? null,
+			productSubscriberStatus: node.productSubscriberStatus?.toLowerCase() ?? null,
+			phone: node.defaultPhoneNumber?.phoneNumber ?? null,
+			defaultAddress: node.defaultAddress
+				? {
+						address1: node.defaultAddress.address1?.trim() || null,
+						address2: node.defaultAddress.address2?.trim() || null,
+						city: node.defaultAddress.city?.trim() || null,
+						provinceCode: node.defaultAddress.provinceCode?.trim() || null,
+						zip: node.defaultAddress.zip?.trim() || null,
+					}
+				: null,
+			lastOrderName: node.lastOrder?.name ?? null,
+			lastOrderAt: node.lastOrder?.createdAt
+				? new Date(node.lastOrder.createdAt)
+				: null,
+			predictedSpendTier: node.statistics?.predictedSpendTier?.toLowerCase() ?? null,
+			rfmGroup: node.statistics?.rfmGroup ?? null,
+		};
+	});
 }

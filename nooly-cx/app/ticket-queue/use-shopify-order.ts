@@ -1,8 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { fetchShopifyOrder } from "./get-shopify-order";
+import { useEffect, useRef, useState } from "react";
+import { fetchShopifyOrder, type ShopifyOrderPayload } from "./get-shopify-order";
 import type { Order } from "./shopify-order";
+import { createTtlCache } from "@/lib/ttl-cache";
+
+const orderCache = createTtlCache<ShopifyOrderPayload | null>(20_000);
+
+export function seedShopifyOrderCache(
+	orderId: string | null | undefined,
+	payload: ShopifyOrderPayload | null,
+) {
+	const id = orderId?.trim();
+	if (!id || !payload) return;
+	orderCache.set(id, payload);
+}
 
 export function useShopifyOrder(
 	orderId: string | null | undefined,
@@ -13,13 +25,15 @@ export function useShopifyOrder(
 	isLoading: boolean;
 	error: string | null;
 } {
-	const [order, setOrder] = useState<Order | null>(null);
-	const [adminUrl, setAdminUrl] = useState<string | null>(null);
-	const [isLoading, setIsLoading] = useState(Boolean(orderId?.trim()));
+	const id = orderId?.trim() ?? "";
+	const cached = id ? orderCache.peek(id) : undefined;
+	const [order, setOrder] = useState<Order | null>(cached?.order ?? null);
+	const [adminUrl, setAdminUrl] = useState<string | null>(cached?.adminUrl ?? null);
+	const [isLoading, setIsLoading] = useState(Boolean(id) && !cached);
 	const [error, setError] = useState<string | null>(null);
+	const lastRefreshKey = useRef(refreshKey);
 
 	useEffect(() => {
-		const id = orderId?.trim() ?? "";
 		if (!id) {
 			setOrder(null);
 			setAdminUrl(null);
@@ -28,11 +42,23 @@ export function useShopifyOrder(
 			return;
 		}
 
+		const bust = lastRefreshKey.current !== refreshKey;
+		lastRefreshKey.current = refreshKey;
+		const hit = !bust ? orderCache.peek(id) : undefined;
+		if (hit) {
+			setOrder(hit.order);
+			setAdminUrl(hit.adminUrl);
+			setError(hit ? null : "This Shopify order could not be loaded.");
+			setIsLoading(false);
+			return;
+		}
+
 		let cancelled = false;
 		setIsLoading(true);
 		setError(null);
 
-		fetchShopifyOrder(id)
+		orderCache
+			.get(id, () => fetchShopifyOrder(id, bust), { bust })
 			.then((payload) => {
 				if (cancelled) return;
 				setOrder(payload?.order ?? null);
@@ -56,7 +82,7 @@ export function useShopifyOrder(
 		return () => {
 			cancelled = true;
 		};
-	}, [orderId, refreshKey]);
+	}, [id, refreshKey]);
 
 	return { order, adminUrl, isLoading, error };
 }

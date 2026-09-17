@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import type { gmail_v1 } from "googleapis";
 
 function requireEnv(name: string): string {
 	const value = process.env[name];
@@ -8,13 +9,16 @@ function requireEnv(name: string): string {
 	return value;
 }
 
+let cachedClient: gmail_v1.Gmail | null = null;
+
 export function getGmailClient() {
-	const clientId = requireEnv("GOOGLE_CLIENT_ID");
-	const clientSecret = requireEnv("GOOGLE_CLIENT_SECRET");
-	const refreshToken = requireEnv("GOOGLE_GMAIL_REFRESH_TOKEN");
+	if (cachedClient) return cachedClient;
 
-	const oauth2 = new google.auth.OAuth2(clientId, clientSecret);
-	oauth2.setCredentials({ refresh_token: refreshToken });
-
-	return google.gmail({ version: "v1", auth: oauth2 });
+	const oauth2 = new google.auth.OAuth2(
+		requireEnv("GOOGLE_CLIENT_ID"),
+		requireEnv("GOOGLE_CLIENT_SECRET"),
+	);
+	oauth2.setCredentials({ refresh_token: requireEnv("GOOGLE_GMAIL_REFRESH_TOKEN") });
+	cachedClient = google.gmail({ version: "v1", auth: oauth2 });
+	return cachedClient;
 }

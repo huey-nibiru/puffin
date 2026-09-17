@@ -1,3 +1,4 @@
+import { createTtlCache } from "@/lib/ttl-cache";
 import { shopifyGraphQL } from "./client";
 
 const ORDER_FIELDS = `#graphql
@@ -54,6 +55,57 @@ const ORDERS_BY_QUERY = `#graphql
       edges {
         node {
           ${ORDER_FIELDS}
+        }
+      }
+    }
+  }
+`;
+
+/** Enough for the customer-profile sidebar; skips images, attributes, fulfillments. */
+const ORDER_HISTORY_FIELDS = `#graphql
+  id
+  name
+  email
+  phone
+  displayFinancialStatus
+  displayFulfillmentStatus
+  createdAt
+  cancelledAt
+  totalPriceSet { shopMoney { amount currencyCode } }
+  totalRefundedSet { shopMoney { amount } }
+  refunds(first: 8) {
+    createdAt
+    totalRefundedSet { shopMoney { amount } }
+  }
+  tags
+  risk {
+    recommendation
+  }
+  shippingAddress {
+    address1
+    address2
+    city
+    provinceCode
+    zip
+  }
+  lineItems(first: 25) {
+    edges {
+      node {
+        name
+        quantity
+        originalUnitPriceSet { shopMoney { amount currencyCode } }
+        discountedTotalSet { shopMoney { amount currencyCode } }
+      }
+    }
+  }
+`;
+
+const ORDERS_BY_QUERY_HISTORY = `#graphql
+  query OrdersByQueryHistory($first: Int!, $query: String!) {
+    orders(first: $first, query: $query, sortKey: CREATED_AT, reverse: true) {
+      edges {
+        node {
+          ${ORDER_HISTORY_FIELDS}
         }
       }
     }
@@ -156,6 +208,9 @@ export type ShopifyOrder = {
 	riskRecommendation: string | null;
 	fulfillments: ShopifyFulfillment[];
 };
+
+const orderByIdCache = createTtlCache<ShopifyOrder | null>(20_000);
+const ordersByEmailCache = createTtlCache<ShopifyOrder[]>(20_000);
 
 interface ShopifyTrackingInfoNode {
 	company: string | null;
@@ -320,32 +375,41 @@ export function toOrderGid(shopifyOrderId: string): string {
  */
 export async function findOrdersByEmail(
 	email: string,
-	options: { first?: number } = {},
+	options: { first?: number; detail?: "full" | "history" } = {},
 ): Promise<ShopifyOrder[]> {
 	const trimmed = email.trim().toLowerCase();
 	if (!trimmed) return [];
 
 	const first = options.first ?? 25;
-	const data = await shopifyGraphQL<{
-		orders: { edges: { node: ShopifyOrderNode }[] };
-	}>(ORDERS_BY_QUERY, {
-		first,
-		query: `email:"${escapeSearchValue(trimmed)}" status:any`,
-	});
+	const detail = options.detail ?? "full";
+	return ordersByEmailCache.get(`${detail}:${first}:${trimmed}`, async () => {
+		const data = await shopifyGraphQL<{
+			orders: { edges: { node: ShopifyOrderNode }[] };
+		}>(detail === "history" ? ORDERS_BY_QUERY_HISTORY : ORDERS_BY_QUERY, {
+			first,
+			query: `email:"${escapeSearchValue(trimmed)}" status:any`,
+		});
 
-	return (data.orders?.edges ?? []).map((e) => mapOrderNode(e.node));
+		return (data.orders?.edges ?? []).map((e) => mapOrderNode(e.node));
+	});
 }
 
 export async function getOrderById(
 	shopifyOrderId: string,
+	options?: { bust?: boolean },
 ): Promise<ShopifyOrder | null> {
 	const trimmed = shopifyOrderId.trim();
 	if (!trimmed) return null;
 
-	const data = await shopifyGraphQL<{ order: ShopifyOrderNode | null }>(
-		ORDER_BY_ID,
-		{ id: toOrderGid(trimmed) },
+	return orderByIdCache.get(
+		trimmed,
+		async () => {
+			const data = await shopifyGraphQL<{ order: ShopifyOrderNode | null }>(
+				ORDER_BY_ID,
+				{ id: toOrderGid(trimmed) },
+			);
+			return data.order ? mapOrderNode(data.order) : null;
+		},
+		{ bust: options?.bust },
 	);
-
-	return data.order ? mapOrderNode(data.order) : null;
 }

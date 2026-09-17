@@ -14,6 +14,7 @@ type CancelOrderCardProps = {
 	actionId: string | null;
 	orderId: string | null;
 	canEdit: boolean;
+	refreshKey?: string | null;
 };
 
 export function CancelOrderCard({
@@ -21,9 +22,10 @@ export function CancelOrderCard({
 	actionId,
 	orderId,
 	canEdit,
+	refreshKey,
 }: CancelOrderCardProps) {
 	const router = useRouter();
-	const { order, isLoading, error } = useShopifyOrder(orderId);
+	const { order, isLoading, error } = useShopifyOrder(orderId, refreshKey);
 	const [isPending, startTransition] = useTransition();
 	const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
 	const [statusMessage, setStatusMessage] = useState<string | null>(null);

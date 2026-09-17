@@ -10,6 +10,7 @@ import { OrderStatusCard } from "./order-status-card";
 import { TheirOrderCard } from "./their-order-card";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import type { TicketAssignee, TicketDetail } from "./queue-types";
+import { seedShopifyOrderCache } from "./use-shopify-order";
 
 type TicketDetailPanelProps = {
 	ticket: TicketDetail;
@@ -22,6 +23,16 @@ export function TicketDetailPanel({
 	admins,
 	canEdit,
 }: TicketDetailPanelProps) {
+	seedShopifyOrderCache(
+		ticket.shopifyOrderId,
+		ticket.shopifyOrder
+			? { order: ticket.shopifyOrder, adminUrl: ticket.shopifyAdminUrl }
+			: null,
+	);
+	const orderRefreshKey = ticket.orderResolutions
+		.map((row) => row.executedAt ?? row.id)
+		.join("|");
+
 	return (
 		<aside className="flex h-full min-h-0 w-[380px] shrink-0 flex-col overflow-clip border-l border-zinc-200 bg-[#f2f3ef]">
 			<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
@@ -69,6 +80,7 @@ export function TicketDetailPanel({
 							actionId={ticket.actionId}
 							orderId={ticket.shopifyOrderId}
 							canEdit={canEdit}
+							refreshKey={orderRefreshKey}
 						/>
 					) : (
 						<RefundReplacementCard
@@ -81,6 +93,7 @@ export function TicketDetailPanel({
 							orderId={ticket.shopifyOrderId}
 							customerName={ticket.customerName ?? ticket.customerProfile.name}
 							canEdit={canEdit}
+							refreshKey={orderRefreshKey}
 						/>
 					)}
 				</div>
@@ -88,10 +101,14 @@ export function TicketDetailPanel({
 					<OrderStatusCard
 						orderId={ticket.shopifyOrderId}
 						resolutions={ticket.orderResolutions}
+						refreshKey={orderRefreshKey}
 					/>
 				</div>
 				<div className="mt-5">
-					<TheirOrderCard orderId={ticket.shopifyOrderId} />
+					<TheirOrderCard
+						orderId={ticket.shopifyOrderId}
+						refreshKey={orderRefreshKey}
+					/>
 				</div>
 				<CustomerProfileCard profile={ticket.customerProfile} />
 			</div>
