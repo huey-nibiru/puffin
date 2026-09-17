@@ -15,8 +15,10 @@ function getHeader(
 	headers: gmail_v1.Schema$MessagePartHeader[] | undefined,
 	name: string,
 ): string | undefined {
-	return headers?.find((header) => header.name?.toLowerCase() === name.toLowerCase())
-		?.value;
+	return (
+		headers?.find((header) => header.name?.toLowerCase() === name.toLowerCase())
+			?.value ?? undefined
+	);
 }
 
 function isAttachmentPart(part: gmail_v1.Schema$MessagePart): boolean {

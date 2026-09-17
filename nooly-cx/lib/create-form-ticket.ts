@@ -72,10 +72,11 @@ export async function createFormTicket(
 	else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
 		fields.customerEmail = "That email doesn't look right.";
 	}
-	if (!isCategory(input.category)) fields.category = "Pick a category.";
+	const category = isCategory(input.category) ? input.category : null;
+	if (!category) fields.category = "Pick a category.";
 	if (!message) fields.message = "Tell us what happened.";
 
-	if (Object.keys(fields).length > 0) {
+	if (!category || Object.keys(fields).length > 0) {
 		return {
 			ok: false,
 			status: 400,
@@ -98,7 +99,7 @@ export async function createFormTicket(
 				customerEmail,
 				customerName,
 				message: storedMessage,
-				category: input.category,
+				category,
 				orderId,
 				openedAt: new Date(),
 			})

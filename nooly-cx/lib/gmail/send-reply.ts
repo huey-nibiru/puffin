@@ -36,7 +36,11 @@ export function isSyntheticGmailThreadId(threadId: string): boolean {
 }
 
 function isRealGmailThreadId(threadId: string | null | undefined): threadId is string {
-	return Boolean(threadId) && !isSyntheticGmailThreadId(threadId);
+	return (
+		typeof threadId === "string" &&
+		threadId.length > 0 &&
+		!isSyntheticGmailThreadId(threadId)
+	);
 }
 
 function isInvalidThreadError(error: unknown): boolean {

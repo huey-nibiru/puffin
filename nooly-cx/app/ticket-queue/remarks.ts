@@ -11,7 +11,7 @@ export function parseTicketRemarks(
 
 	return raw
 		.split(ENTRY_SEPARATOR)
-		.map((chunk, index) => {
+		.map((chunk, index): TicketRemark | null => {
 			const trimmed = chunk.trim();
 			if (!trimmed) return null;
 			const match = HEADER_PREFIX.exec(trimmed);
