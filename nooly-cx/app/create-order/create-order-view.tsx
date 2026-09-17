@@ -26,6 +26,8 @@ export function CreateOrderView() {
 	const [stockUp, setStockUp] = useState(false);
 	const [firstShipDate, setFirstShipDate] = useState(todayIsoDate);
 	const [status, setStatus] = useState<string | null>(null);
+	const [orderUrl, setOrderUrl] = useState<string | null>(null);
+	const [copied, setCopied] = useState(false);
 	const [isPending, startTransition] = useTransition();
 
 	const bottleCount = useMemo(
@@ -43,6 +45,7 @@ export function CreateOrderView() {
 			[productId]: Math.max(0, next),
 		}));
 		setStatus(null);
+		setOrderUrl(null);
 	}
 
 	function handleCreateLink() {
@@ -57,8 +60,7 @@ export function CreateOrderView() {
 					quantity: quantities[product.id] ?? 0,
 					unitPrice: product.price,
 					kind: product.kind,
-					shopifyProductId: product.shopifyProductId,
-					shopifyVariantId: product.shopifyVariantId,
+					shopifyHandle: product.shopifyHandle,
 				}),
 			),
 			stockUp,
@@ -72,10 +74,33 @@ export function CreateOrderView() {
 		};
 
 		setStatus(null);
+		setOrderUrl(null);
+		setCopied(false);
 		startTransition(async () => {
-			const result = await createOrderLink(draft);
-			setStatus(result.message);
+			try {
+				const result = await createOrderLink(draft);
+				setStatus(result.message);
+				setOrderUrl(result.url);
+			} catch (err) {
+				setOrderUrl(null);
+				setStatus(
+					err instanceof Error
+						? err.message
+						: "Could not create the order link.",
+				);
+			}
 		});
+	}
+
+	async function copyOrderUrl() {
+		if (!orderUrl) return;
+		try {
+			await navigator.clipboard.writeText(orderUrl);
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 1500);
+		} catch {
+			setCopied(false);
+		}
 	}
 
 	return (
@@ -133,6 +158,7 @@ export function CreateOrderView() {
 								onClick={() => {
 									setStockUp((on) => !on);
 									setStatus(null);
+									setOrderUrl(null);
 								}}
 								className={`mt-2 flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
 									stockUp
@@ -167,7 +193,11 @@ export function CreateOrderView() {
 									<input
 										type="date"
 										value={firstShipDate}
-										onChange={(event) => setFirstShipDate(event.target.value)}
+										onChange={(event) => {
+											setFirstShipDate(event.target.value);
+											setStatus(null);
+											setOrderUrl(null);
+										}}
 										className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-black outline-none focus:border-zinc-400"
 									/>
 								</label>
@@ -237,8 +267,31 @@ export function CreateOrderView() {
 								className="w-full rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-40">
 								{isPending ? "Creating link…" : "Create order link"}
 							</button>
+							{orderUrl && (
+								<div className="mt-3 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3">
+									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+										{stockUp ? "Recharge checkout" : "Shopify checkout"}
+									</p>
+									<a
+										href={orderUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="mt-1 block break-all text-[13px] font-medium leading-relaxed text-black underline decoration-zinc-300 underline-offset-2 hover:decoration-black">
+										{orderUrl}
+									</a>
+									<button
+										type="button"
+										onClick={copyOrderUrl}
+										className="mt-2 text-[12px] font-medium text-zinc-500 hover:text-black">
+										{copied ? "Copied" : "Copy link"}
+									</button>
+								</div>
+							)}
 							{status && (
-								<p className="mt-3 text-[13px] leading-relaxed text-zinc-600">
+								<p
+									className={`mt-3 text-[13px] leading-relaxed ${
+										orderUrl ? "text-zinc-600" : "text-red-700"
+									}`}>
 									{status}
 								</p>
 							)}

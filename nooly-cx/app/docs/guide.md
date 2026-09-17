@@ -208,7 +208,7 @@ Use **Create order** when you need a checkout link for replacement bottles, extr
 
 1. Set quantities for each product.
 2. Optionally turn on **stock up** and pick the first ship date for a subscription-style order.
-3. Create the link and send it to the customer in your reply.
+3. Create the link. The Shopify checkout URL appears below the button — copy it into your reply. Turn on **Auto-ship** to send a Recharge subscription checkout (every 3 months) instead of a one-time draft.
 
 ---
 

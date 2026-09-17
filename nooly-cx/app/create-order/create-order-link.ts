@@ -1,6 +1,11 @@
 "use server";
 
 import { auth } from "@/lib/auth";
+import {
+	buildRechargeCheckoutUrl,
+	createDraftOrderInvoiceUrl,
+	resolveCheckoutLines,
+} from "@/lib/shopify/create-order";
 
 export type OrderLinkItem = {
 	id: string;
@@ -9,8 +14,7 @@ export type OrderLinkItem = {
 	quantity: number;
 	unitPrice: number;
 	kind: "flavor" | "pump";
-	shopifyProductId: string | null;
-	shopifyVariantId: string | null;
+	shopifyHandle: string;
 };
 
 export type OrderLinkDraft = {
@@ -28,14 +32,16 @@ export type OrderLinkDraft = {
 export type CreateOrderLinkResult = {
 	url: string | null;
 	message: string;
-	draft: OrderLinkDraft;
+	kind: "one_time" | "subscription" | null;
 };
 
-/**
- * Builds a customer checkout / draft-order URL.
- * Shopify Admin API wiring goes here — the draft payload is already shaped
- * for line items, selling plan (Stock Up / every 3 months), and pump add-on.
- */
+function draftNote(draft: OrderLinkDraft): string {
+	const items = draft.items
+		.map((item) => `${item.name} × ${item.quantity}`)
+		.join(", ");
+	return `Created from Nooly CX\n${items}`;
+}
+
 export async function createOrderLink(
 	draft: OrderLinkDraft,
 ): Promise<CreateOrderLinkResult> {
@@ -44,11 +50,64 @@ export async function createOrderLink(
 		throw new Error("Unauthorized");
 	}
 
-	// TODO: create a Shopify draft order or checkout from `draft` and return its invoice URL.
-	return {
-		url: null,
-		draft,
-		message:
-			"Shopify is not connected yet. This order draft is ready to turn into a customer link once the store is linked.",
-	};
+	const items = draft.items.filter((item) => item.quantity > 0);
+	if (!items.length) {
+		return {
+			url: null,
+			kind: null,
+			message: "Add at least one product before creating a link.",
+		};
+	}
+
+	try {
+		const lines = await resolveCheckoutLines(
+			items.map((item) => ({
+				name: item.name,
+				quantity: item.quantity,
+				kind: item.kind,
+				shopifyHandle: item.shopifyHandle,
+			})),
+		);
+
+		const flavors = lines.filter((line) => line.kind === "flavor");
+		const useSubscription = draft.stockUp && flavors.length > 0;
+
+		if (useSubscription) {
+			const missingPlan = flavors.find((line) => !line.sellingPlanId);
+			if (missingPlan) {
+				return {
+					url: null,
+					kind: null,
+					message: `${missingPlan.name} is not set up for Recharge auto-ship in Shopify.`,
+				};
+			}
+
+			const url = buildRechargeCheckoutUrl(lines, {
+				firstShipDate: draft.firstShipDate,
+			});
+			return {
+				url,
+				kind: "subscription",
+				message:
+					"Recharge auto-ship (every 3 months) is selected. Send this checkout link to the customer.",
+			};
+		}
+
+		const { url, name } = await createDraftOrderInvoiceUrl(lines, {
+			note: draftNote(draft),
+		});
+		const pumpOnlyWithStockUp = draft.stockUp && flavors.length === 0;
+		return {
+			url,
+			kind: "one_time",
+			message: pumpOnlyWithStockUp
+				? `Shopify draft ${name} is ready. Auto-ship was skipped because the pump is not a Recharge subscription.`
+				: `Shopify draft ${name} is ready. Send this checkout link to the customer.`,
+		};
+	} catch (err) {
+		const message =
+			err instanceof Error ? err.message : "Could not create the order link.";
+		console.error("[createOrderLink]", err);
+		return { url: null, kind: null, message };
+	}
 }

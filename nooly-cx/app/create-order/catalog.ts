@@ -28,9 +28,8 @@ export type CatalogProduct = {
 	price: number;
 	image: StaticImageData;
 	imageFile: string;
-	/** Fill in when the Shopify catalog is connected. */
-	shopifyProductId: string | null;
-	shopifyVariantId: string | null;
+	/** Shopify product handle used to resolve the live variant. */
+	shopifyHandle: string;
 };
 
 export const FLAVORS: CatalogProduct[] = [
@@ -42,8 +41,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: almondCroissant,
 		imageFile: "Almond_Croissant.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "almond-syrup",
 	},
 	{
 		id: "blueberry-pancake",
@@ -53,8 +51,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: blueberryPancake,
 		imageFile: "Blueberry_Pancake.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "blueberry-coffee-syrup",
 	},
 	{
 		id: "cinnamon-roll",
@@ -64,8 +61,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: cinnamonRoll,
 		imageFile: "Cinnamon_Roll.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "cinnamon-syrup",
 	},
 	{
 		id: "classic-vanilla",
@@ -75,8 +71,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: classicVanilla,
 		imageFile: "Classic_Vanilla.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "classic-vanilla-syrup",
 	},
 	{
 		id: "cookie-butter",
@@ -86,8 +81,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: cookieButter,
 		imageFile: "Cookue_Butter_Syrup.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "cookie-butter-syrup",
 	},
 	{
 		id: "dulce-de-leche",
@@ -97,8 +91,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: dulceDeLeche,
 		imageFile: "Dulce_de_Leche.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "dulce-de-leche-syrup",
 	},
 	{
 		id: "peach-cobble",
@@ -108,8 +101,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: peachCobble,
 		imageFile: "Peach_Cobble.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "peach-cobbler-syrup",
 	},
 	{
 		id: "salted-pistachio",
@@ -119,8 +111,7 @@ export const FLAVORS: CatalogProduct[] = [
 		price: FLAVOR_PRICE,
 		image: saltedPistachio,
 		imageFile: "Salted_Pistachio.png",
-		shopifyProductId: null,
-		shopifyVariantId: null,
+		shopifyHandle: "salted-pistachio-coffee-syrup",
 	},
 ];
 
@@ -132,8 +123,7 @@ export const SYRUP_PUMP: CatalogProduct = {
 	price: PUMP_PRICE,
 	image: syrupPump,
 	imageFile: "syrup_pump.avif",
-	shopifyProductId: null,
-	shopifyVariantId: null,
+	shopifyHandle: "syrup-pump",
 };
 
 export const CATALOG: CatalogProduct[] = [...FLAVORS, SYRUP_PUMP];

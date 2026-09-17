@@ -10,6 +10,10 @@ if (!shopDomain || !clientId || !clientSecret) {
 	);
 }
 
+export function getShopifyShopDomain(): string {
+	return shopDomain!;
+}
+
 const tokenEndpoint = `https://${shopDomain}/admin/oauth/access_token`;
 const graphqlEndpoint = `https://${shopDomain}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`;
 
