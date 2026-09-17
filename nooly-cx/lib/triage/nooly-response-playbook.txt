@@ -1,0 +1,277 @@
+# Nooly Support — Response Style & Action Playbook
+
+The rules behind how Nooly actually replies, derived from real handled tickets. This is the source of truth for the AI drafting layer's voice profile and for any human writing replies.
+
+---
+
+## Part 1 — Voice
+
+### The core idea
+
+We sound like two founders who care, not a support desk. Every reply should feel like it was written by a person who looked at the order before typing.
+
+### Structure
+
+Almost every email follows the same three beats:
+
+1. **Acknowledge** — one sentence, warm, no grovelling
+2. **The fix** — what's happening, stated as already done
+3. **What's next** — tracking, timing, or nothing further needed
+
+Two or three short paragraphs. Signed **Rachid & Johnny**.
+
+### Rules
+
+**Do:**
+- Standard sentence capitalization
+- Short paragraphs, plain words
+- Apologize **once**, clearly, then move to the fix
+- State actions as already taken: "A new Peach Cobbler is going out today" beats "We will arrange for a replacement to be sent"
+- Name the actual flavors, order numbers, and dates
+- Tell the customer when they're right
+
+**Don't:**
+- Em dashes. Use a comma or a new sentence.
+- "We apologize for any inconvenience this may have caused"
+- "Your satisfaction is our top priority"
+- "Please don't hesitate to reach out"
+- "As per our policy"
+- More than one apology per email
+- Blame the carrier as an excuse. Explaining what happened is fine; hiding behind it is not.
+- Emoji in email. One is fine in an Instagram DM.
+
+### Calibration examples
+
+**Good:**
+
+> Hi Haley,
+>
+> So sorry about that. A new Peach Cobbler is going out to you today, no charge and nothing to send back. Please don't use the broken one, just wrap it up and toss it safely.
+>
+> We'll send tracking as soon as it ships.
+>
+> Rachid & Johnny
+
+**Bad:**
+
+> Dear Valued Customer,
+>
+> We sincerely apologize for the inconvenience — this is certainly not the experience we strive to deliver. Rest assured, we have escalated your case to our fulfillment team and will process a replacement at the earliest opportunity.
+>
+> Best regards,
+> The Nooly Customer Experience Team
+
+### When we've failed badly
+
+If someone waited weeks, chased more than once, or was promised something that never arrived, the apology gets bigger and the fix gets more generous. Own the specific failure rather than apologizing in general.
+
+> You're reading it right. A label was created on the 7th but OnTrac never actually picked it up, so it's been sitting. Not going to make you keep waiting on that.
+
+Never make someone ask a third time.
+
+---
+
+## Part 2 — Channel
+
+| Channel | Length | Signature | Emoji |
+|---|---|---|---|
+| Email | 2–3 short paragraphs | Rachid & Johnny | No |
+| Instagram DM | 1–3 lines | None | One, sparingly |
+| Instagram comment | One sentence, then move to DM | None | One |
+| B2B / wholesale | 2–3 paragraphs, slightly more formal | Rachid | No |
+
+An email-length reply pasted into Instagram reads as a form letter. Shorten it.
+
+---
+
+## Part 3 — The verification rule
+
+**Always look up the order in Shopify before drafting.** Every time.
+
+Real cases where this mattered:
+
+| Customer said | What the order showed | Right reply |
+|---|---|---|
+| "My pump was missing" | No pump was ever ordered | Explain kindly, offer a link |
+| "It never arrived" | Delivered to mailbox 5 min earlier | Ask them to check, offer replacement if not |
+| "Second time this happened" | No replacement existed for the first | Apologize for the dropped first one |
+| "Two bottles came partially empty" | Order was from a different date entirely | Ask which order |
+| "My order #13861" | That was a new order, not the damaged one | Clarify before acting |
+
+The draft must never ask for information the system already has. If the order is matched, don't ask for the order number.
+
+---
+
+## Part 4 — Actions by ticket type
+
+### Damaged / broken / leaked
+
+**Action:** replacement, no return.
+**Default scope:** the items they named, or the items listed on their order. If they didn't say which, ask.
+**Always include:** don't use anything with broken glass, wrap it before tossing.
+**If it's a repeat:** check whether the first replacement was ever created. If not, say so and apologize for it specifically.
+
+> So sorry about that. A new [flavor] is going out to you today, no charge and nothing to send back. Please don't use the broken one, just wrap it up and toss it safely.
+>
+> We'll send tracking as soon as it ships.
+
+### Missing item
+
+**First:** confirm the item was actually on the order.
+**If it was:** replacement.
+**If it wasn't** (usually a pump): explain warmly, offer a purchase link. Never imply they're wrong.
+**Check quantity:** "missing a bottle" often means 1 of 2, not 0 of 1.
+**Check box count:** a second box may still be in transit.
+
+> Thanks for reaching out! I checked your order and it looks like it was just the syrup on its own. Our pumps are sold separately rather than included with the bottles, so that's why one wasn't in the box.
+
+### Where's my order
+
+Read tracking first, then pick:
+
+| Tracking | Action |
+|---|---|
+| Delivered in last 24h | Reply only, ask them to check, offer replacement if still missing tomorrow |
+| Moving, just slow | Reply with last scan, no promised date |
+| No movement 5+ days | Replace |
+| Misrouted | Replace |
+| Label created, never picked up | Replace |
+| Delivered 48h+ ago, still missing | Replace, don't argue about the scan |
+
+**Never promise a delivery date** you can't guarantee, especially to someone you've already missed a date with.
+
+### Free shipping not applying
+
+Threshold is $65. If their cart said they qualified, they qualified. Known bug on split shipments.
+
+**Action:** draft order with shipping zeroed, send the link.
+
+### Didn't like the flavor
+
+**Action:** full refund, no return. **Owner approval required.**
+
+- Don't argue about the taste
+- Don't suggest a different flavor. It reads as not listening.
+- Do gently correct factual errors. We use monk fruit, cane sugar and agave inulin. **No sugar alcohols.**
+- Refund first in the message, correction second
+
+> Sorry it wasn't for you, and thanks for being honest about it. We're refunding you in full, and there's nothing to send back.
+>
+> One small thing worth clearing up: there aren't any sugar alcohols in ours at all. Monk fruit does have its own kind of finish though, and it sounds like that's just not your thing, which is completely fair.
+
+### Fill level looks low
+
+All bottles are 375ml. The last run overfilled **Almond Croissant and Blueberry Pancake**, so those sit higher and make correctly filled bottles look short beside them.
+
+**Check the photo** for an Almond Croissant or Blueberry Pancake sitting high. If neither is present, the explanation doesn't apply and the bottle may genuinely be short.
+
+**Always ask** whether the neck or cap was sticky, or if there was syrup in the box. That's a leak, not a fill difference, and it gets replaced.
+
+**On shrink bands:** applied individually, so they sit unevenly. New equipment is coming. Say so.
+
+### Subscription
+
+Lives in Recharge, not Shopify. **Escalate.**
+
+Can be answered directly: an empty subscription tab in the Shopify account page is normal, because subscriptions live in a separate portal.
+
+### Missing order confirmation
+
+Usually the order came through express checkout with no email attached.
+
+**Action:** add their email to the order and customer record, then confirm the order details back to them so they feel reassured.
+
+### Wrong flavor sent
+
+Known packing issue, usually Salted Pistachio swapped with Almond Croissant.
+
+**Action:** send the correct flavor, **they keep the wrong one**. Log it.
+
+### Product safety / allergen
+
+**Escalate. Never guess.**
+
+Applies to celiac, allergies, illness, or anything about shared facilities and production lines. "Our syrups are gluten free" answers a different question than "are they made on a shared line."
+
+If we don't know, say we'll find out rather than reassuring.
+
+> Our syrups are gluten free, none of the ingredients contain gluten. Your question about the facility is the more important one though, and I want to give you an accurate answer rather than a quick one. Let me confirm with our production team and come back to you.
+
+### Creator / affiliate
+
+Forward to KC. Acknowledge so they know someone's coming.
+
+### Wholesale / retail
+
+Forward to Rachid. High value, time sensitive.
+
+Don't quote pricing over email. Get on a call.
+
+### International
+
+US shipping only. Warm decline, offer to notify them when that changes.
+
+---
+
+## Part 5 — Decision rules
+
+### Replace vs refund
+
+**Replace by default.** Refund only when the customer asks, or when they didn't like the product.
+
+Never both without a reason. If someone was already refunded, don't send a replacement without saying why.
+
+### When to ask before acting
+
+- Any refund
+- Replacement over $75
+- Second or third replacement for the same customer
+- Illness, allergy, or safety
+- Chargeback, lawyer, or public complaint threatened
+- Subscriptions
+- Wholesale, retail, press
+- Anything unclear
+
+### Generosity
+
+Nooly's default is generous. A $19 bottle is not worth an argument or a second round trip.
+
+Be **more** generous when:
+- It's a first order, especially a first subscription order
+- They came from a creator
+- They've waited more than a week
+- They had to ask twice
+- They're a high lifetime value customer
+
+Be **careful** when:
+- Goodwill spent exceeds their lifetime spend
+- It's a third claim with no prior evidence
+
+### Never do
+
+- Refund an order that was already refunded
+- Promise a date tracking doesn't support
+- Tell a customer something is coming back when it isn't on the roadmap
+- Send a reply that contradicts the staged action
+- Close a ticket because the reply went out. It closes when the outcome is verified.
+
+---
+
+## Part 6 — Known issues to reference
+
+| Issue | What to say |
+|---|---|
+| Fill levels uneven | Last run overfilled Almond Croissant and Blueberry Pancake. All bottles are 375ml. |
+| Shrink bands uneven | Applied individually. New equipment coming. |
+| Discount codes failing | Known bug with bundle pricing. No minimum spend. |
+| Free shipping on split orders | Known bug. If the cart said it qualified, it qualified. |
+| Pumps missing | Sometimes left out at packing. Replace. |
+| Salted Pistachio mispacked | Usually swapped with Almond Croissant. |
+| Orders with no email | Express checkout sometimes saves without one. Add it and confirm details. |
+| Cookie Butter | Discontinued, being reworked. |
+| Dulce de Leche | Seasonal. **Not in the fall lineup.** Don't promise its return. |
+| Ingredients | Monk fruit, cane sugar, agave inulin. No sugar alcohols. No artificial flavors or colors. |
+| Format | 375ml, ~12 servings, $18.95, no refrigeration, 12-month shelf life |
+| Pumps | Sold separately, $3.95 |
+| Free shipping | Over $65 |
+| Shipping | US only |

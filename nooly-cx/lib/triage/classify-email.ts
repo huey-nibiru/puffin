@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -11,9 +14,15 @@ import {
 	attachInboundEmailToExistingTicket,
 	findTicketForGmailThread,
 } from "@/lib/gmail/attach-to-ticket";
+import type { ShopifyOrder } from "@/lib/shopify/orders";
 import { findCandidateOrders } from "./find-candidate-orders";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
 import { createProposedAction } from "./create-proposed-action";
+
+const RESPONSE_PLAYBOOK = readFileSync(
+	join(dirname(fileURLToPath(import.meta.url)), "nooly-response-playbook.txt"),
+	"utf8",
+);
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
 
@@ -91,12 +100,12 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 				type: ["string", "null"],
 				enum: [...ACTION_TYPES, null],
 				description:
-					"Required (non-null) when is_support_request is true. The action a human would confirm. Use cancel_order for a full order cancellation (refund + restock). Null when false.",
+					"Required (non-null) when is_support_request is true. The action a human would confirm, matching the playbook for this ticket type (replace by default; refund only if they asked or didn't like the product; escalate_to_human for subscriptions, safety/allergens, wholesale, creator/affiliate). Use cancel_order for a full order cancellation (refund + restock). Null when false.",
 			},
 			reply_draft: {
 				type: ["string", "null"],
 				description:
-					"Required (non-null) when is_support_request is true. A ready-to-send plain-text reply to the customer based on the Gmail thread. Warm, concise, 2-6 sentences. Do not invent order numbers, tracking, or refunds already issued. Sign as The Nooly Team. Null when is_support_request is false.",
+					"Required (non-null) when is_support_request is true. Follow the Nooly response playbook exactly: 2-3 short paragraphs (acknowledge, the fix as already done, what's next), signed Rachid & Johnny. Use candidate-order facts (flavors, order numbers, dates). Do not invent tracking, refunds, or order details. No em dashes. No support-desk cliches. Must not contradict proposed_action. Null when is_support_request is false.",
 			},
 		},
 		required: [
@@ -300,15 +309,26 @@ async function runClassifier(
 	const response = await anthropic.messages.create({
 		model: "claude-sonnet-5",
 		max_tokens: 2048,
-		system:
-			"You triage inbound customer emails for a DTC coffee syrup brand's support inbox. " +
+		system: [
+			"You triage inbound customer emails for Nooly, a DTC coffee syrup brand.",
 			"Decide whether each email is a genuine support issue or something to ignore " +
-			"(receipts, marketing, spam, vendor mail, autoreplies). Be conservative: if genuinely " +
-			"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
-			"rather than forcing a high-confidence answer either way. " +
-			"When it is a support request, also pick the correct proposed_action and write reply_draft " +
-			"from the full Gmail thread. The draft is what an agent would send after approving the action. " +
-			"Use cancel_order when the customer wants the whole order cancelled (not a partial refund or replacement).",
+				"(receipts, marketing, spam, vendor mail, autoreplies). Be conservative: if genuinely " +
+				"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
+				"rather than forcing a high-confidence answer either way.",
+			"When it is a support request, pick proposed_action from the playbook for that ticket type, " +
+				"then write reply_draft as the email an agent would send after approving that action. " +
+				"Use cancel_order when the customer wants the whole order cancelled (not a partial refund or replacement).",
+			"reply_draft must follow the Nooly Support Response Style & Action Playbook below. " +
+				"It is the source of truth for voice, structure, signature, verification, and what to say by issue type. " +
+				"This inbox is email, so use the email channel rules (2-3 short paragraphs, signed Rachid & Johnny, no emoji).",
+			"Look up the matched candidate order before drafting. Name real flavors, order numbers, and dates from that order. " +
+				"Never invent facts. Never ask for an order number the system already has. " +
+				"If no candidate fits, say you'll look it up rather than guessing.",
+			"",
+			"--- Nooly response playbook ---",
+			RESPONSE_PLAYBOOK,
+			"--- End playbook ---",
+		].join("\n"),
 		tools: [CLASSIFY_TOOL],
 		tool_choice: { type: "tool", name: "submit_classification" },
 		messages: [
@@ -323,20 +343,9 @@ async function runClassifier(
 					"--- Full Gmail thread (oldest first) ---",
 					threadText || "(no thread messages)",
 					"",
-					"--- Candidate orders (pick one by id, or null if none fit) ---",
+					"--- Candidate orders from Shopify (pick one by id, or null if none fit) ---",
 					candidates.length
-						? JSON.stringify(
-								candidates.map((c) => ({
-									id: c.shopifyOrderId,
-									orderName: c.orderName,
-									total: c.total,
-									financialStatus: c.financialStatus,
-									fulfillmentStatus: c.fulfillmentStatus,
-									createdAt: c.shopifyCreatedAt,
-								})),
-								null,
-								2,
-							)
+						? JSON.stringify(candidates.map(serializeCandidateOrder), null, 2)
 						: "(no candidate orders found for this sender)",
 				].join("\n"),
 			},
@@ -376,5 +385,31 @@ async function runClassifier(
 				? "send_info_reply"
 				: null,
 		replyDraft: input.reply_draft ?? null,
+	};
+}
+
+function serializeCandidateOrder(order: ShopifyOrder) {
+	return {
+		id: order.shopifyOrderId,
+		orderName: order.orderName,
+		total: order.total,
+		financialStatus: order.financialStatus,
+		fulfillmentStatus: order.fulfillmentStatus,
+		createdAt: order.shopifyCreatedAt,
+		cancelledAt: order.cancelledAt,
+		refundedAmount: order.refundedAmount,
+		tags: order.tags,
+		lineItems: order.lineItems.map((item) => ({
+			name: item.name,
+			quantity: item.quantity,
+			sku: item.sku,
+		})),
+		shipping: order.shippingAddress
+			? {
+					city: order.shippingAddress.city,
+					provinceCode: order.shippingAddress.provinceCode,
+					zip: order.shippingAddress.zip,
+				}
+			: null,
 	};
 }
