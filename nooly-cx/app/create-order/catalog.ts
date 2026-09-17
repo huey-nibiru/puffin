@@ -122,7 +122,7 @@ export const SYRUP_PUMP: CatalogProduct = {
 	kind: "pump",
 	price: PUMP_PRICE,
 	image: syrupPump,
-	imageFile: "syrup_pump.avif",
+	imageFile: "syrup_pump.png",
 	shopifyHandle: "syrup-pump",
 };
 
