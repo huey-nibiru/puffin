@@ -1,7 +1,7 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
-import { tickets, users } from "@/db/schema";
+import { users } from "@/db/schema";
 import { Sidebar } from "@/app/ticket-queue/sidebar";
 import {
 	formatCurrency,
@@ -29,8 +29,6 @@ export default async function MetricsPage() {
 			aiOverrideRate: users.aiOverrideRate,
 			refundsApprovedCents: users.refundsApprovedCents,
 			openClaimedCount: users.openClaimedCount,
-			closeTargetDaily: users.closeTargetDaily,
-			maxOpenTickets: users.maxOpenTickets,
 		})
 		.from(users)
 		.where(eq(users.id, session.user.id))
@@ -46,21 +44,6 @@ export default async function MetricsPage() {
 		);
 	}
 
-	const [todayRow] = await db
-		.select({ count: sql<number>`count(*)::int` })
-		.from(tickets)
-		.where(
-			and(
-				eq(tickets.assignedTo, session.user.id),
-				eq(tickets.status, "closed"),
-				gte(
-					tickets.resolvedAt,
-					sql`date_trunc('day', timezone('America/New_York', now())) AT TIME ZONE 'America/New_York'`,
-				),
-			),
-		);
-
-	const closedToday = todayRow?.count ?? 0;
 	const avgHandle = currentUser.avgHandleMinutes
 		? Number(currentUser.avgHandleMinutes)
 		: null;
@@ -91,29 +74,9 @@ export default async function MetricsPage() {
 							</p>
 							<div className="mt-2 grid gap-3 sm:grid-cols-2">
 								<MetricCard
-									label="Closed today"
-									value={String(closedToday)}
-									detail={`Target ${currentUser.closeTargetDaily} / day`}
-									progress={
-										currentUser.closeTargetDaily > 0
-											? closedToday / currentUser.closeTargetDaily
-											: null
-									}
-								/>
-								<MetricCard
 									label="Open claimed"
 									value={String(currentUser.openClaimedCount)}
-									detail={`Cap ${currentUser.maxOpenTickets}`}
-									progress={
-										currentUser.maxOpenTickets > 0
-											? currentUser.openClaimedCount /
-												currentUser.maxOpenTickets
-											: null
-									}
-									caution={
-										currentUser.openClaimedCount >=
-										currentUser.maxOpenTickets
-									}
+									detail="Currently assigned to you"
 								/>
 							</div>
 						</section>
@@ -172,14 +135,10 @@ function MetricCard({
 	label,
 	value,
 	detail,
-	progress = null,
-	caution = false,
 }: {
 	label: string;
 	value: string;
 	detail: string;
-	progress?: number | null;
-	caution?: boolean;
 }) {
 	return (
 		<div className="rounded-xl border border-zinc-200 bg-white p-4">
@@ -190,18 +149,6 @@ function MetricCard({
 				{value}
 			</p>
 			<p className="mt-1 text-sm text-zinc-500">{detail}</p>
-			{progress != null && (
-				<div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-100">
-					<div
-						className={`h-full rounded-full ${
-							caution ? "bg-amber-400" : "bg-[#F5D949]"
-						}`}
-						style={{
-							width: `${Math.min(100, Math.max(0, progress * 100))}%`,
-						}}
-					/>
-				</div>
-			)}
 		</div>
 	);
 }

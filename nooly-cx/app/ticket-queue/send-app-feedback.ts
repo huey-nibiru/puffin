@@ -1,9 +1,14 @@
 "use server";
 
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { users } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { sendGmailMessage } from "@/lib/gmail/send-reply";
+import { formatAssigneeName } from "./format";
 
 const FEEDBACK_TO_EMAIL = "yousefmacer@gmail.com";
+const FEEDBACK_CC_EMAIL = "rachid@drinknooly.com";
 const FEEDBACK_SUBJECT = "NOOLY-CX FEEDBACK";
 const MAX_FEEDBACK_CHARS = 8_000;
 
@@ -30,10 +35,24 @@ export async function sendAppFeedback(
 		};
 	}
 
+	const [agent] = await db
+		.select({ name: users.name, email: users.email })
+		.from(users)
+		.where(eq(users.id, session.user.id))
+		.limit(1);
+	const agentName = formatAssigneeName({
+		name: agent?.name ?? session.user.name ?? null,
+		email: agent?.email ?? session.user.email ?? "",
+	});
+	const subject = agentName
+		? `${FEEDBACK_SUBJECT} · ${agentName}`
+		: FEEDBACK_SUBJECT;
+
 	try {
 		await sendGmailMessage({
 			toEmail: FEEDBACK_TO_EMAIL,
-			subject: FEEDBACK_SUBJECT,
+			ccEmail: FEEDBACK_CC_EMAIL,
+			subject,
 			bodyText: body,
 		});
 	} catch (error) {

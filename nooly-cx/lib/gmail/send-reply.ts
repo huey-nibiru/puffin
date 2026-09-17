@@ -48,6 +48,7 @@ function isInvalidThreadError(error: unknown): boolean {
 export async function sendGmailMessage(options: {
 	toEmail: string;
 	toName?: string | null;
+	ccEmail?: string | string[] | null;
 	subject: string;
 	bodyText: string;
 	bodyHtml?: string | null;
@@ -57,6 +58,7 @@ export async function sendGmailMessage(options: {
 		inReplyToGmailMessageId: null,
 		toEmail: options.toEmail,
 		toName: options.toName,
+		ccEmail: options.ccEmail,
 		subject: options.subject,
 		bodyText: options.bodyText,
 		bodyHtml: options.bodyHtml,
@@ -68,6 +70,7 @@ export async function sendGmailThreadReply(options: {
 	inReplyToGmailMessageId: string | null;
 	toEmail: string;
 	toName?: string | null;
+	ccEmail?: string | string[] | null;
 	subject: string | null;
 	bodyText: string;
 	bodyHtml?: string | null;
@@ -129,6 +132,8 @@ export async function sendGmailThreadReply(options: {
 		`MIME-Version: 1.0`,
 		`Content-Type: ${mime.contentType}`,
 	];
+	const cc = formatCcHeader(options.ccEmail);
+	if (cc) headerLines.splice(2, 0, `Cc: ${cc}`);
 	if (inReplyTo) headerLines.push(`In-Reply-To: ${inReplyTo}`);
 	if (references) headerLines.push(`References: ${references}`);
 
@@ -161,6 +166,13 @@ export async function sendGmailThreadReply(options: {
 		gmailMessageId: sent.data.id,
 		gmailThreadId: sent.data.threadId || threadId || sent.data.id,
 	};
+}
+
+function formatCcHeader(value: string | string[] | null | undefined): string | null {
+	const emails = (Array.isArray(value) ? value : [value])
+		.map((email) => email?.trim() ?? "")
+		.filter(Boolean);
+	return emails.length > 0 ? emails.join(", ") : null;
 }
 
 function wrapBase64(value: string): string {

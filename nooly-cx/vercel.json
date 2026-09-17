@@ -3,7 +3,7 @@
 	"crons": [
 		{
 			"path": "/api/cron/poll-gmail",
-			"schedule": "*/30 * * * *"
+			"schedule": "*/5 * * * *"
 		}
 	]
 }
