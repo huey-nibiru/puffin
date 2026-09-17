@@ -7,7 +7,7 @@ import cookieButter from "./product-media/Cookue_Butter_Syrup.png";
 import dulceDeLeche from "./product-media/Dulce_de_Leche.png";
 import peachCobble from "./product-media/Peach_Cobble.png";
 import saltedPistachio from "./product-media/Salted_Pistachio.png";
-import syrupPump from "./product-media/syrup_pump.avif";
+import syrupPump from "./product-media/syrup_pump.png";
 
 export const FLAVOR_PRICE = 18.95;
 export const PUMP_PRICE = 3.95;
