@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 import { pollGmailInbox } from "@/lib/gmail/poll-inbox";
+import { runTriage } from "@/lib/triage/run-triage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,14 +13,16 @@ export async function GET(request: Request) {
 	}
 
 	try {
-		const result = await pollGmailInbox();
+		const poll = await pollGmailInbox();
+		const triage = await runTriage();
 		return NextResponse.json({
 			ok: true,
-			...result,
+			poll,
+			triage,
 		});
 	} catch (error) {
 		const message =
-			error instanceof Error ? error.message : "Gmail poll failed";
+			error instanceof Error ? error.message : "Gmail poll or triage failed";
 		console.error("[cron/poll-gmail]", message);
 		return NextResponse.json({ ok: false, error: message }, { status: 500 });
 	}

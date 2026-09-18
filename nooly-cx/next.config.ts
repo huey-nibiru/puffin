@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
 	turbopack: {
 		root: projectRoot,
 	},
+	outputFileTracingIncludes: {
+		"/api/cron/poll-gmail": ["./lib/triage/nooly-response-playbook.txt"],
+	},
 	experimental: {
 		serverActions: {
 			bodySizeLimit: "20mb",
