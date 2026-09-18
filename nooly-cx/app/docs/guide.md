@@ -12,14 +12,14 @@ Access is by invitation. Sign in with the Google account that was invited. If yo
 
 After you sign in you land on the queue. The screen has four parts:
 
-1. **Sidebar** — switch queue views, open **My Metrics**, open **Store** (customers and products), create an order link, open this documentation, or go to Settings.
+1. **Sidebar** — switch queue views, open **My Metrics**, open **Store** (customers and products), create an order link, open this documentation, or go to Settings. Collapse **Ticket Queue** or **Store** to hide their nested links. At the bottom of the expanded sidebar, **Feedback** sends a note to the product team.
 2. **Queue** — the list of tickets in the current view, newest first.
 3. **Conversation** — the customer thread, internal remarks, and the reply composer.
-4. **Ticket details** — assignment, detected reason, approval outcome, customer profile, and matched order.
+4. **Ticket details** — assignment, detected reason, refund / replacement / cancel, order status, customer profile, and matched order.
 
 Select a ticket in the queue to open the conversation and details.
 
-Collapse the sidebar with the arrow next to the Nooly mark if you need more room.
+Collapse the sidebar with the arrow next to the Nooly mark if you need more room. A yellow count on **Open** (or on **Ticket Queue** when that section or the sidebar is collapsed) is how many unassigned open tickets are waiting. A violet count on **My Tickets** is how many of your tickets have a new customer message you have not opened yet.
 
 ---
 
@@ -29,21 +29,23 @@ Collapse the sidebar with the arrow next to the Nooly mark if you need more room
 
 Tickets **you** have claimed. When you assign a ticket to yourself it leaves **Open** and only appears here.
 
+A new customer reply on one of these tickets highlights the row in **violet** (the same color as remarks) and adds to the number next to **My Tickets**. Opening the ticket clears the highlight and subtracts from that count. The count is remembered in this browser, so a refresh will not bring back tickets you already clicked.
+
 ### My Metrics
 
 Your standing: tickets closed today vs your daily target, how many you currently have claimed, lifetime closes and refunds, average handle time, and how often you change the AI’s proposed action.
 
 ### Open
 
-The shared inbox. These are **open tickets that nobody has claimed yet**. Claim a ticket before you work it so two people are not writing the same customer.
+The shared inbox. These are **open tickets that nobody has claimed yet**. Claim a ticket before you work it so two people are not writing the same customer. The yellow number next to **Open** is that unassigned count.
 
 ### Snoozed
 
-Tickets set aside for later (waiting on the customer, a supplier, or more information). Press **S** on a ticket to snooze it.
+Tickets set aside for later (waiting on the customer, a supplier, or more information). Press **S** on a ticket, or choose **Snooze** from the status menu next to the assignment bubble.
 
 ### Closed
 
-Resolved tickets. A ticket lands here when you **Send & Close**.
+Resolved tickets. A ticket lands here when you **Send & Close**, or when you choose **Close** from the status menu.
 
 ### Spam and Trash
 
@@ -91,9 +93,23 @@ Each row shows the customer name (or email), wait time, and short tags for the c
 
 - A **lime green tag** shows who the ticket is assigned to, or **Unassigned**.
 - A **lime rail** on the left means the ticket is waiting on you.
-- A **red dashed rail** means we could not match a Shopify order. Confirm the customer and order by hand before refunding or replacing.
+- A **red dashed rail** means we could not match a Shopify order. Confirm the customer and order by hand before refunding, replacing, or cancelling.
 - A **red wait time** means there is a pending action to approve, or the ticket was escalated to a human.
 - **Reply only** (grey rail) means the next step is an informational reply (tracking or a written answer), not a store change.
+- A **violet row** on **My Tickets** means a new customer message arrived and you have not opened that ticket yet.
+
+---
+
+## Alerts
+
+Keep the app open while you work. After you click once in the page (browsers block sound until then), Nooly plays a short alert when:
+
+- A new ticket lands in **Open**
+- A customer message arrives on a ticket in **My Tickets**
+
+If you are already looking at that ticket, the sound still plays, but the row is not left unread.
+
+While a ticket is open, the conversation updates on its own when new mail arrives on that thread. You do not need to reload.
 
 ---
 
@@ -111,6 +127,20 @@ Work from **My Tickets** once you have claimed something so the shared inbox sta
 
 ---
 
+## Moving a ticket
+
+Next to the assignment bubble is the ticket’s **status** (Open, Snoozed, Closed, Spam, or Trash). Click it to move the ticket. You must have the ticket claimed (or be an admin) to change status.
+
+- **Open** — put it back in the working queue. After you choose Open, you land on **My Tickets** if it is still assigned to you.
+- **Snooze** — park it until you can come back. Same as pressing **S**.
+- **Close** — mark it resolved without sending a reply. Prefer **Send & Close** when you are emailing the customer.
+- **Spam** — remove junk from the working queue.
+- **Trash** — delete it from normal views.
+
+Spam and Trash stay out of Open / My Tickets. You cannot send a customer reply from those views.
+
+---
+
 ## Ticket details
 
 ### Detected reason
@@ -119,8 +149,9 @@ The violet **Detected reason · Action** card is the AI’s read of the email. I
 
 It pairs a **category** (damaged item, refund request, where is my order, missing item, general inquiry, or other) with a **proposed action**:
 
-- **Issue refund** — refund the matched Shopify order. You can edit the dollar amount before confirming. The order total is shown for reference.
-- **Issue replacement** — create a replacement for the matched order.
+- **Issue refund** — refund the matched Shopify order. Choose which line items to refund, include or exclude shipping, or set a custom dollar amount. The order total is shown for reference.
+- **Issue replacement** — create a replacement for selected line items on the matched order. Switch between refund and replacement on the same card.
+- **Cancel order** — cancel the matched Shopify order, restock it, and refund it. Confirm only after you have checked the order in Shopify.
 - **Send tracking info** — look up tracking on the matched order. Shipment status, carrier, tracking number, and a tracking link appear here when available.
 - **Send info reply** — no store change; send a written reply.
 - **Escalate to Management** — pick an admin from the dropdown (name and email). Confirming assigns the ticket to that admin and emails them the ticket details for management attention. A remark records that the escalation email was sent.
@@ -130,13 +161,19 @@ It pairs a **category** (damaged item, refund request, where is my order, missin
 
 **What happens when you approve** spells out the next steps in plain language. If there is no order match, a warning asks you to confirm the customer manually before you proceed.
 
+### Order status
+
+Below the refund / replacement / cancel card, **Order status** shows what Shopify currently knows: payment, fulfillment, refunds already issued, replacements sent, and whether the order was cancelled. Use **View** (or the order number) to open the order in Shopify.
+
 ### Customer profile
 
-Name, email, phone, how long they have been a customer, and a standing briefing from Shopify (loyalty, spend, last order). **Show more** expands lifetime spend, average order, subscription and RFM standing, refund rate, cancelled and high-risk orders, prior tickets, replacements, refunds, and tags.
+Name, email, phone, how long they have been a customer, and a standing briefing from Shopify (loyalty, spend, last order). The standing pill is color-coded: lime is healthy, amber needs caution, red is alert. **Show more** expands lifetime spend, average order, subscription and RFM standing, refund rate, cancelled and high-risk orders, prior tickets, replacements, refunds, and tags.
+
+Recent orders are listed on the profile. Click an order name to open it in Shopify. The order tied to this ticket is marked **Current**.
 
 ### Their order
 
-The Shopify order matched to this email: number, status, and line items. If nothing matched, do not assume an order — look the customer up before refunding or replacing.
+The Shopify order matched to this email: number, status, line items, shipping destination, and tracking when it exists. **View** opens the order in Shopify. If nothing matched, do not assume an order — look the customer up before refunding, replacing, or cancelling.
 
 ---
 
@@ -146,7 +183,9 @@ The middle pane has two tabs.
 
 ### Customer messages
 
-The email thread with the customer, including attachments. Support replies you have already sent appear here too.
+The email thread with the customer, including photos and other attachments they sent (including images pasted into the email). Support replies you have already sent appear here too.
+
+Leave the ticket open and the thread stays current — new customer mail on this conversation shows up without a refresh.
 
 ### Remarks
 
@@ -159,6 +198,8 @@ Switch to **Remarks**, type in the composer, and click **Add remark**.
 ## Writing a reply
 
 The composer at the bottom of the conversation is how you email the customer. Drag the handle above it to give yourself more room.
+
+Drafts are written in Nooly’s voice: short, warm, specific to the order, and signed **Rachid & Johnny**. Edit them so they still sound like that — not like a support desk.
 
 - Replies go out as **Email**.
 - A draft may already be filled in from triage. Edit it before you send.
@@ -192,12 +233,12 @@ These work when you are not typing in the composer or another field.
 ## Suggested flow
 
 1. Open **Open** and pick the oldest ticket that needs you.
-2. Read the thread and check whether the order matched.
+2. Read the thread and check whether the order matched. Use **Order status** and **View** in Shopify if you need the live order.
 3. **Assign to me** so it moves to **My Tickets**.
-4. Confirm or change the detected action. For refunds, check the amount.
-5. Edit the reply (or use a slash command / macro).
+4. Confirm or change the detected action. For refunds, check the line items and amount. For cancellations, confirm the order is the right one.
+5. Edit the reply (or use a slash command / macro) so it still sounds like Nooly.
 6. Add a remark if the next person will need context.
-7. **Send** if you are still waiting on something; **Send & Close** if the issue is done.
+7. **Send** if you are still waiting on something; **Send & Close** if the issue is done. Use the status menu to snooze, spam, trash, or close without a reply.
 8. Press **S** to snooze if you cannot finish yet.
 
 ---
@@ -206,9 +247,17 @@ These work when you are not typing in the composer or another field.
 
 Use **Create order** when you need a checkout link for replacement bottles, extra flavors, or pumps — for example a goodwill order that is not a like-for-like replacement on the original order.
 
+Flavors currently in the catalog: Almond Croissant, Blueberry Pancake, Cinnamon Roll, Classic Vanilla, Cookie Butter, Dulce de Leche, Peach Cobble, and Salted Pistachio. A **Syrup Pump** can be added; it is not eligible for Stock Up discounts.
+
 1. Set quantities for each product.
-2. Optionally turn on **stock up** and pick the first ship date for a subscription-style order.
-3. Create the link. The Shopify checkout URL appears below the button — copy it into your reply. Turn on **Auto-ship** to send a Recharge subscription checkout (every 3 months) instead of a one-time draft.
+2. Optionally turn on **Stock Up** and pick the first ship date. Stock Up is a Recharge checkout that ships every three months. Bottle discounts: 5% at 2 bottles, 10% at 3, 15% at 4 or more. The pump is excluded from that discount.
+3. Create the link. The Shopify checkout URL appears below the button — copy it into your reply.
+
+---
+
+## Feedback
+
+At the bottom of the expanded sidebar, **Feedback** is for suggesting an improvement or reporting an error. It is emailed to the product team. It is not a customer reply and it is not attached to a ticket.
 
 ---
 
@@ -225,6 +274,6 @@ Admins can:
 
 ## What the system does for you
 
-Inbound Gmail is triaged automatically. Real support issues become tickets with a category, a proposed action, a reply draft, and (when possible) a matched Shopify order. Marketing, receipts, vendor mail, and similar messages are ignored and do not enter the queue.
+Inbound Gmail is triaged automatically. Real support issues become tickets with a category, a proposed action, a reply draft, and (when possible) a matched Shopify order. Marketing, receipts, vendor mail, and similar messages are ignored and do not enter the queue. While you have the app open, new Open tickets and new messages on your tickets are called out with a sound and, for your tickets, a violet unread mark.
 
 You are the last check: confirm the customer, the order, and the action, then send a reply that sounds like Nooly.
