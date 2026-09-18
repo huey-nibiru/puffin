@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import Anthropic from "@anthropic-ai/sdk";
+import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emails, type Email } from "@/db/schema";
@@ -42,7 +42,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 					"True if this is a genuine customer support issue (WISMO, damage, missing item, refund request, general inquiry). False for marketing, order confirmations/receipts, vendor mail, spam, out-of-office autoreplies, etc.",
 			},
 			ignore_reason: {
-				type: ["string", "null"],
+				type: "string",
 				enum: [
 					"order_confirmation",
 					"marketing",
@@ -51,25 +51,22 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 					"out_of_office",
 					"duplicate",
 					"other",
-					null,
 				],
 				description:
-					"Required (non-null) when is_support_request is false. Null when true.",
+					"Set when is_support_request is false. Omit when true.",
 			},
 			category: {
-				type: ["string", "null"],
+				type: "string",
 				enum: [
 					"damaged_item",
 					"refund_request",
 					"wismo",
 					"missing_item",
-
 					"general_inquiry",
 					"other",
-					null,
 				],
 				description:
-					"Required (non-null) when is_support_request is true. Null when false.",
+					"Set when is_support_request is true. Omit when false.",
 			},
 			priority: {
 				type: "string",
@@ -78,13 +75,13 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 					"Only meaningful when is_support_request is true. Default 'normal'; use 'urgent' for things like allergic reactions or repeated unresolved complaints.",
 			},
 			matched_order_id: {
-				type: ["string", "null"],
+				type: "string",
 				description:
-					"The id of the candidate order (from the provided list) this email is about, or null if none of the candidates fit or no order context exists. Never invent an id that wasn't in the candidate list.",
+					"The id of the candidate order (from the provided list) this email is about. Omit if none of the candidates fit or no order context exists. Never invent an id that wasn't in the candidate list.",
 			},
 			order_match_confidence: {
-				type: ["number", "null"],
-				description: "0.0-1.0. Null if matched_order_id is null.",
+				type: "number",
+				description: "0.0-1.0. Omit if matched_order_id is omitted.",
 			},
 			confidence: {
 				type: "number",
@@ -97,29 +94,18 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 					"1-3 sentences on why you made this call. Shown to a human reviewer, so be concrete.",
 			},
 			proposed_action: {
-				type: ["string", "null"],
-				enum: [...ACTION_TYPES, null],
+				type: "string",
+				enum: [...ACTION_TYPES],
 				description:
-					"Required (non-null) when is_support_request is true. The action a human would confirm, matching the playbook for this ticket type (replace by default; refund only if they asked or didn't like the product; escalate_to_human for subscriptions, safety/allergens, wholesale, creator/affiliate). Use cancel_order for a full order cancellation (refund + restock). Null when false.",
+					"Set when is_support_request is true. The action a human would confirm, matching the playbook for this ticket type (replace by default; refund only if they asked or didn't like the product; escalate_to_human for subscriptions, safety/allergens, wholesale, creator/affiliate). Use cancel_order for a full order cancellation (refund + restock). Omit when false.",
 			},
 			reply_draft: {
-				type: ["string", "null"],
+				type: "string",
 				description:
-					"Required (non-null) when is_support_request is true. Follow the Nooly response playbook exactly: 2-3 short paragraphs (acknowledge, the fix as already done, what's next), signed Rachid & Johnny. Use candidate-order facts (flavors, order numbers, dates). Do not invent tracking, refunds, or order details. No em dashes. No support-desk cliches. Must not contradict proposed_action. Null when is_support_request is false.",
+					"Set when is_support_request is true. Follow the Nooly response playbook exactly: 2-3 short paragraphs (acknowledge, the fix as already done, what's next), signed Rachid & Johnny. Use candidate-order facts (flavors, order numbers, dates). Do not invent tracking, refunds, or order details. No em dashes. No support-desk cliches. Must not contradict proposed_action. Omit when is_support_request is false.",
 			},
 		},
-		required: [
-			"is_support_request",
-			"priority",
-			"confidence",
-			"reasoning",
-			"ignore_reason",
-			"category",
-			"matched_order_id",
-			"order_match_confidence",
-			"proposed_action",
-			"reply_draft",
-		],
+		required: ["is_support_request", "priority", "confidence", "reasoning"],
 	},
 };
 
@@ -306,51 +292,63 @@ async function runClassifier(
 		})
 		.join("\n\n---\n\n");
 
-	const response = await anthropic.messages.create({
-		model: "claude-sonnet-5",
-		max_tokens: 2048,
-		system: [
-			"You triage inbound customer emails for Nooly, a DTC coffee syrup brand.",
-			"Decide whether each email is a genuine support issue or something to ignore " +
-				"(receipts, marketing, spam, vendor mail, autoreplies). Be conservative: if genuinely " +
-				"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
-				"rather than forcing a high-confidence answer either way.",
-			"When it is a support request, pick proposed_action from the playbook for that ticket type, " +
-				"then write reply_draft as the email an agent would send after approving that action. " +
-				"Use cancel_order when the customer wants the whole order cancelled (not a partial refund or replacement).",
-			"reply_draft must follow the Nooly Support Response Style & Action Playbook below. " +
-				"It is the source of truth for voice, structure, signature, verification, and what to say by issue type. " +
-				"This inbox is email, so use the email channel rules (2-3 short paragraphs, signed Rachid & Johnny, no emoji).",
-			"Look up the matched candidate order before drafting. Name real flavors, order numbers, and dates from that order. " +
-				"Never invent facts. Never ask for an order number the system already has. " +
-				"If no candidate fits, say you'll look it up rather than guessing.",
-			"",
-			"--- Nooly response playbook ---",
-			RESPONSE_PLAYBOOK,
-			"--- End playbook ---",
-		].join("\n"),
-		tools: [CLASSIFY_TOOL],
-		tool_choice: { type: "tool", name: "submit_classification" },
-		messages: [
-			{
-				role: "user",
-				content: [
-					`From: ${email.fromEmail}${email.fromName ? ` (${email.fromName})` : ""}`,
-					`Subject: ${email.subject ?? "(no subject)"}`,
-					"",
-					email.bodyText ?? "(no body text)",
-					"",
-					"--- Full Gmail thread (oldest first) ---",
-					threadText || "(no thread messages)",
-					"",
-					"--- Candidate orders from Shopify (pick one by id, or null if none fit) ---",
-					candidates.length
-						? JSON.stringify(candidates.map(serializeCandidateOrder), null, 2)
-						: "(no candidate orders found for this sender)",
-				].join("\n"),
-			},
-		],
-	});
+	let response: Anthropic.Message;
+	try {
+		response = await anthropic.messages.create({
+			model: "claude-sonnet-5",
+			max_tokens: 2048,
+			thinking: { type: "disabled" },
+			system: [
+				"You triage inbound customer emails for Nooly, a DTC coffee syrup brand.",
+				"Decide whether each email is a genuine support issue or something to ignore " +
+					"(receipts, marketing, spam, vendor mail, autoreplies). Be conservative: if genuinely " +
+					"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
+					"rather than forcing a high-confidence answer either way.",
+				"When it is a support request, pick proposed_action from the playbook for that ticket type, " +
+					"then write reply_draft as the email an agent would send after approving that action. " +
+					"Use cancel_order when the customer wants the whole order cancelled (not a partial refund or replacement).",
+				"reply_draft must follow the Nooly Support Response Style & Action Playbook below. " +
+					"It is the source of truth for voice, structure, signature, verification, and what to say by issue type. " +
+					"This inbox is email, so use the email channel rules (2-3 short paragraphs, signed Rachid & Johnny, no emoji).",
+				"Look up the matched candidate order before drafting. Name real flavors, order numbers, and dates from that order. " +
+					"Never invent facts. Never ask for an order number the system already has. " +
+					"If no candidate fits, say you'll look it up rather than guessing.",
+				"",
+				"--- Nooly response playbook ---",
+				RESPONSE_PLAYBOOK,
+				"--- End playbook ---",
+			].join("\n"),
+			tools: [CLASSIFY_TOOL],
+			tool_choice: { type: "tool", name: "submit_classification" },
+			messages: [
+				{
+					role: "user",
+					content: [
+						`From: ${email.fromEmail}${email.fromName ? ` (${email.fromName})` : ""}`,
+						`Subject: ${email.subject ?? "(no subject)"}`,
+						"",
+						email.bodyText ?? "(no body text)",
+						"",
+						"--- Full Gmail thread (oldest first) ---",
+						threadText || "(no thread messages)",
+						"",
+						"--- Candidate orders from Shopify (pick one by id, or null if none fit) ---",
+						candidates.length
+							? JSON.stringify(candidates.map(serializeCandidateOrder), null, 2)
+							: "(no candidate orders found for this sender)",
+					].join("\n"),
+				},
+			],
+		});
+	} catch (err) {
+		const detail =
+			err instanceof APIError
+				? JSON.stringify(err.error)
+				: err instanceof Error
+					? err.message
+					: String(err);
+		throw new Error(`Classifier request failed: ${detail}`);
+	}
 
 	const toolUse = response.content.find(
 		(block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
