@@ -16,7 +16,10 @@ import { classifyEmail } from "./classify-email";
 export async function runTriage(): Promise<{
 	processed: number;
 	failed: number;
+	reclaimed: number;
 }> {
+	const reclaimed = await reclaimStuckProcessing();
+
 	const pending = await db
 		.select({ id: emails.id })
 		.from(emails)
@@ -36,11 +39,27 @@ export async function runTriage(): Promise<{
 		} catch (err) {
 			failed++;
 			console.error(`Triage failed for email ${id}:`, err);
-			// Leave classificationStatus as "processing" so it's visible as
-			// stuck rather than silently retried forever — surface these in
-			// the admin console rather than swallowing the failure.
+			await db
+				.update(emails)
+				.set({
+					classificationStatus: "unclassified",
+					updatedAt: new Date(),
+				})
+				.where(eq(emails.id, id));
 		}
 	}
 
-	return { processed, failed };
+	return { processed, failed, reclaimed };
+}
+
+async function reclaimStuckProcessing(): Promise<number> {
+	const rows = await db
+		.update(emails)
+		.set({
+			classificationStatus: "unclassified",
+			updatedAt: new Date(),
+		})
+		.where(eq(emails.classificationStatus, "processing"))
+		.returning({ id: emails.id });
+	return rows.length;
 }

@@ -10,7 +10,7 @@ async function main() {
 	console.log("Running email triage...");
 	const result = await runTriage();
 	console.log(
-		`Done — ${result.processed} email(s) classified, ${result.failed} failed.`,
+		`Done — ${result.processed} classified, ${result.failed} failed, ${result.reclaimed} reclaimed from processing.`,
 	);
 }
 
