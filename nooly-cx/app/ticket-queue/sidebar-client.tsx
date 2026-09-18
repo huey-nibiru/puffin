@@ -1,0 +1,769 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { QueueView } from "./queue-types";
+import { SidebarFeedback } from "./sidebar-feedback";
+import { useTicketAlerts } from "./ticket-alerts";
+
+const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
+const TICKET_QUEUE_OPEN_KEY = "nooly-ticket-queue-open";
+const STORE_OPEN_KEY = "nooly-store-open";
+
+export type SidebarView =
+	| QueueView
+	| "settings"
+	| "create-order"
+	| "docs"
+	| "metrics"
+	| "customers"
+	| "products";
+
+type NavItem = {
+	label: string;
+	href: string;
+	icon: (props: { className?: string }) => React.ReactNode;
+	view?: SidebarView;
+};
+
+function MyTicketsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="8" cy="5.5" r="2.25" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M3.5 13.2C3.8 10.9 5.5 9.5 8 9.5S12.2 10.9 12.5 13.2"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function MetricsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3.5 12.5V8.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M8 12.5V4.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M12.5 12.5V6.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function TicketQueueIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3 4.5H13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3 8H13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3 11.5H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function InboxIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M2 8.5H5.2L6 10H10L10.8 8.5H14"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+			<rect
+				x="2"
+				y="3.5"
+				width="12"
+				height="9"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+		</svg>
+	);
+}
+
+function SnoozedIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M13 10.5A5.5 5.5 0 0 1 6.5 4 5.5 5.5 0 1 0 13 10.5Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function ClosedIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3.5 8.5L6.5 11.5L12.5 4.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function SpamIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M8 2.5L14.5 13.5H1.5L8 2.5Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M8 6.5V9.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<circle cx="8" cy="11.5" r="0.75" fill="currentColor" />
+		</svg>
+	);
+}
+function TrashIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="4"
+				y="6"
+				width="8"
+				height="6"
+				rx="1"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6.5 7.5V11"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M9.5 7.5V11"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3 6H13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M6 4H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function SettingsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="8" cy="8" r="2" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M8 2.5V3.7M8 12.3V13.5M13.5 8H12.3M3.7 8H2.5M11.7 4.3L10.9 5.1M5.1 10.9L4.3 11.7M11.7 11.7L10.9 10.9M5.1 5.1L4.3 4.3"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function CreateOrderIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="3"
+				y="2.5"
+				width="10"
+				height="11"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6 8H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M8 6V10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function StoreIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M2.5 6.5L3.5 3.5H12.5L13.5 6.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M3 6.5H13V13H3V6.5Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M6.5 13V9.5H9.5V13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function CustomersIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="6" cy="5.5" r="2" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M2.5 12.5C2.8 10.6 4.2 9.5 6 9.5S9.2 10.6 9.5 12.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<circle cx="11" cy="6" r="1.6" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M10.6 9.6C12.1 9.8 13.2 10.8 13.5 12.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function ProductsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="2.5"
+				y="3.5"
+				width="11"
+				height="9"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M2.5 6.5H13.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M5.5 9H8"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function DocsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M4 2.5H11.5C12.0523 2.5 12.5 2.94772 12.5 3.5V12.5C12.5 13.0523 12.0523 13.5 11.5 13.5H4.5C3.94772 13.5 3.5 13.0523 3.5 12.5V3.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M6 5.5H10.5M6 8H10.5M6 10.5H9"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function CollapseIcon({
+	className,
+	collapsed,
+}: {
+	className?: string;
+	collapsed: boolean;
+}) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d={collapsed ? "M6 4L10 8L6 12" : "M10 4L6 8L10 12"}
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+const TOP_NAV_ITEMS: NavItem[] = [
+	{ label: "My Tickets", href: "/main?view=mine", icon: MyTicketsIcon, view: "mine" },
+	{ label: "My Metrics", href: "/metrics", icon: MetricsIcon, view: "metrics" },
+];
+
+const TICKET_QUEUE_ITEMS: NavItem[] = [
+	{ label: "Open", href: "/main?view=open", icon: InboxIcon, view: "open" },
+	{ label: "Snoozed", href: "/main?view=snoozed", icon: SnoozedIcon, view: "snoozed" },
+	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
+	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
+	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
+];
+
+const STORE_ITEMS: NavItem[] = [
+	{ label: "Customers", href: "/customers", icon: CustomersIcon, view: "customers" },
+	{ label: "Products", href: "/products", icon: ProductsIcon, view: "products" },
+];
+
+const BOTTOM_NAV_ITEMS: NavItem[] = [
+	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
+	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
+	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },
+];
+
+const TICKET_QUEUE_VIEWS = new Set(
+	TICKET_QUEUE_ITEMS.map((item) => item.view).filter(
+		(view): view is SidebarView => Boolean(view),
+	),
+);
+
+const STORE_VIEWS = new Set(
+	STORE_ITEMS.map((item) => item.view).filter(
+		(view): view is SidebarView => Boolean(view),
+	),
+);
+
+type SidebarProps = {
+	activeView?: SidebarView;
+	openTicketCount?: number;
+};
+
+export function SidebarClient({
+	activeView = "open",
+	openTicketCount = 0,
+}: SidebarProps) {
+	const [collapsed, setCollapsed] = useState(false);
+	const queueActive = TICKET_QUEUE_VIEWS.has(activeView);
+	const storeActive = STORE_VIEWS.has(activeView);
+	const [queueOpen, setQueueOpen] = useState(queueActive);
+	const [storeOpen, setStoreOpen] = useState(storeActive);
+	const { unreadCount } = useTicketAlerts();
+
+	useEffect(() => {
+		const html = document.documentElement;
+		const body = document.body;
+		const previousHtmlOverflow = html.style.overflow;
+		const previousBodyOverflow = body.style.overflow;
+		html.style.overflow = "hidden";
+		body.style.overflow = "hidden";
+		return () => {
+			html.style.overflow = previousHtmlOverflow;
+			body.style.overflow = previousBodyOverflow;
+		};
+	}, []);
+
+	useEffect(() => {
+		try {
+			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
+			const storedQueue = localStorage.getItem(TICKET_QUEUE_OPEN_KEY);
+			if (storedQueue === "false" && !queueActive) {
+				setQueueOpen(false);
+			} else if (storedQueue === "true" || queueActive) {
+				setQueueOpen(true);
+			}
+			const storedStore = localStorage.getItem(STORE_OPEN_KEY);
+			if (storedStore === "false" && !storeActive) {
+				setStoreOpen(false);
+			} else if (storedStore === "true" || storeActive) {
+				setStoreOpen(true);
+			}
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+	}, [queueActive, storeActive]);
+
+	function toggleCollapsed() {
+		setCollapsed((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleQueue() {
+		setQueueOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(TICKET_QUEUE_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleStore() {
+		setStoreOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(STORE_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	const showOpenCount = !collapsed && queueOpen && openTicketCount > 0;
+	const showQueueCount = (collapsed || !queueOpen) && openTicketCount > 0;
+
+	return (
+		<aside
+			className={`flex h-full shrink-0 flex-col bg-[#f2f3ef] transition-[width] duration-200 ${
+				collapsed ? "w-14" : "w-56"
+			}`}>
+			<div
+				className={`flex py-4 ${
+					collapsed
+						? "flex-col items-center gap-1 px-2"
+						: "items-center gap-2 px-4"
+				}`}>
+				<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F5D949] text-sm font-bold text-black">
+					N
+				</span>
+				<button
+					type="button"
+					onClick={toggleCollapsed}
+					aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+					title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black transition-colors hover:bg-white/60">
+					<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
+				</button>
+				{!collapsed && (
+					<span className="truncate text-sm font-semibold text-black">
+						Nooly Support
+					</span>
+				)}
+			</div>
+
+			<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
+				{TOP_NAV_ITEMS.map((item) => (
+					<NavLink
+						key={item.label}
+						item={item}
+						activeView={activeView}
+						collapsed={collapsed}
+						badge={item.view === "mine" ? unreadCount : undefined}
+						badgeTone={item.view === "mine" ? "purple" : "gold"}
+						badgeNoun={item.view === "mine" ? "new" : "open"}
+					/>
+				))}
+
+				<div className="mt-1">
+					<button
+						type="button"
+						onClick={toggleQueue}
+						aria-expanded={queueOpen}
+						aria-label={
+							showQueueCount
+								? `Ticket Queue, ${openTicketCount} open`
+								: "Ticket Queue"
+						}
+						title={
+							collapsed
+								? showQueueCount
+									? `Ticket Queue (${openTicketCount} open)`
+									: "Ticket Queue"
+								: undefined
+						}
+						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
+							collapsed ? "relative justify-center px-0" : "gap-2.5 px-2.5"
+						} ${
+							queueActive && !queueOpen
+								? "bg-white text-black"
+								: "text-black hover:bg-white/60"
+						}`}>
+						<span className="relative shrink-0">
+							<TicketQueueIcon className="h-4 w-4" />
+							{collapsed && showQueueCount && (
+								<OpenCountBadge count={openTicketCount} compact />
+							)}
+						</span>
+						{!collapsed && (
+							<>
+								<span className="truncate text-left">
+									Ticket Queue
+								</span>
+								{showQueueCount && (
+									<OpenCountBadge count={openTicketCount} />
+								)}
+								<ChevronIcon
+									open={queueOpen}
+									className="ml-auto h-3.5 w-3.5 shrink-0"
+								/>
+							</>
+						)}
+					</button>
+					{queueOpen && (
+						<div
+							role="group"
+							aria-label="Ticket Queue"
+							className={collapsed ? "mt-0.5" : "relative ml-4 mt-0.5"}>
+							{!collapsed && (
+								<span
+									aria-hidden
+									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
+								/>
+							)}
+							{TICKET_QUEUE_ITEMS.map((item) => (
+								<NavLink
+									key={item.label}
+									item={item}
+									activeView={activeView}
+									collapsed={collapsed}
+									nested
+									badge={
+										item.view === "open" && showOpenCount
+											? openTicketCount
+											: undefined
+									}
+								/>
+							))}
+						</div>
+					)}
+				</div>
+
+				<div className="mt-1">
+					<button
+						type="button"
+						onClick={toggleStore}
+						aria-expanded={storeOpen}
+						title={collapsed ? "Store" : undefined}
+						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
+							collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
+						} ${
+							storeActive && !storeOpen
+								? "bg-white text-black"
+								: "text-black hover:bg-white/60"
+						}`}>
+						<StoreIcon className="h-4 w-4 shrink-0" />
+						{!collapsed && (
+							<>
+								<span className="min-w-0 flex-1 truncate text-left">
+									Store
+								</span>
+								<ChevronIcon
+									open={storeOpen}
+									className="h-3.5 w-3.5 shrink-0"
+								/>
+							</>
+						)}
+					</button>
+					{storeOpen && (
+						<div
+							role="group"
+							aria-label="Store"
+							className={collapsed ? "mt-0.5" : "relative ml-4 mt-0.5"}>
+							{!collapsed && (
+								<span
+									aria-hidden
+									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
+								/>
+							)}
+							{STORE_ITEMS.map((item) => (
+								<NavLink
+									key={item.label}
+									item={item}
+									activeView={activeView}
+									collapsed={collapsed}
+									nested
+								/>
+							))}
+						</div>
+					)}
+				</div>
+
+				<div className="mt-1">
+					{BOTTOM_NAV_ITEMS.map((item) => (
+						<NavLink
+							key={item.label}
+							item={item}
+							activeView={activeView}
+							collapsed={collapsed}
+						/>
+					))}
+				</div>
+
+				{!collapsed && <SidebarFeedback />}
+			</nav>
+		</aside>
+	);
+}
+
+function NavLink({
+	item,
+	activeView,
+	collapsed,
+	nested = false,
+	badge,
+	badgeTone = "gold",
+	badgeNoun = "open",
+}: {
+	item: NavItem;
+	activeView: SidebarView;
+	collapsed: boolean;
+	nested?: boolean;
+	badge?: number;
+	badgeTone?: "gold" | "purple";
+	badgeNoun?: "open" | "new";
+}) {
+	const isActive = item.view === activeView;
+	const Icon = item.icon;
+	const badgeCount = badge ?? 0;
+	const showBadge = badgeCount > 0;
+	const title = collapsed
+		? showBadge
+			? `${item.label} (${badgeCount} ${badgeNoun})`
+			: item.label
+		: undefined;
+
+	return (
+		<Link
+			href={item.href}
+			title={title}
+			aria-label={
+				showBadge ? `${item.label}, ${badgeCount} ${badgeNoun}` : undefined
+			}
+			className={`flex items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
+				collapsed
+					? "relative justify-center px-0"
+					: nested
+						? "gap-2.5 py-1.5 pl-5 pr-2.5"
+						: "gap-2.5 px-2.5"
+			} ${
+				isActive
+					? "bg-white text-black"
+					: "text-black hover:bg-white/60"
+			}`}>
+			<span className="relative shrink-0">
+				<Icon className="h-4 w-4" />
+				{collapsed && showBadge && (
+					<OpenCountBadge count={badgeCount} compact tone={badgeTone} />
+				)}
+			</span>
+			{!collapsed && (
+				<>
+					<span className="truncate">{item.label}</span>
+					{showBadge && (
+						<OpenCountBadge count={badgeCount} tone={badgeTone} />
+					)}
+				</>
+			)}
+		</Link>
+	);
+}
+
+function OpenCountBadge({
+	count,
+	compact = false,
+	tone = "gold",
+}: {
+	count: number;
+	compact?: boolean;
+	tone?: "gold" | "purple";
+}) {
+	const label = count > 99 ? "99+" : String(count);
+	const toneClass = tone === "purple" ? "bg-violet-200" : "bg-[#F5D949]";
+
+	return (
+		<span
+			aria-hidden
+			className={
+				compact
+					? `absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full ${toneClass} px-1 text-[9px] font-bold leading-none text-black`
+					: `shrink-0 rounded-full ${toneClass} px-1.5 py-0.5 text-[11px] font-bold leading-none text-black`
+			}>
+			{label}
+		</span>
+	);
+}
+
+function ChevronIcon({
+	open,
+	className,
+}: {
+	open: boolean;
+	className?: string;
+}) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d={open ? "M4 6L8 10L12 6" : "M6 4L10 8L6 12"}
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}

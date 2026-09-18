@@ -73,6 +73,8 @@ export function TicketMessagePanel({
 
 	const threadCursorRef = useRef(threadCursor(messages));
 	threadCursorRef.current = threadCursor(messages);
+	const inboundCursorRef = useRef(inboundCursor(messages));
+	inboundCursorRef.current = inboundCursor(messages);
 
 	useEffect(() => {
 		function onFocusReply() {
@@ -87,7 +89,29 @@ export function TicketMessagePanel({
 
 		function onThread(event: MessageEvent) {
 			try {
-				const data = JSON.parse(event.data) as { key?: string };
+				const data = JSON.parse(event.data) as {
+					key?: string;
+					inboundCount?: number;
+					latestInboundAt?: string | null;
+				};
+				if (
+					assignedTo?.id === currentUserId &&
+					typeof data.inboundCount === "number" &&
+					data.inboundCount > inboundCursorRef.current.count
+				) {
+					inboundCursorRef.current = {
+						count: data.inboundCount,
+						latestAt: data.latestInboundAt ?? null,
+					};
+					window.dispatchEvent(
+						new CustomEvent("nooly:inbound-message", {
+							detail: {
+								ticketId,
+								latestInboundAt: data.latestInboundAt ?? null,
+							},
+						}),
+					);
+				}
 				if (!data.key || data.key === threadCursorRef.current) return;
 				threadCursorRef.current = data.key;
 				router.refresh();
@@ -101,7 +125,7 @@ export function TicketMessagePanel({
 			source.removeEventListener("thread", onThread);
 			source.close();
 		};
-	}, [ticketId, router]);
+	}, [ticketId, router, assignedTo?.id, currentUserId]);
 
 	useEffect(() => {
 		const stored = Number(window.localStorage.getItem(REPLY_HEIGHT_KEY));
@@ -506,6 +530,15 @@ function threadCursor(messages: TicketThreadMessage[]) {
 		if (message.sentAt > latest) latest = message.sentAt;
 	}
 	return `${messages.length}:${latest}`;
+}
+
+function inboundCursor(messages: TicketThreadMessage[]) {
+	const inbound = messages.filter((message) => message.role === "customer");
+	let latestAt: string | null = null;
+	for (const message of inbound) {
+		if (!latestAt || message.sentAt > latestAt) latestAt = message.sentAt;
+	}
+	return { count: inbound.length, latestAt };
 }
 
 function clampReplyHeight(height: number, split: HTMLDivElement | null) {

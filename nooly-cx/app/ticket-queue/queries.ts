@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
-import { actions, tickets, users, type Action } from "@/db/schema";
+import { actions, emails, tickets, users, type Action } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import {
 	findCustomerByEmail,
@@ -46,6 +46,7 @@ import {
 	type QueueStatus,
 	type QueueTicketItem,
 	type QueueView,
+	type TicketAlertSnapshot,
 	type TicketAssignee,
 	type TicketDetail,
 	type TicketOrderResolution,
@@ -355,6 +356,52 @@ export const getQueueStaff = cache(async (): Promise<{
 			.map(({ id, name, email }) => ({ id, name, email })),
 	};
 });
+
+export const getOpenTicketCount = cache(async (): Promise<number> => {
+	const [row] = await db
+		.select({ count: sql<number>`count(*)::int` })
+		.from(tickets)
+		.where(and(eq(tickets.status, "open"), isNull(tickets.assignedTo)));
+
+	return row?.count ?? 0;
+});
+
+export async function getTicketAlertSnapshot(): Promise<TicketAlertSnapshot | null> {
+	const session = await auth();
+	const userId = session?.user?.id;
+	if (!session?.hasAccess || !userId) return null;
+
+	const [openRows, myRows] = await Promise.all([
+		db
+			.select({ id: tickets.id })
+			.from(tickets)
+			.where(and(eq(tickets.status, "open"), isNull(tickets.assignedTo))),
+		db
+			.select({
+				id: tickets.id,
+				latestInboundAt: max(emails.receivedAt),
+			})
+			.from(tickets)
+			.leftJoin(emails, eq(emails.ticketId, tickets.id))
+			.where(eq(tickets.assignedTo, userId))
+			.groupBy(tickets.id),
+	]);
+
+	return {
+		userId,
+		openTicketIds: openRows.map((row) => row.id),
+		myTickets: myRows.map((row) => ({
+			id: row.id,
+			latestInboundAt: toIsoTimestamp(row.latestInboundAt),
+		})),
+	};
+}
+
+function toIsoTimestamp(value: Date | string | null | undefined): string | null {
+	if (!value) return null;
+	const date = value instanceof Date ? value : new Date(value);
+	return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
 
 export async function getQueueTickets(
 	view: QueueView = "open",

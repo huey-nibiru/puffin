@@ -33,6 +33,15 @@ export type TicketAssignee = {
 	email: string;
 };
 
+export type TicketAlertSnapshot = {
+	userId: string;
+	openTicketIds: string[];
+	myTickets: Array<{
+		id: string;
+		latestInboundAt: string | null;
+	}>;
+};
+
 export type QueueTicketItem = {
 	id: string;
 	ticketNumber: string;

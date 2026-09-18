@@ -1,8 +1,11 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "./cn";
 import { formatAssigneeName, formatWaitingSince } from "./format";
 import { WarningTriangleIcon } from "./icons";
 import type { QueueTicketItem, QueueView, TicketAssignee } from "./queue-types";
+import { useTicketAlerts } from "./ticket-alerts";
 
 type TicketQueueRowProps = {
 	ticket: QueueTicketItem;
@@ -15,6 +18,8 @@ export function TicketQueueRow({
 	isSelected,
 	view,
 }: TicketQueueRowProps) {
+	const { isUnread, markTicketRead } = useTicketAlerts();
+	const unread = view === "mine" && isUnread(ticket.id);
 	const params = new URLSearchParams();
 	params.set("view", view);
 	params.set("ticket", ticket.id);
@@ -23,10 +28,15 @@ export function TicketQueueRow({
 		<li>
 			<Link
 				href={`?${params.toString()}`}
+				onClick={() => markTicketRead(ticket.id)}
 				className={cn(
 					"block border-b border-zinc-100 py-3.5 pl-3.5 pr-4 transition-colors last:border-b-0",
 					getRailClass(ticket),
-					isSelected ? "bg-zinc-200" : "hover:bg-zinc-50/60",
+					unread
+						? "bg-violet-50 hover:bg-violet-100"
+						: isSelected
+							? "bg-zinc-200"
+							: "hover:bg-zinc-50/60",
 				)}>
 				<div className="flex items-center justify-between gap-3">
 					<div className="flex min-w-0 items-center gap-1.5">

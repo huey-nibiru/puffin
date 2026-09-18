@@ -5,6 +5,7 @@ import { canEditTicket } from "./can-edit-ticket";
 import { getQueueStaff, getTicketDetail } from "./queries";
 import { auth } from "@/lib/auth";
 import type { QueueView } from "./queue-types";
+import { TicketReadTracker } from "./ticket-alerts";
 import { Suspense } from "react";
 
 type TicketQueueViewProps = {
@@ -21,6 +22,7 @@ export function TicketQueueView({
 }: TicketQueueViewProps) {
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
+			<TicketReadTracker ticketId={selectedTicketId} />
 			<div className="flex min-h-0 flex-1 overflow-hidden">
 				<Suspense fallback={<QueueListFallback />}>
 					<TicketQueueList selectedTicketId={selectedTicketId} view={view} />

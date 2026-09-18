@@ -6,7 +6,9 @@ import { isSyntheticGmailThreadId } from "./send-reply";
 export type TicketThreadSnapshot = {
 	key: string;
 	messageCount: number;
+	inboundCount: number;
 	latestAt: string | null;
+	latestInboundAt: string | null;
 };
 
 export async function getTicketThreadSnapshot(
@@ -39,17 +41,24 @@ export async function getTicketThreadSnapshot(
 			.where(and(eq(replies.ticketId, ticketId), eq(replies.status, "sent"))),
 	]);
 
+	const inboundTimes = inbound.map((row) => row.receivedAt.getTime());
 	const times = [
-		...inbound.map((row) => row.receivedAt.getTime()),
+		...inboundTimes,
 		...outbound.map((row) => (row.sentAt ?? row.createdAt).getTime()),
 	];
 	const latestAt =
 		times.length > 0 ? new Date(Math.max(...times)).toISOString() : null;
+	const latestInboundAt =
+		inboundTimes.length > 0
+			? new Date(Math.max(...inboundTimes)).toISOString()
+			: null;
 	const messageCount = inbound.length + outbound.length;
 
 	return {
 		key: `${messageCount}:${latestAt ?? ""}`,
 		messageCount,
+		inboundCount: inbound.length,
 		latestAt,
+		latestInboundAt,
 	};
 }
