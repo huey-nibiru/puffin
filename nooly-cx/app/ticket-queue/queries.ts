@@ -45,6 +45,7 @@ import {
 	type OrderTrackingShipment,
 	type QueueStatus,
 	type QueueTicketItem,
+	type QueueSort,
 	type QueueView,
 	type TicketAlertSnapshot,
 	type TicketAssignee,
@@ -415,6 +416,7 @@ function toIsoTimestamp(value: Date | string | null | undefined): string | null 
 
 export async function getQueueTickets(
 	view: QueueView = "open",
+	sort: QueueSort = "newest",
 ): Promise<QueueTicketItem[]> {
 	const currentUserId =
 		view === "mine" ? (await auth())?.user?.id : undefined;
@@ -444,7 +446,11 @@ export async function getQueueTickets(
 			}
 			return eq(tickets.status, view);
 		},
-		orderBy: (tickets, { desc }) => [desc(tickets.updatedAt)],
+		orderBy: (tickets, { asc, desc }) => {
+			if (sort === "oldest") return [asc(tickets.openedAt)];
+			if (sort === "updated") return [desc(tickets.updatedAt)];
+			return [desc(tickets.openedAt)];
+		},
 		with: {
 			assignee: {
 				columns: { id: true, name: true, email: true },

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
 import { MarkdownDocument } from "./markdown";
 
 export default async function DocsPage() {
@@ -9,8 +9,8 @@ export default async function DocsPage() {
 
 	if (!session?.hasAccess) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -23,14 +23,17 @@ export default async function DocsPage() {
 	);
 
 	return (
-		<div className="flex h-screen bg-canvas font-sans">
+		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
 			<Sidebar activeView="docs" />
 
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
-				<div className="border-b border-zinc-200 px-6 py-4 sm:px-10">
-					<h1 className="text-lg font-bold tracking-tight text-black">
-						Documentation
-					</h1>
+			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
+					<div className="flex items-center gap-2">
+						<MobileMenuButton />
+						<h1 className="text-lg font-bold tracking-tight text-foreground">
+							Documentation
+						</h1>
+					</div>
 				</div>
 				<div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10 sm:py-8">
 					<MarkdownDocument source={source} />

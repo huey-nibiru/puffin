@@ -12,8 +12,8 @@ export default async function LoginPage() {
 
 	if (session?.user && !session.hasAccess) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -26,7 +26,7 @@ export default async function LoginPage() {
 				<section className="flex flex-1 items-center justify-center px-6 py-14 sm:px-10">
 					<div className="w-full max-w-sm">
 						<div className="mb-8">
-							<h2 className="text-2xl font-bold tracking-tight text-black">
+							<h2 className="text-2xl font-bold tracking-tight text-foreground">
 								Nooly Support
 							</h2>
 							<p className="mt-1 text-sm text-zinc-600">

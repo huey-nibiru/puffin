@@ -2,9 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CloseIcon, MenuIcon } from "./icons";
 import type { QueueView } from "./queue-types";
 import { SidebarFeedback } from "./sidebar-feedback";
+import { ThemeToggle } from "./theme-toggle";
 import { useTicketAlerts } from "./ticket-alerts";
+
+export function MobileMenuButton({ className }: { className?: string }) {
+	return (
+		<button
+			type="button"
+			aria-label="Open menu"
+			onClick={() => window.dispatchEvent(new Event("nooly:open-sidebar"))}
+			className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-zinc-100 lg:hidden ${className ?? ""}`}>
+			<MenuIcon className="h-4 w-4" />
+		</button>
+	);
+}
 
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
 const TICKET_QUEUE_OPEN_KEY = "nooly-ticket-queue-open";
@@ -399,11 +413,13 @@ export function SidebarClient({
 	openTicketCount = 0,
 }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
+	const [mobileOpen, setMobileOpen] = useState(false);
 	const queueActive = TICKET_QUEUE_VIEWS.has(activeView);
 	const storeActive = STORE_VIEWS.has(activeView);
 	const [queueOpen, setQueueOpen] = useState(queueActive);
 	const [storeOpen, setStoreOpen] = useState(storeActive);
 	const { unreadCount } = useTicketAlerts();
+	const compact = collapsed && !mobileOpen;
 
 	useEffect(() => {
 		const html = document.documentElement;
@@ -417,6 +433,23 @@ export function SidebarClient({
 			body.style.overflow = previousBodyOverflow;
 		};
 	}, []);
+
+	useEffect(() => {
+		function onOpen() {
+			setMobileOpen(true);
+		}
+		window.addEventListener("nooly:open-sidebar", onOpen);
+		return () => window.removeEventListener("nooly:open-sidebar", onOpen);
+	}, []);
+
+	useEffect(() => {
+		if (!mobileOpen) return;
+		function onKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") setMobileOpen(false);
+		}
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [mobileOpen]);
 
 	useEffect(() => {
 		try {
@@ -474,17 +507,30 @@ export function SidebarClient({
 		});
 	}
 
-	const showOpenCount = !collapsed && queueOpen && openTicketCount > 0;
-	const showQueueCount = (collapsed || !queueOpen) && openTicketCount > 0;
+	const showOpenCount = !compact && queueOpen && openTicketCount > 0;
+	const showQueueCount = (compact || !queueOpen) && openTicketCount > 0;
+
+	function closeMobile() {
+		setMobileOpen(false);
+	}
 
 	return (
+		<>
+		{mobileOpen && (
+			<button
+				type="button"
+				aria-label="Close menu"
+				className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+				onClick={closeMobile}
+			/>
+		)}
 		<aside
-			className={`flex h-full shrink-0 flex-col bg-surface-muted transition-[width] duration-200 ${
-				collapsed ? "w-14" : "w-56"
-			}`}>
+			className={`flex h-full shrink-0 flex-col bg-surface-muted transition-[width,transform] duration-200 max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-56 ${
+				mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"
+			} ${compact ? "lg:w-14" : "lg:w-56"}`}>
 			<div
 				className={`flex py-4 ${
-					collapsed
+					compact
 						? "flex-col items-center gap-1 px-2"
 						: "items-center gap-2 px-4"
 				}`}>
@@ -496,14 +542,21 @@ export function SidebarClient({
 					onClick={toggleCollapsed}
 					aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
 					title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black transition-colors hover:bg-white/60">
+					className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-surface/60 lg:flex">
 					<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
 				</button>
-				{!collapsed && (
-					<span className="truncate text-sm font-semibold text-black">
+				{!compact && (
+					<span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
 						Nooly Support
 					</span>
 				)}
+				<button
+					type="button"
+					onClick={closeMobile}
+					aria-label="Close menu"
+					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-surface/60 lg:hidden">
+					<CloseIcon className="h-4 w-4" />
+				</button>
 			</div>
 
 			<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
@@ -512,7 +565,8 @@ export function SidebarClient({
 						key={item.label}
 						item={item}
 						activeView={activeView}
-						collapsed={collapsed}
+						collapsed={compact}
+						onNavigate={closeMobile}
 						badge={item.view === "mine" ? unreadCount : undefined}
 						badgeTone={item.view === "mine" ? "purple" : "gold"}
 						badgeNoun={item.view === "mine" ? "new" : "open"}
@@ -530,26 +584,26 @@ export function SidebarClient({
 								: "Ticket Queue"
 						}
 						title={
-							collapsed
+							compact
 								? showQueueCount
 									? `Ticket Queue (${openTicketCount} open)`
 									: "Ticket Queue"
 								: undefined
 						}
 						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
-							collapsed ? "relative justify-center px-0" : "gap-2.5 px-2.5"
+							compact ? "relative justify-center px-0" : "gap-2.5 px-2.5"
 						} ${
 							queueActive && !queueOpen
-								? "bg-white text-black"
-								: "text-black hover:bg-white/60"
+								? "bg-surface text-foreground"
+								: "text-foreground hover:bg-surface/60"
 						}`}>
 						<span className="relative shrink-0">
 							<TicketQueueIcon className="h-4 w-4" />
-							{collapsed && showQueueCount && (
+							{compact && showQueueCount && (
 								<OpenCountBadge count={openTicketCount} compact />
 							)}
 						</span>
-						{!collapsed && (
+						{!compact && (
 							<>
 								<span className="truncate text-left">
 									Ticket Queue
@@ -568,8 +622,8 @@ export function SidebarClient({
 						<div
 							role="group"
 							aria-label="Ticket Queue"
-							className={collapsed ? "mt-0.5" : "relative ml-4 mt-0.5"}>
-							{!collapsed && (
+							className={compact ? "mt-0.5" : "relative ml-4 mt-0.5"}>
+							{!compact && (
 								<span
 									aria-hidden
 									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
@@ -580,7 +634,8 @@ export function SidebarClient({
 									key={item.label}
 									item={item}
 									activeView={activeView}
-									collapsed={collapsed}
+									collapsed={compact}
+									onNavigate={closeMobile}
 									nested
 									badge={
 										item.view === "open" && showOpenCount
@@ -598,16 +653,16 @@ export function SidebarClient({
 						type="button"
 						onClick={toggleStore}
 						aria-expanded={storeOpen}
-						title={collapsed ? "Store" : undefined}
+						title={compact ? "Store" : undefined}
 						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
-							collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
+							compact ? "justify-center px-0" : "gap-2.5 px-2.5"
 						} ${
 							storeActive && !storeOpen
-								? "bg-white text-black"
-								: "text-black hover:bg-white/60"
+								? "bg-surface text-foreground"
+								: "text-foreground hover:bg-surface/60"
 						}`}>
 						<StoreIcon className="h-4 w-4 shrink-0" />
-						{!collapsed && (
+						{!compact && (
 							<>
 								<span className="min-w-0 flex-1 truncate text-left">
 									Store
@@ -623,8 +678,8 @@ export function SidebarClient({
 						<div
 							role="group"
 							aria-label="Store"
-							className={collapsed ? "mt-0.5" : "relative ml-4 mt-0.5"}>
-							{!collapsed && (
+							className={compact ? "mt-0.5" : "relative ml-4 mt-0.5"}>
+							{!compact && (
 								<span
 									aria-hidden
 									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
@@ -635,7 +690,8 @@ export function SidebarClient({
 									key={item.label}
 									item={item}
 									activeView={activeView}
-									collapsed={collapsed}
+									collapsed={compact}
+									onNavigate={closeMobile}
 									nested
 								/>
 							))}
@@ -649,14 +705,19 @@ export function SidebarClient({
 							key={item.label}
 							item={item}
 							activeView={activeView}
-							collapsed={collapsed}
+							collapsed={compact}
+							onNavigate={closeMobile}
 						/>
 					))}
 				</div>
 
-				{!collapsed && <SidebarFeedback />}
+				<div className="mt-auto">
+					<ThemeToggle collapsed={compact} />
+					{!compact && <SidebarFeedback />}
+				</div>
 			</nav>
 		</aside>
+		</>
 	);
 }
 
@@ -668,6 +729,7 @@ function NavLink({
 	badge,
 	badgeTone = "gold",
 	badgeNoun = "open",
+	onNavigate,
 }: {
 	item: NavItem;
 	activeView: SidebarView;
@@ -676,6 +738,7 @@ function NavLink({
 	badge?: number;
 	badgeTone?: "gold" | "purple";
 	badgeNoun?: "open" | "new";
+	onNavigate?: () => void;
 }) {
 	const isActive = item.view === activeView;
 	const Icon = item.icon;
@@ -690,6 +753,7 @@ function NavLink({
 	return (
 		<Link
 			href={item.href}
+			onClick={onNavigate}
 			title={title}
 			aria-label={
 				showBadge ? `${item.label}, ${badgeCount} ${badgeNoun}` : undefined
@@ -702,8 +766,8 @@ function NavLink({
 						: "gap-2.5 px-2.5"
 			} ${
 				isActive
-					? "bg-white text-black"
-					: "text-black hover:bg-white/60"
+					? "bg-surface text-foreground"
+					: "text-foreground hover:bg-surface/60"
 			}`}>
 			<span className="relative shrink-0">
 				<Icon className="h-4 w-4" />

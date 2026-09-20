@@ -47,7 +47,7 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 				Customer
 			</p>
 
-			<div className="mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+			<div className="mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-surface">
 				<div className="px-3 pt-3">
 					<div className="rounded-xl border border-zinc-100 bg-surface-muted p-3">
 						<div className="flex items-start gap-3">
@@ -55,7 +55,7 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 								{profile.initials}
 							</span>
 							<div className="min-w-0 flex-1">
-								<p className="truncate text-[15px] font-semibold tracking-tight text-zinc-900">
+								<p className="truncate text-[15px] font-semibold tracking-tight text-foreground">
 									{profile.name ?? "Unknown customer"}
 								</p>
 								<span

@@ -76,7 +76,7 @@ export function TicketAssignment({
 		});
 	}
 
-	const bubbleClass = `inline-flex max-w-[220px] items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[12px] font-medium transition-colors ${
+	const bubbleClass = `inline-flex max-w-[160px] items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[12px] font-medium transition-colors sm:max-w-[220px] ${
 		assignedTo
 			? "border-zinc-200 bg-zinc-50 text-zinc-700"
 			: "border-[#d7dbff] bg-accent-soft text-accent"
@@ -127,14 +127,14 @@ export function TicketAssignment({
 				<ul
 					role="listbox"
 					aria-label="Assign ticket"
-					className="absolute left-0 top-full z-20 mt-1 max-h-64 min-w-[200px] overflow-y-auto rounded-lg border border-zinc-200 bg-white py-1 shadow-lg">
+					className="absolute left-0 top-full z-20 mt-1 max-h-64 min-w-[200px] overflow-y-auto rounded-lg border border-zinc-200 bg-surface py-1 shadow-lg">
 					<li role="option" aria-selected={!assignedTo}>
 						<button
 							type="button"
 							disabled={isPending}
 							onClick={() => handleSelect(null)}
 							className={`flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition-colors hover:bg-zinc-50 disabled:opacity-50 ${
-								assignedTo ? "text-zinc-700" : "font-semibold text-black"
+								assignedTo ? "text-zinc-700" : "font-semibold text-foreground"
 							}`}>
 							<AssigneeAvatar name={null} />
 							<span className="min-w-0 flex-1 truncate">Unassigned</span>
@@ -151,7 +151,7 @@ export function TicketAssignment({
 									disabled={isPending}
 									onClick={() => handleSelect(user.id)}
 									className={`flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition-colors hover:bg-zinc-50 disabled:opacity-50 ${
-										selected ? "font-semibold text-black" : "text-zinc-700"
+										selected ? "font-semibold text-foreground" : "text-zinc-700"
 									}`}>
 									<AssigneeAvatar name={name} />
 									<span className="min-w-0 flex-1 truncate">

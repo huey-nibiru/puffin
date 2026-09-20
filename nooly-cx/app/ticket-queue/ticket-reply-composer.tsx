@@ -502,10 +502,10 @@ export function TicketReplyComposer({
 	const isRemark = mode === "remark";
 
 	return (
-		<div className="flex h-full min-h-0 flex-col bg-white px-4 pb-3 pt-2">
+		<div className="flex h-full min-h-0 flex-col bg-surface px-4 pb-3 pt-2">
 			{error && <p className="mb-2 px-0.5 text-[13px] text-red-600">{error}</p>}
 
-			<div className="flex min-h-0 flex-1 flex-col rounded-xl border border-zinc-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+			<div className="flex min-h-0 flex-1 flex-col rounded-xl border border-zinc-200 bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
 				<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-zinc-200 px-3.5 py-2">
 					{isRemark ? (
 						<p className="text-[13px] text-zinc-500">
@@ -533,7 +533,7 @@ export function TicketReplyComposer({
 											onClick={() => setChannelOpen(false)}
 											className="fixed inset-0 z-10 cursor-default"
 										/>
-										<div className="absolute left-0 top-full z-20 mt-1 min-w-[140px] rounded-lg border border-zinc-200 bg-white py-1 shadow-lg">
+										<div className="absolute left-0 top-full z-20 mt-1 min-w-[140px] rounded-lg border border-zinc-200 bg-surface py-1 shadow-lg">
 											{CHANNELS.map((option) => (
 												<button
 													key={option}
@@ -584,7 +584,7 @@ export function TicketReplyComposer({
 										}}
 										onBlur={addRecipient}
 										placeholder="Add email…"
-										className="min-w-[180px] bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
+										className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400 sm:min-w-[180px] sm:flex-none"
 									/>
 								)}
 							</div>
@@ -611,7 +611,7 @@ export function TicketReplyComposer({
 						/>
 					</div>
 					{macrosOpen && (
-						<div className="absolute inset-x-0 top-full z-20 max-h-56 overflow-y-auto border-b border-zinc-200 bg-white shadow-lg">
+						<div className="absolute inset-x-0 top-full z-20 max-h-56 overflow-y-auto border-b border-zinc-200 bg-surface shadow-lg">
 							{filteredMacros.length === 0 ? (
 								<p className="px-3.5 py-3 text-[13px] text-zinc-400">No macros match that search.</p>
 							) : (
@@ -636,7 +636,7 @@ export function TicketReplyComposer({
 
 				<div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
 					{!isRemark && slashOpen && (
-						<div className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg">
+						<div className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-surface shadow-lg">
 							<p className="border-b border-zinc-100 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 								Commands
 							</p>
@@ -729,7 +729,7 @@ export function TicketReplyComposer({
 						title="Bold"
 						onMouseDown={(event) => event.preventDefault()}
 						onClick={() => execFormat("bold")}
-						className={`${iconBtnClass} ${formats.bold ? "bg-zinc-100 text-zinc-900" : ""}`}>
+						className={`${iconBtnClass} ${formats.bold ? "bg-zinc-100 text-foreground" : ""}`}>
 						<Bold className="h-4 w-4" strokeWidth={1.75} />
 					</button>
 					<button
@@ -737,7 +737,7 @@ export function TicketReplyComposer({
 						title="Italic"
 						onMouseDown={(event) => event.preventDefault()}
 						onClick={() => execFormat("italic")}
-						className={`${iconBtnClass} ${formats.italic ? "bg-zinc-100 text-zinc-900" : ""}`}>
+						className={`${iconBtnClass} ${formats.italic ? "bg-zinc-100 text-foreground" : ""}`}>
 						<Italic className="h-4 w-4" strokeWidth={1.75} />
 					</button>
 					<button
@@ -745,7 +745,7 @@ export function TicketReplyComposer({
 						title="Underline"
 						onMouseDown={(event) => event.preventDefault()}
 						onClick={() => execFormat("underline")}
-						className={`${iconBtnClass} ${formats.underline ? "bg-zinc-100 text-zinc-900" : ""}`}>
+						className={`${iconBtnClass} ${formats.underline ? "bg-zinc-100 text-foreground" : ""}`}>
 						<Underline className="h-4 w-4" strokeWidth={1.75} />
 					</button>
 					<div className="relative">
@@ -870,7 +870,7 @@ export function TicketReplyComposer({
 								type="button"
 								onClick={() => handleSend(true)}
 								disabled={isPending || !canSend}
-								className="cursor-pointer rounded-md border border-zinc-200 bg-white px-3.5 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40">
+								className="cursor-pointer rounded-md border border-zinc-200 bg-surface px-3.5 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40">
 								Send & Close
 							</button>
 						</>
@@ -956,7 +956,7 @@ function ToolbarMenu({
 			/>
 			<div
 				className={cn(
-					"absolute bottom-full left-0 z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 shadow-lg",
+					"absolute bottom-full left-0 z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-surface py-1 shadow-lg",
 					className ?? "min-w-[180px]",
 				)}>
 				{children}

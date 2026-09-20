@@ -39,7 +39,7 @@ export function AgentsTable({ agents, currentUserId }: AgentsTableProps) {
 					key={agent.id}
 					className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
 					<div className="min-w-0">
-						<p className="truncate text-sm font-medium text-black">
+						<p className="truncate text-sm font-medium text-foreground">
 							{agent.name ?? "—"}
 						</p>
 						<p className="truncate text-sm text-zinc-500">{agent.email}</p>
@@ -91,7 +91,7 @@ function StatusSelect({
 			onChange={(event) =>
 				handleChange(event.target.value as AgentRow["status"])
 			}
-			className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm text-black outline-none focus:border-zinc-400 disabled:opacity-50">
+			className="rounded-lg border border-zinc-200 bg-surface px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-zinc-400 disabled:opacity-50">
 			{(Object.keys(STATUS_LABELS) as AgentRow["status"][]).map((option) => (
 				<option key={option} value={option}>
 					{STATUS_LABELS[option]}

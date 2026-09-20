@@ -4,7 +4,7 @@ import {
 	type CustomerListDirection,
 	type CustomerListSort,
 } from "@/lib/shopify/customers";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
 import { CustomerSearch } from "./customer-search";
 import { CustomersTable } from "./customers-table";
 
@@ -25,8 +25,8 @@ export default async function CustomersPage({
 
 	if (!session?.hasAccess) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -56,22 +56,25 @@ export default async function CustomersPage({
 	}
 
 	return (
-		<div className="flex h-screen overflow-hidden bg-canvas font-sans">
+		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
 			<Sidebar activeView="customers" />
 
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
-				<div className="flex items-start justify-between gap-4 border-b border-zinc-200 px-6 py-4 sm:px-10">
-					<div className="min-w-0">
-						<h1 className="text-lg font-bold tracking-tight text-black">
-							Customers
-						</h1>
-						<p className="mt-1 text-sm text-zinc-500">
-							{page
-								? search
-									? `Results for “${search}”`
-									: `${page.totalCount.toLocaleString()} in the store`
-								: "Shopify customer list"}
-						</p>
+			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+				<div className="flex flex-col gap-3 border-b border-zinc-200 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-10">
+					<div className="flex min-w-0 items-start gap-2">
+						<MobileMenuButton className="mt-0.5" />
+						<div className="min-w-0">
+							<h1 className="text-lg font-bold tracking-tight text-foreground">
+								Customers
+							</h1>
+							<p className="mt-1 text-sm text-zinc-500">
+								{page
+									? search
+										? `Results for “${search}”`
+										: `${page.totalCount.toLocaleString()} in the store`
+									: "Shopify customer list"}
+							</p>
+						</div>
 					</div>
 					<CustomerSearch
 						query={search}

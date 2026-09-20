@@ -1,6 +1,8 @@
 import { getOpenTicketCount } from "./queries";
 import { SidebarClient, type SidebarView } from "./sidebar-client";
 
+export { MobileMenuButton } from "./sidebar-client";
+
 type SidebarProps = {
 	activeView?: SidebarView;
 };

@@ -4,7 +4,7 @@ import {
 	type ProductListDirection,
 	type ProductListSort,
 } from "@/lib/shopify/products";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
 import { ProductsTable } from "./products-table";
 
 type ProductsPageProps = {
@@ -23,8 +23,8 @@ export default async function ProductsPage({
 
 	if (!session?.hasAccess) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -55,15 +55,18 @@ export default async function ProductsPage({
 	}
 
 	return (
-		<div className="flex h-screen overflow-hidden bg-canvas font-sans">
+		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
 			<Sidebar activeView="products" />
 
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
-				<div className="border-b border-zinc-200 px-6 py-4 sm:px-10">
-					<h1 className="text-lg font-bold tracking-tight text-black">
-						Products
-					</h1>
-					<p className="mt-1 text-sm text-zinc-500">
+			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
+					<div className="flex items-center gap-2">
+						<MobileMenuButton />
+						<h1 className="text-lg font-bold tracking-tight text-foreground">
+							Products
+						</h1>
+					</div>
+					<p className="mt-1 text-sm text-zinc-500 max-lg:pl-10">
 						{page
 							? `${page.totalCount.toLocaleString()} in the store`
 							: "Shopify product list"}

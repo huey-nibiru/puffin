@@ -61,7 +61,7 @@ export function TheirOrderCard({ orderId, refreshKey }: TheirOrderCardProps) {
 
 function Card({ children }: { children: ReactNode }) {
 	return (
-		<div className="w-full max-w-[360px] rounded-2xl border border-zinc-200 bg-white p-4 [font-family:Inter,system-ui,sans-serif]">
+		<div className="w-full max-w-[360px] rounded-2xl border border-zinc-200 bg-surface p-4 [font-family:Inter,system-ui,sans-serif]">
 			{children}
 		</div>
 	);
@@ -125,7 +125,7 @@ function OrderCardBody({
 							Their order
 						</p>
 					</div>
-					<p className="mt-1.5 flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
+					<p className="mt-1.5 flex items-center gap-1.5 text-sm font-semibold text-foreground">
 						{/* eslint-disable-next-line @next/next/no-img-element */}
 						<img
 							src="/shopify-svg.svg"
@@ -153,7 +153,7 @@ function OrderCardBody({
 							<button
 								type="button"
 								onClick={toggleAll}
-								className="text-zinc-500 transition-colors hover:text-zinc-900">
+								className="text-zinc-500 transition-colors hover:text-foreground">
 								{allSelected ? "Deselect all" : "Select all"}
 							</button>
 						)}
@@ -162,7 +162,7 @@ function OrderCardBody({
 								href={adminUrl}
 								target="_blank"
 								rel="noreferrer"
-								className="inline-flex items-center gap-0.5 text-zinc-500 transition-colors hover:text-zinc-900">
+								className="inline-flex items-center gap-0.5 text-zinc-500 transition-colors hover:text-foreground">
 								View
 								<ExternalLinkIcon className="h-3 w-3" />
 							</a>
@@ -195,7 +195,7 @@ function OrderCardBody({
 						<TruckIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
 						<span className="truncate">Shipping · {shippingTitle}</span>
 					</div>
-					<span className="shrink-0 text-[13px] font-medium text-zinc-900">
+					<span className="shrink-0 text-[13px] font-medium text-foreground">
 						{shippingCost == null ? "—" : formatCurrency(shippingCost, currency)}
 					</span>
 				</div>
@@ -204,10 +204,10 @@ function OrderCardBody({
 			<div className="mt-3 border-t border-zinc-100" />
 
 			<div className="mt-3 flex items-baseline justify-between gap-3">
-				<p className="text-[13px] font-bold tracking-wide text-zinc-900">
+				<p className="text-[13px] font-bold tracking-wide text-foreground">
 					TOTAL
 				</p>
-				<p className="text-base font-bold text-zinc-900">
+				<p className="text-base font-bold text-foreground">
 					{total == null ? "—" : formatCurrency(total, currency)}
 				</p>
 			</div>
@@ -274,7 +274,7 @@ function LineItemRow({
 				<div className="h-10 w-10 shrink-0 rounded-lg bg-zinc-100" />
 			)}
 			<div className="min-w-0 flex-1">
-				<p className="text-[13px] leading-snug text-zinc-900">
+				<p className="text-[13px] leading-snug text-foreground">
 					<span className="text-zinc-500">{item.quantity}× </span>
 					{name}
 				</p>
@@ -288,7 +288,7 @@ function LineItemRow({
 				<p className="text-[12px] text-zinc-500">
 					{unitPrice == null ? "—" : formatCurrency(unitPrice, currency)}
 				</p>
-				<p className="text-[13px] font-semibold text-zinc-900">
+				<p className="text-[13px] font-semibold text-foreground">
 					{total == null ? "—" : formatCurrency(total, currency)}
 				</p>
 			</div>
@@ -316,7 +316,7 @@ function OrderCheckbox({
 				"mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] transition-colors",
 				checked
 					? "bg-zinc-900 text-white"
-					: "border border-zinc-300 bg-white",
+					: "border border-zinc-300 bg-surface",
 			)}>
 			{checked && <CheckIcon className="h-3 w-3" />}
 		</button>

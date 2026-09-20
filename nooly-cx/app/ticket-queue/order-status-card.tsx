@@ -28,7 +28,7 @@ export function OrderStatusCard({
 	if (!orderId) {
 		return (
 			<Card>
-				<p className="text-sm font-semibold text-black">Order status</p>
+				<p className="text-sm font-semibold text-foreground">Order status</p>
 				<p className="mt-2 flex items-center gap-2 text-sm text-zinc-500">
 					<TriangleAlert className="h-3.5 w-3.5 text-red-400" />
 					No matching order found for this ticket.
@@ -40,7 +40,7 @@ export function OrderStatusCard({
 	if (isLoading) {
 		return (
 			<Card>
-				<p className="text-sm font-semibold text-black">Order status</p>
+				<p className="text-sm font-semibold text-foreground">Order status</p>
 				<div className="mt-3 space-y-2">
 					<div className="h-8 animate-pulse rounded-lg bg-zinc-100" />
 					<div className="h-8 animate-pulse rounded-lg bg-zinc-100" />
@@ -53,7 +53,7 @@ export function OrderStatusCard({
 	if (!order) {
 		return (
 			<Card>
-				<p className="text-sm font-semibold text-black">Order status</p>
+				<p className="text-sm font-semibold text-foreground">Order status</p>
 				<p className="mt-2 flex items-center gap-2 text-sm text-zinc-500">
 					<TriangleAlert className="h-3.5 w-3.5 text-red-400" />
 					{error ?? "This Shopify order could not be loaded."}
@@ -77,7 +77,7 @@ export function OrderStatusCard({
 
 function Card({ children }: { children: ReactNode }) {
 	return (
-		<div className="w-full max-w-[360px] rounded-2xl border border-zinc-200 bg-white p-4 [font-family:Inter,system-ui,sans-serif]">
+		<div className="w-full max-w-[360px] rounded-2xl border border-zinc-200 bg-surface p-4 [font-family:Inter,system-ui,sans-serif]">
 			{children}
 		</div>
 	);
@@ -102,14 +102,14 @@ function Header({
 	return (
 		<div className="flex items-start justify-between gap-2">
 			<div className="min-w-0">
-				<p className="text-sm font-semibold text-black">Order status</p>
+				<p className="text-sm font-semibold text-foreground">Order status</p>
 				<div className="mt-0.5 flex min-w-0 items-center gap-1">
 					{adminUrl ? (
 						<a
 							href={adminUrl}
 							target="_blank"
 							rel="noreferrer"
-							className="flex min-w-0 items-center gap-1 text-zinc-700 hover:text-black"
+							className="flex min-w-0 items-center gap-1 text-zinc-700 hover:text-foreground"
 						>
 							{name}
 							<ExternalLinkIcon className="h-3 w-3 shrink-0 text-zinc-400" />
@@ -209,7 +209,7 @@ function ReplacementRow({
 							href={replacement.replacementAdminUrl}
 							target="_blank"
 							rel="noreferrer"
-							className="inline-flex items-center gap-1 text-zinc-600 hover:text-black"
+							className="inline-flex items-center gap-1 text-zinc-600 hover:text-foreground"
 						>
 							{replacement.replacementOrderName}
 							<ExternalLinkIcon className="h-3 w-3 text-zinc-400" />
@@ -276,7 +276,7 @@ function StatusRow({
 			<div
 				className={cn(
 					"mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md",
-					verified ? "bg-emerald-50 text-emerald-600" : "bg-white text-zinc-400",
+					verified ? "bg-emerald-50 text-emerald-600" : "bg-surface text-zinc-400",
 				)}
 			>
 				{icon}

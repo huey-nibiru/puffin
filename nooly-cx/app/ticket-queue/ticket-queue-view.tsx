@@ -1,16 +1,20 @@
 import { TicketQueueList } from "./ticket-queue-list";
 import { TicketDetailPanel } from "./ticket-detail-panel";
 import { TicketMessagePanel } from "./ticket-message-panel";
+import { TicketMobileProvider } from "./ticket-mobile";
 import { canEditTicket } from "./can-edit-ticket";
 import { getQueueStaff, getTicketDetail } from "./queries";
 import { auth } from "@/lib/auth";
-import type { QueueView } from "./queue-types";
+import type { QueueSort, QueueView } from "./queue-types";
 import { TicketReadTracker } from "./ticket-alerts";
 import { Suspense } from "react";
+import Link from "next/link";
+import { cn } from "./cn";
 
 type TicketQueueViewProps = {
 	selectedTicketId?: string;
 	view?: QueueView;
+	sort?: QueueSort;
 };
 
 /**
@@ -19,20 +23,29 @@ type TicketQueueViewProps = {
 export function TicketQueueView({
 	selectedTicketId,
 	view = "open",
+	sort = "newest",
 }: TicketQueueViewProps) {
 	return (
-		<div className="flex h-full min-h-0 flex-1 flex-col">
+		<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
 			<TicketReadTracker ticketId={selectedTicketId} />
-			<div className="flex min-h-0 flex-1 overflow-hidden">
-				<Suspense fallback={<QueueListFallback />}>
-					<TicketQueueList selectedTicketId={selectedTicketId} view={view} />
+			<div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+				<Suspense fallback={<QueueListFallback selectedTicketId={selectedTicketId} />}>
+					<TicketQueueList
+						selectedTicketId={selectedTicketId}
+						view={view}
+						sort={sort}
+					/>
 				</Suspense>
 				{selectedTicketId ? (
 					<Suspense fallback={<SelectedTicketFallback />}>
-						<SelectedTicketPanes ticketId={selectedTicketId} />
+						<SelectedTicketPanes
+							ticketId={selectedTicketId}
+							view={view}
+							sort={sort}
+						/>
 					</Suspense>
 				) : (
-					<div className="flex flex-1 items-center justify-center text-sm text-zinc-400">
+					<div className="hidden flex-1 items-center justify-center text-sm text-zinc-400 lg:flex">
 						Select a ticket from the queue to see the details.
 					</div>
 				)}
@@ -41,9 +54,17 @@ export function TicketQueueView({
 	);
 }
 
-function QueueListFallback() {
+function QueueListFallback({
+	selectedTicketId,
+}: {
+	selectedTicketId?: string;
+}) {
 	return (
-		<div className="flex h-full w-[380px] shrink-0 flex-col border-r border-zinc-200 bg-white">
+		<div
+			className={cn(
+				"flex h-full min-w-0 w-full max-w-full flex-col border-r border-zinc-200 bg-surface lg:w-[380px] lg:max-w-none lg:shrink-0",
+				selectedTicketId && "max-lg:hidden",
+			)}>
 			<div className="px-4 py-2.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 				Queue
 			</div>
@@ -60,12 +81,27 @@ function SelectedTicketFallback() {
 			<div className="flex flex-1 items-center justify-center text-sm text-zinc-400">
 				Loading ticket…
 			</div>
-			<aside className="h-full w-[380px] shrink-0 border-l border-zinc-200 bg-surface-muted" />
+			<aside className="hidden h-full w-[380px] shrink-0 border-l border-zinc-200 bg-surface-muted lg:block" />
 		</>
 	);
 }
 
-async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
+function queueHref(view: QueueView, sort: QueueSort) {
+	const params = new URLSearchParams();
+	params.set("view", view);
+	if (sort !== "newest") params.set("sort", sort);
+	return `?${params.toString()}`;
+}
+
+async function SelectedTicketPanes({
+	ticketId,
+	view,
+	sort,
+}: {
+	ticketId: string;
+	view: QueueView;
+	sort: QueueSort;
+}) {
 	const [ticket, staff, session] = await Promise.all([
 		getTicketDetail(ticketId),
 		getQueueStaff(),
@@ -74,8 +110,11 @@ async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
 
 	if (!ticket) {
 		return (
-			<div className="flex flex-1 items-center justify-center text-sm text-zinc-400">
-				This ticket couldn't be found.
+			<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-sm text-zinc-400">
+				<p>This ticket couldn't be found.</p>
+				<Link href={queueHref(view, sort)} className="text-accent hover:underline">
+					Back to queue
+				</Link>
 			</div>
 		);
 	}
@@ -89,7 +128,7 @@ async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
 	});
 
 	return (
-		<>
+		<TicketMobileProvider>
 			<TicketMessagePanel
 				ticketId={ticket.id}
 				customerName={ticket.customerName}
@@ -103,12 +142,13 @@ async function SelectedTicketPanes({ ticketId }: { ticketId: string }) {
 				currentUserRole={currentUserRole}
 				assignableUsers={staff.assignableUsers}
 				ticketStatus={ticket.ticketStatus}
+				backHref={queueHref(view, sort)}
 			/>
 			<TicketDetailPanel
 				ticket={ticket}
 				admins={staff.admins}
 				canEdit={canEdit}
 			/>
-		</>
+		</TicketMobileProvider>
 	);
 }

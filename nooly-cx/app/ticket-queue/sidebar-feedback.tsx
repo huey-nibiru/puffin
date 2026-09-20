@@ -36,7 +36,7 @@ export function SidebarFeedback() {
 			onSubmit={handleSubmit}
 			className="mt-auto border-t border-zinc-200 px-1.5 pb-2 pt-3"
 		>
-			<label htmlFor="nooly-app-feedback" className="px-1 text-[13px] font-medium text-black">
+			<label htmlFor="nooly-app-feedback" className="px-1 text-[13px] font-medium text-foreground">
 				Feedback
 			</label>
 			<textarea
@@ -53,7 +53,7 @@ export function SidebarFeedback() {
 				maxLength={8000}
 				disabled={isPending}
 				placeholder="Suggest an improvement or report an error…"
-				className="mt-1.5 w-full resize-none rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-[12px] leading-snug text-black outline-none placeholder:text-zinc-400 focus:border-zinc-400 disabled:opacity-60"
+				className="mt-1.5 w-full resize-none rounded-lg border border-zinc-200 bg-surface px-2.5 py-2 text-[12px] leading-snug text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400 disabled:opacity-60"
 			/>
 			<button
 				type="submit"

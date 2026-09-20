@@ -7,8 +7,8 @@ export default async function CreateOrderPage() {
 
 	if (!session?.hasAccess) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -16,7 +16,7 @@ export default async function CreateOrderPage() {
 	}
 
 	return (
-		<div className="flex h-screen bg-canvas font-sans">
+		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
 			<Sidebar activeView="create-order" />
 			<CreateOrderView />
 		</div>

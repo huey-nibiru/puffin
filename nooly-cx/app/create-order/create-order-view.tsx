@@ -13,6 +13,7 @@ import {
 } from "./catalog";
 import { createOrderLink, type OrderLinkDraft } from "./create-order-link";
 import { calculateOrderTotals, formatMoney } from "./pricing";
+import { MobileMenuButton } from "@/app/ticket-queue/sidebar-client";
 
 function todayIsoDate() {
 	const now = new Date();
@@ -105,17 +106,22 @@ export function CreateOrderView() {
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
-			<div className="border-b border-zinc-200/80 bg-canvas px-6 py-5 sm:px-10">
-				<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-					Shopify draft
-				</p>
-				<h1 className="mt-1 text-2xl font-bold tracking-tight text-black">
-					Create order
-				</h1>
-				<p className="mt-1 max-w-xl text-sm text-zinc-500">
-					Build a customer checkout from Nooly flavors. Stock Up ships every
-					three months from the first ship date.
-				</p>
+			<div className="border-b border-zinc-200/80 bg-canvas px-4 py-5 sm:px-10">
+				<div className="flex items-start gap-2">
+					<MobileMenuButton className="mt-0.5" />
+					<div className="min-w-0">
+						<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+							Shopify draft
+						</p>
+						<h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
+							Create order
+						</h1>
+						<p className="mt-1 max-w-xl text-sm text-zinc-500">
+							Build a customer checkout from Nooly flavors. Stock Up ships every
+							three months from the first ship date.
+						</p>
+					</div>
+				</div>
 			</div>
 
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
@@ -147,7 +153,7 @@ export function CreateOrderView() {
 					</div>
 				</div>
 
-				<aside className="w-full shrink-0 overflow-y-auto border-t border-zinc-200 bg-white lg:h-full lg:w-[360px] lg:border-l lg:border-t-0">
+				<aside className="w-full shrink-0 overflow-y-auto border-t border-zinc-200 bg-surface lg:h-full lg:w-[360px] lg:border-l lg:border-t-0">
 					<div className="space-y-6 px-6 py-6">
 						<div>
 							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
@@ -166,7 +172,7 @@ export function CreateOrderView() {
 										: "border-zinc-200 bg-zinc-50 hover:bg-zinc-100"
 								}`}>
 								<div>
-									<p className="text-sm font-semibold text-black">
+									<p className="text-sm font-semibold text-foreground">
 										Auto-ship every 3 months
 									</p>
 									<p className="mt-0.5 text-[12px] text-zinc-600">
@@ -178,7 +184,7 @@ export function CreateOrderView() {
 										stockUp ? "bg-black" : "bg-zinc-300"
 									}`}>
 									<span
-										className={`block h-5 w-5 rounded-full bg-white transition-transform ${
+										className={`block h-5 w-5 rounded-full bg-surface transition-transform ${
 											stockUp ? "translate-x-4" : "translate-x-0"
 										}`}
 									/>
@@ -198,7 +204,7 @@ export function CreateOrderView() {
 											setStatus(null);
 											setOrderUrl(null);
 										}}
-										className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-black outline-none focus:border-zinc-400"
+										className="mt-1 w-full rounded-lg border border-zinc-200 bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-zinc-400"
 									/>
 								</label>
 							)}
@@ -209,7 +215,7 @@ export function CreateOrderView() {
 										key={tier.bottles}
 										className={
 											stockUp && totals.discountPercent === tier.percent
-												? "font-semibold text-black"
+												? "font-semibold text-foreground"
 												: ""
 										}>
 										{tier.bottles} bottles · {tier.percent}% off bottles
@@ -247,7 +253,7 @@ export function CreateOrderView() {
 									</span>
 									<span>{formatMoney(totals.pumpTotal)}</span>
 								</div>
-								<div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-semibold text-black">
+								<div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-semibold text-foreground">
 									<span>Total</span>
 									<span>{formatMoney(totals.total)}</span>
 								</div>
@@ -276,13 +282,13 @@ export function CreateOrderView() {
 										href={orderUrl}
 										target="_blank"
 										rel="noopener noreferrer"
-										className="mt-1 block break-all text-[13px] font-medium leading-relaxed text-black underline decoration-zinc-300 underline-offset-2 hover:decoration-black">
+										className="mt-1 block break-all text-[13px] font-medium leading-relaxed text-foreground underline decoration-zinc-300 underline-offset-2 hover:decoration-black">
 										{orderUrl}
 									</a>
 									<button
 										type="button"
 										onClick={copyOrderUrl}
-										className="mt-2 text-[12px] font-medium text-zinc-500 hover:text-black">
+										className="mt-2 text-[12px] font-medium text-zinc-500 hover:text-foreground">
 										{copied ? "Copied" : "Copy link"}
 									</button>
 								</div>
@@ -318,12 +324,12 @@ function ProductCard({
 
 	return (
 		<div
-			className={`overflow-hidden rounded-2xl border bg-white transition-shadow ${
+			className={`overflow-hidden rounded-2xl border bg-surface transition-shadow ${
 				selected
 					? "border-black shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]"
 					: "border-zinc-200"
 			}`}>
-			<div className="relative aspect-square bg-white">
+			<div className="relative aspect-square bg-surface">
 				<Image
 					src={product.image}
 					alt={product.name}
@@ -332,7 +338,7 @@ function ProductCard({
 					className="object-contain p-4"
 				/>
 				{badge && (
-					<span className="absolute left-3 top-3 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-600">
+					<span className="absolute left-3 top-3 rounded-full bg-surface/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-600">
 						{badge}
 					</span>
 				)}
@@ -340,7 +346,7 @@ function ProductCard({
 			<div className="p-4">
 				<div className="flex items-start justify-between gap-3">
 					<div>
-						<p className="text-sm font-semibold text-black">{product.name}</p>
+						<p className="text-sm font-semibold text-foreground">{product.name}</p>
 						<p className="mt-0.5 text-sm text-zinc-500">
 							{formatMoney(product.price)}
 						</p>
@@ -351,10 +357,10 @@ function ProductCard({
 							onClick={() => onQuantityChange(quantity - 1)}
 							disabled={quantity === 0}
 							aria-label={`Remove one ${product.name}`}
-							className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-lg leading-none text-black hover:bg-zinc-50 disabled:opacity-30">
+							className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-lg leading-none text-foreground hover:bg-zinc-50 disabled:opacity-30">
 							−
 						</button>
-						<span className="w-5 text-center text-sm font-semibold tabular-nums text-black">
+						<span className="w-5 text-center text-sm font-semibold tabular-nums text-foreground">
 							{quantity}
 						</span>
 						<button

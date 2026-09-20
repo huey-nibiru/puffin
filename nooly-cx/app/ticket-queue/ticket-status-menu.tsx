@@ -127,7 +127,7 @@ export function TicketStatusMenu({
 				<ul
 					role="menu"
 					aria-label="Move ticket"
-					className="absolute right-0 top-full z-20 mt-1 min-w-[220px] overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 shadow-lg">
+					className="absolute right-0 top-full z-20 mt-1 min-w-[220px] overflow-hidden rounded-lg border border-zinc-200 bg-surface py-1 shadow-lg">
 					{STATUS_OPTIONS.map((option) => {
 						const selected = status === option.status;
 						return (
@@ -139,7 +139,7 @@ export function TicketStatusMenu({
 									onClick={() => handleSelect(option.status)}
 									className={`flex w-full flex-col px-3 py-2 text-left transition-colors hover:bg-zinc-50 disabled:opacity-50 ${
 										selected
-											? "font-semibold text-black"
+											? "font-semibold text-foreground"
 											: "text-zinc-700"
 									}`}>
 									<span className="flex items-center justify-between gap-3 text-[13px]">

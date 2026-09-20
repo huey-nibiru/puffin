@@ -131,7 +131,7 @@ function renderInline(text: string): ReactNode[] {
 		const token = match[0];
 		if (token.startsWith("**")) {
 			nodes.push(
-				<strong key={key} className="font-semibold text-black">
+				<strong key={key} className="font-semibold text-foreground">
 					{token.slice(2, -2)}
 				</strong>,
 			);
@@ -150,7 +150,7 @@ function renderInline(text: string): ReactNode[] {
 					<a
 						key={key}
 						href={link[2]}
-						className="font-medium text-black underline underline-offset-2 hover:text-zinc-600">
+						className="font-medium text-foreground underline underline-offset-2 hover:text-zinc-600">
 						{link[1]}
 					</a>,
 				);
@@ -177,7 +177,7 @@ export function MarkdownDocument({ source }: { source: string }) {
 					return (
 						<h1
 							key={index}
-							className="text-2xl font-bold tracking-tight text-black">
+							className="text-2xl font-bold tracking-tight text-foreground">
 							{renderInline(block.text)}
 						</h1>
 					);
@@ -186,7 +186,7 @@ export function MarkdownDocument({ source }: { source: string }) {
 					return (
 						<h2
 							key={index}
-							className="mt-10 text-lg font-semibold tracking-tight text-black">
+							className="mt-10 text-lg font-semibold tracking-tight text-foreground">
 							{renderInline(block.text)}
 						</h2>
 					);
@@ -195,7 +195,7 @@ export function MarkdownDocument({ source }: { source: string }) {
 					return (
 						<h3
 							key={index}
-							className="mt-6 text-[15px] font-semibold text-black">
+							className="mt-6 text-[15px] font-semibold text-foreground">
 							{renderInline(block.text)}
 						</h3>
 					);

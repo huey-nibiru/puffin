@@ -1,7 +1,9 @@
 "use client";
 
 import { formatWaitingSince } from "./format";
-import { ExternalLinkIcon } from "./icons";
+import { CloseIcon, ExternalLinkIcon } from "./icons";
+import { cn } from "./cn";
+import { useTicketMobile } from "./ticket-mobile";
 import { CustomerProfileCard } from "./customer-profile-card";
 import { CancelOrderCard } from "./cancel-order-card";
 import { DetectedReasonCardClient } from "./detected-reason-card-client";
@@ -23,6 +25,7 @@ export function TicketDetailPanel({
 	admins,
 	canEdit,
 }: TicketDetailPanelProps) {
+	const { detailsOpen, closeDetails } = useTicketMobile();
 	seedShopifyOrderCache(
 		ticket.shopifyOrderId,
 		ticket.shopifyOrder
@@ -34,12 +37,28 @@ export function TicketDetailPanel({
 		.join("|");
 
 	return (
-		<aside className="flex h-full min-h-0 w-[380px] shrink-0 flex-col overflow-clip border-l border-zinc-200 bg-surface-muted">
+		<aside
+			className={cn(
+				"flex h-full min-h-0 w-full shrink-0 flex-col overflow-clip border-l border-zinc-200 bg-surface-muted lg:w-[380px]",
+				"max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:border-l-0 max-lg:transition-transform",
+				detailsOpen
+					? "max-lg:translate-x-0"
+					: "max-lg:pointer-events-none max-lg:invisible max-lg:translate-x-full",
+			)}>
 			<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-				<div className="flex items-baseline justify-between gap-2">
-					<h2 className="truncate text-base font-semibold tracking-tight text-black">
-						Ticket Details
-					</h2>
+				<div className="flex items-center justify-between gap-2">
+					<div className="flex min-w-0 items-center gap-2">
+						<button
+							type="button"
+							onClick={closeDetails}
+							aria-label="Close ticket details"
+							className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:bg-surface/70 lg:hidden">
+							<CloseIcon className="h-4 w-4" />
+						</button>
+						<h2 className="truncate text-base font-semibold tracking-tight text-foreground">
+							Ticket Details
+						</h2>
+					</div>
 					<span className="shrink-0 font-mono text-[12px] font-medium text-red-500">
 						Waiting {formatWaitingSince(ticket.receivedAt)}
 					</span>

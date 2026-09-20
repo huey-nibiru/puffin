@@ -2,7 +2,7 @@ import { eq, asc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
 import { signOutAction } from "@/app/main/sign-out-action";
 import { InviteForm } from "./invite-form";
 import { AgentsTable } from "./agents-table";
@@ -17,8 +17,8 @@ export default async function SettingsPage() {
 
 	if (!session?.hasAccess || !session.user?.id) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -38,8 +38,8 @@ export default async function SettingsPage() {
 
 	if (!currentUser) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -61,14 +61,17 @@ export default async function SettingsPage() {
 		: [];
 
 	return (
-		<div className="flex h-screen bg-canvas font-sans">
+		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
 			<Sidebar activeView="settings" />
 
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
-				<div className="border-b border-zinc-200 px-6 py-4 sm:px-10">
-					<h1 className="text-lg font-bold tracking-tight text-black">
-						Settings
-					</h1>
+			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
+					<div className="flex items-center gap-2">
+						<MobileMenuButton />
+						<h1 className="text-lg font-bold tracking-tight text-foreground">
+							Settings
+						</h1>
+					</div>
 				</div>
 
 				<div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10">
@@ -77,7 +80,7 @@ export default async function SettingsPage() {
 							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 								You
 							</p>
-							<div className="mt-2 rounded-xl border border-zinc-200 bg-white">
+							<div className="mt-2 rounded-xl border border-zinc-200 bg-surface">
 								<div className="space-y-3 p-4">
 									<ProfileField label="Name" value={currentUser.name ?? "—"} />
 									<ProfileField label="Email" value={currentUser.email} />
@@ -90,7 +93,7 @@ export default async function SettingsPage() {
 							<form action={signOutAction} className="mt-4">
 								<button
 									type="submit"
-									className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-zinc-50">
+									className="rounded-lg border border-zinc-200 bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-50">
 									Sign out
 								</button>
 							</form>
@@ -102,7 +105,7 @@ export default async function SettingsPage() {
 									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 										Invite an agent
 									</p>
-									<div className="mt-2 rounded-xl border border-zinc-200 bg-white p-4">
+									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface p-4">
 										<InviteForm />
 									</div>
 								</section>
@@ -111,7 +114,7 @@ export default async function SettingsPage() {
 									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 										Agents
 									</p>
-									<div className="mt-2 rounded-xl border border-zinc-200 bg-white px-4">
+									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface px-4">
 										<AgentsTable
 											agents={agents}
 											currentUserId={currentUser.id}

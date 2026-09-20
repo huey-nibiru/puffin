@@ -44,7 +44,7 @@ export function ProductsTable({
 						<col className="w-[22%]" />
 						<col className="w-[22%]" />
 					</colgroup>
-					<thead className="sticky top-0 z-10 bg-[#fafafa]">
+					<thead className="sticky top-0 z-10 bg-surface-muted">
 						<tr className="border-b border-zinc-200">
 							<HeaderCell>Image</HeaderCell>
 							<HeaderCell>Name</HeaderCell>
@@ -72,7 +72,7 @@ export function ProductsTable({
 								<td className="border-r border-zinc-100 px-4 py-2">
 									<ProductThumb product={product} />
 								</td>
-								<td className="border-r border-zinc-100 px-4 py-2.5 font-medium text-zinc-900">
+								<td className="border-r border-zinc-100 px-4 py-2.5 font-medium text-foreground">
 									{product.name}
 								</td>
 								<td className="border-r border-zinc-100 px-4 py-2.5 text-right tabular-nums text-zinc-800">
@@ -268,7 +268,7 @@ function PageLink({
 	return (
 		<Link
 			href={productsHref({ sort, direction, after, before })}
-			className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-black transition-colors hover:bg-zinc-50">
+			className="rounded-lg border border-zinc-200 bg-surface px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-zinc-50">
 			{children}
 		</Link>
 	);

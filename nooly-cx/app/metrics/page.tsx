@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
 import {
 	formatCurrency,
 	formatHandleMinutes,
@@ -13,8 +13,8 @@ export default async function MetricsPage() {
 
 	if (!session?.hasAccess || !session.user?.id) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -36,8 +36,8 @@ export default async function MetricsPage() {
 
 	if (!currentUser) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-white">
-				<p className="text-sm font-medium tracking-wide text-black">
+			<div className="flex min-h-screen items-center justify-center bg-surface">
+				<p className="text-sm font-medium tracking-wide text-foreground">
 					ACCESS DENIED
 				</p>
 			</div>
@@ -51,15 +51,18 @@ export default async function MetricsPage() {
 	const refundsApproved = currentUser.refundsApprovedCents / 100;
 
 	return (
-		<div className="flex h-screen bg-canvas font-sans">
+		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
 			<Sidebar activeView="metrics" />
 
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
-				<div className="border-b border-zinc-200 px-6 py-4 sm:px-10">
-					<h1 className="text-lg font-bold tracking-tight text-black">
-						My Metrics
-					</h1>
-					<p className="mt-1 text-sm text-zinc-500">
+			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
+				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
+					<div className="flex items-center gap-2">
+						<MobileMenuButton />
+						<h1 className="text-lg font-bold tracking-tight text-foreground">
+							My Metrics
+						</h1>
+					</div>
+					<p className="mt-1 text-sm text-zinc-500 max-lg:pl-10">
 						{currentUser.name
 							? `${currentUser.name}'s queue standing`
 							: "Your queue standing"}
@@ -141,11 +144,11 @@ function MetricCard({
 	detail: string;
 }) {
 	return (
-		<div className="rounded-xl border border-zinc-200 bg-white p-4">
+		<div className="rounded-xl border border-zinc-200 bg-surface p-4">
 			<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 				{label}
 			</p>
-			<p className="mt-1 text-2xl font-semibold tracking-tight text-black">
+			<p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
 				{value}
 			</p>
 			<p className="mt-1 text-sm text-zinc-500">{detail}</p>

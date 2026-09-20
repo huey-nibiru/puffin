@@ -23,7 +23,7 @@ export function InviteForm() {
 					name="email"
 					required
 					placeholder="agent@drinknooly.com"
-					className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-black outline-none placeholder:text-zinc-400 focus:border-zinc-400"
+					className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-surface px-3 py-2 text-sm text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400"
 				/>
 				<button
 					type="submit"

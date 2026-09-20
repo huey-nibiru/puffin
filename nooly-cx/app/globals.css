@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f7f8fa;
   --foreground: #18181b;
@@ -11,6 +13,30 @@
   --accent-hover: #3e58d9;
   --accent-soft: #eef0ff;
   --accent-rail: #6b7cff;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #101114;
+  --foreground: #f4f4f5;
+  --canvas: #101114;
+  --surface: #18181b;
+  --surface-muted: #141417;
+  --selected: #221f3a;
+  --accent: #6b7cff;
+  --accent-hover: #8b97ff;
+  --accent-soft: #1c2038;
+  --accent-rail: #8b97ff;
+  --color-zinc-50: #1c1c1f;
+  --color-zinc-100: #27272a;
+  --color-zinc-200: #3f3f46;
+  --color-zinc-300: #52525b;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-700: #d4d4d8;
+  --color-violet-50: #1c1830;
+  --color-violet-100: #2a2442;
+  --color-violet-200: #3d3460;
+  color-scheme: dark;
 }
 
 @theme inline {

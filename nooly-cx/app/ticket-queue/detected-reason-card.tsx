@@ -68,7 +68,7 @@ export function DetectedReasonCard({
 		<div className="rounded-xl border border-[#e4dfff] bg-selected px-4 py-3">
 			<div className="flex items-center gap-2">
 				<SparkleIcon className="h-3.5 w-3.5 text-violet-500" />
-				<p className="text-[13px] font-semibold text-black">Issue Summary</p>
+				<p className="text-[13px] font-semibold text-foreground">Issue Summary</p>
 			</div>
 			<p className="mt-1 text-sm text-zinc-700">
 				{issueSummaryLabel(selectedActionType, category)}
@@ -97,7 +97,7 @@ export function DetectedReasonCard({
 							disabled={!actionId || !canEdit || isPending}
 							onChange={(event) => persistEscalateTarget(event.target.value)}
 							aria-label="Choose an admin to escalate to"
-							className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm text-black outline-none focus:border-zinc-400 disabled:opacity-50">
+							className="mt-1 w-full rounded-lg border border-zinc-200 bg-surface px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-zinc-400 disabled:opacity-50">
 							<option value="">Select an admin</option>
 							{admins.map((admin) => (
 								<option key={admin.id} value={admin.id}>
@@ -114,7 +114,7 @@ export function DetectedReasonCard({
 					<button
 						type="button"
 						onClick={() => setIsChoosingAction((open) => !open)}
-						className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-black transition-colors hover:bg-zinc-50">
+						className="rounded-lg border border-zinc-200 bg-surface px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-zinc-50">
 						{isChoosingAction ? "Close" : "Change"}
 					</button>
 					{!isResolutionAction && (
@@ -138,7 +138,7 @@ export function DetectedReasonCard({
 				<p className="mt-2 text-[13px] text-red-600">{error}</p>
 			)}
 			{canEdit && isChoosingAction && (
-				<div className="mt-2 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
+				<div className="mt-2 overflow-hidden rounded-lg border border-zinc-200 bg-surface shadow-sm">
 					<TicketActionSelect
 						ticketId={ticketId}
 						selectedActionType={selectedActionType}
@@ -175,7 +175,7 @@ function TrackingInfoBlock({
 					{tracking.map((shipment, index) => (
 						<li
 							key={`${shipment.trackingNumber ?? shipment.status ?? "shipment"}-${index}`}>
-							<p className="text-[13px] font-semibold text-black">
+							<p className="text-[13px] font-semibold text-foreground">
 								{shipment.status ?? "Shipment"}
 							</p>
 							{(shipment.carrier || shipment.trackingNumber) && (
@@ -190,7 +190,7 @@ function TrackingInfoBlock({
 									href={shipment.trackingUrl}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-medium text-zinc-600 underline-offset-2 hover:text-black hover:underline">
+									className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-medium text-zinc-600 underline-offset-2 hover:text-foreground hover:underline">
 									Track shipment
 									<ExternalLinkIcon className="h-3 w-3" />
 								</a>

@@ -91,21 +91,21 @@ export function TicketDetailActions({
 	}, [actionId, draft, canEdit]);
 
 	return (
-		<div className="sticky bottom-0 border-t border-zinc-200 bg-white">
+		<div className="sticky bottom-0 border-t border-zinc-200 bg-surface">
 			{mode === "editing_reply" && (
 				<div className="border-b border-zinc-200 bg-zinc-50 px-5 py-4">
 					<textarea
 						value={draft}
 						onChange={(event) => setDraft(event.target.value)}
 						rows={4}
-						className="w-full resize-none rounded-lg border border-zinc-200 bg-white p-3 text-sm text-black outline-none focus:border-zinc-400"
+						className="w-full resize-none rounded-lg border border-zinc-200 bg-surface p-3 text-sm text-foreground outline-none focus:border-zinc-400"
 						placeholder="Write the reply we'll send…"
 					/>
 					<div className="mt-2 flex justify-end gap-2">
 						<button
 							type="button"
 							onClick={() => setMode("idle")}
-							className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-zinc-600 hover:bg-zinc-50">
+							className="rounded-lg border border-zinc-200 bg-surface px-3 py-1.5 text-[13px] font-medium text-zinc-600 hover:bg-zinc-50">
 							Cancel
 						</button>
 						<button
@@ -120,7 +120,7 @@ export function TicketDetailActions({
 			)}
 
 			{mode === "choosing_action" && (
-				<div className="border-b border-zinc-200 bg-white px-5 py-3">
+				<div className="border-b border-zinc-200 bg-surface px-5 py-3">
 					<p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 						Choose a different action
 					</p>

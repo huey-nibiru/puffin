@@ -82,6 +82,39 @@ export function ChevronDownIcon({ className }: IconProps) {
 	);
 }
 
+export function ChevronLeftIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M10 3.5L5.5 8L10 12.5"
+				stroke="currentColor"
+				strokeWidth="1.5"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+export function MenuIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path d="M3 4.5H13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+			<path d="M3 8H13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+			<path d="M3 11.5H13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+		</svg>
+	);
+}
+
+export function CloseIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path d="M4 4L12 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+			<path d="M12 4L4 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+		</svg>
+	);
+}
+
 export function SparkleIcon({ className }: IconProps) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -98,6 +131,33 @@ export function SendIcon({ className }: IconProps) {
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
 			<path
 				d="M2.5 8L13.5 2.5L8.5 13.5L7.5 9L2.5 8Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+export function SunIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="8" cy="8" r="2.4" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M8 2.5V3.5M8 12.5V13.5M2.5 8H3.5M12.5 8H13.5M3.9 3.9L4.6 4.6M11.4 11.4L12.1 12.1M12.1 3.9L11.4 4.6M4.6 11.4L3.9 12.1"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+export function MoonIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M13 10.5A5.5 5.5 0 0 1 6.5 4 5.5 5.5 0 1 0 13 10.5Z"
 				stroke="currentColor"
 				strokeWidth="1.4"
 				strokeLinejoin="round"

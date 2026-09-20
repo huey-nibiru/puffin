@@ -27,6 +27,20 @@ export function isQueueView(value: string | undefined): value is QueueView {
 	return QUEUE_VIEWS.includes(value as QueueView);
 }
 
+/** Queue list sort. Newest/oldest use received time; last updated uses ticket.updatedAt. */
+export const QUEUE_SORTS = ["newest", "oldest", "updated"] as const;
+export type QueueSort = (typeof QUEUE_SORTS)[number];
+
+export const QUEUE_SORT_LABELS: Record<QueueSort, string> = {
+	newest: "Newest first",
+	oldest: "Oldest first",
+	updated: "Last updated",
+};
+
+export function isQueueSort(value: string | undefined): value is QueueSort {
+	return QUEUE_SORTS.includes(value as QueueSort);
+}
+
 export type TicketAssignee = {
 	id: string;
 	name: string | null;

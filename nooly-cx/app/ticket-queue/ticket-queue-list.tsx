@@ -1,25 +1,41 @@
 import { getQueueTickets } from "./queries";
+import { QueueSortSelect } from "./queue-sort-select";
+import { MobileMenuButton } from "./sidebar-client";
 import { TicketQueueRow } from "./ticket-queue-row";
-import type { QueueView } from "./queue-types";
+import { cn } from "./cn";
+import type { QueueSort, QueueView } from "./queue-types";
 
 type TicketQueueListProps = {
 	selectedTicketId?: string;
 	view?: QueueView;
+	sort?: QueueSort;
 };
 
 export async function TicketQueueList({
 	selectedTicketId,
 	view = "open",
+	sort = "newest",
 }: TicketQueueListProps) {
-	const tickets = await getQueueTickets(view);
+	const tickets = await getQueueTickets(view, sort);
 
 	return (
-		<div className="flex h-full w-[380px] shrink-0 flex-col border-r border-zinc-200 bg-white">
-			<div className="flex items-center justify-between px-4 py-2.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-				<span>
-					{view === "mine" ? "My tickets" : "Queue"} · {tickets.length}
+		<div
+			className={cn(
+				"flex h-full min-w-0 w-full max-w-full flex-col border-r border-zinc-200 bg-surface lg:w-[380px] lg:max-w-none lg:shrink-0",
+				selectedTicketId && "max-lg:hidden",
+			)}>
+			<div className="flex min-w-0 items-center justify-between gap-2 px-4 py-2.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+				<span className="flex min-w-0 items-center gap-2">
+					<MobileMenuButton />
+					<span>
+						{view === "mine" ? "My tickets" : "Queue"} · {tickets.length}
+					</span>
 				</span>
-				<span>Newest first</span>
+				<QueueSortSelect
+					sort={sort}
+					view={view}
+					selectedTicketId={selectedTicketId}
+				/>
 			</div>
 
 			{tickets.length === 0 ? (
@@ -29,30 +45,19 @@ export async function TicketQueueList({
 						: "No tickets match this view."}
 				</div>
 			) : (
-				<ul className="flex-1 overflow-y-auto">
+				<ul className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
 					{tickets.map((ticket) => (
 						<TicketQueueRow
 							key={ticket.id}
 							ticket={ticket}
 							isSelected={ticket.id === selectedTicketId}
 							view={view}
+							sort={sort}
 						/>
 					))}
 				</ul>
 			)}
 
-			<div className="flex items-center gap-4 border-t border-zinc-200 px-4 py-2.5 text-[11px] text-zinc-400">
-				<Legend swatchClassName="border border-dashed border-red-400" label="unmatched" />
-			</div>
 		</div>
-	);
-}
-
-function Legend({ swatchClassName, label }: { swatchClassName: string; label: string }) {
-	return (
-		<span className="flex items-center gap-1.5">
-			<span className={`h-2 w-2 rounded-sm ${swatchClassName}`} />
-			{label}
-		</span>
 	);
 }

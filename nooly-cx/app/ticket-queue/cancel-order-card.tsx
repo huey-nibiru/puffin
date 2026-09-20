@@ -72,13 +72,13 @@ export function CancelOrderCard({
 	}
 
 	return (
-		<div className="w-full rounded-2xl border border-zinc-200 bg-white p-4">
+		<div className="w-full rounded-2xl border border-zinc-200 bg-surface p-4">
 			<div className="flex items-start gap-2.5">
 				<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-500">
 					<Ban className="h-4 w-4" />
 				</div>
 				<div className="min-w-0">
-					<p className="text-sm font-semibold text-black">Cancel order</p>
+					<p className="text-sm font-semibold text-foreground">Cancel order</p>
 					<p className="mt-0.5 text-[13px] leading-snug text-zinc-500">
 						Cancel the matched Shopify order, restock inventory, and refund the
 						original payment method.
@@ -105,7 +105,7 @@ export function CancelOrderCard({
 						<div className="flex items-center justify-between gap-3 text-[13px]">
 							<span className="font-medium text-zinc-800">{order.name}</span>
 							{total != null && (
-								<span className="shrink-0 font-bold tabular-nums text-zinc-900">
+								<span className="shrink-0 font-bold tabular-nums text-foreground">
 									{formatCurrency(total, currency)}
 								</span>
 							)}

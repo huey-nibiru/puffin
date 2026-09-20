@@ -8,9 +8,13 @@ import {
 	type PointerEvent,
 	type ReactNode,
 } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatAssigneeName, formatInitials, formatReceivedAt } from "./format";
+import { ChevronLeftIcon } from "./icons";
+import { MobileMenuButton } from "./sidebar-client";
 import { TicketAssignment } from "./ticket-assignment";
+import { useTicketMobile } from "./ticket-mobile";
 import { TicketReplyComposer } from "./ticket-reply-composer";
 import { TicketStatusMenu } from "./ticket-status-menu";
 import type {
@@ -23,9 +27,29 @@ import type {
 type MessagePane = "messages" | "remarks";
 
 const MIN_REPLY_HEIGHT = 220;
+const MIN_REPLY_HEIGHT_MOBILE = 140;
 const MIN_MESSAGES_HEIGHT = 140;
+const MIN_MESSAGES_HEIGHT_MOBILE = 100;
 const DEFAULT_REPLY_HEIGHT = 280;
+const DEFAULT_REPLY_HEIGHT_MOBILE = 180;
 const REPLY_HEIGHT_KEY = "nooly-reply-pane-height";
+const MOBILE_BREAKPOINT = 1024;
+
+function isMobileViewport() {
+	return window.innerWidth < MOBILE_BREAKPOINT;
+}
+
+function minReplyHeight() {
+	return isMobileViewport() ? MIN_REPLY_HEIGHT_MOBILE : MIN_REPLY_HEIGHT;
+}
+
+function minMessagesHeight() {
+	return isMobileViewport() ? MIN_MESSAGES_HEIGHT_MOBILE : MIN_MESSAGES_HEIGHT;
+}
+
+function defaultReplyHeight() {
+	return isMobileViewport() ? DEFAULT_REPLY_HEIGHT_MOBILE : DEFAULT_REPLY_HEIGHT;
+}
 
 type TicketMessagePanelProps = {
 	ticketId: string;
@@ -40,6 +64,7 @@ type TicketMessagePanelProps = {
 	currentUserRole: "admin" | "agent" | null;
 	assignableUsers: TicketAssignee[];
 	ticketStatus: TicketView;
+	backHref: string;
 };
 
 export function TicketMessagePanel({
@@ -55,8 +80,10 @@ export function TicketMessagePanel({
 	currentUserRole,
 	assignableUsers,
 	ticketStatus,
+	backHref,
 }: TicketMessagePanelProps) {
 	const router = useRouter();
+	const { openDetails } = useTicketMobile();
 	const name = customerName ?? customerEmail;
 	const [pane, setPane] = useState<MessagePane>("messages");
 	const [paneTicketId, setPaneTicketId] = useState(ticketId);
@@ -129,8 +156,13 @@ export function TicketMessagePanel({
 
 	useEffect(() => {
 		const stored = Number(window.localStorage.getItem(REPLY_HEIGHT_KEY));
-		if (Number.isFinite(stored) && stored >= MIN_REPLY_HEIGHT) {
+		const minimum = minReplyHeight();
+		if (Number.isFinite(stored) && stored >= minimum) {
 			const next = clampReplyHeight(stored, splitRef.current);
+			replyHeightRef.current = next;
+			setReplyHeight(next);
+		} else {
+			const next = clampReplyHeight(defaultReplyHeight(), splitRef.current);
 			replyHeightRef.current = next;
 			setReplyHeight(next);
 		}
@@ -195,17 +227,26 @@ export function TicketMessagePanel({
 	}
 
 	function handleDoubleClick() {
-		const next = applyHeight(DEFAULT_REPLY_HEIGHT);
+		const next = applyHeight(defaultReplyHeight());
 		persistHeight(next);
 	}
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col bg-white">
-			<div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center px-6 pt-3 pb-1">
-				<h1 className="min-w-0 truncate text-lg font-semibold tracking-tight text-zinc-900">
-					{name}
-				</h1>
-				<div className="flex items-center justify-center gap-2">
+		<div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+			<div className="flex shrink-0 flex-col gap-2 px-4 pt-3 pb-1 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:px-6">
+				<div className="flex min-w-0 items-center gap-1.5">
+					<MobileMenuButton />
+					<Link
+						href={backHref}
+						aria-label="Back to queue"
+						className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 lg:hidden">
+						<ChevronLeftIcon className="h-4 w-4" />
+					</Link>
+					<h1 className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground lg:text-lg">
+						{name}
+					</h1>
+				</div>
+				<div className="flex flex-wrap items-center gap-2 lg:justify-center">
 					<TicketAssignment
 						ticketId={ticketId}
 						assignedTo={assignedTo}
@@ -218,12 +259,18 @@ export function TicketMessagePanel({
 						status={ticketStatus}
 						canEdit={canEdit}
 					/>
+					<button
+						type="button"
+						onClick={openDetails}
+						className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-[12px] font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 lg:hidden">
+						Details
+					</button>
 				</div>
 			</div>
 			<div
 				role="tablist"
 				aria-label="Conversation view"
-				className="flex shrink-0 gap-1 border-b border-zinc-200 px-6">
+				className="flex shrink-0 gap-1 border-b border-zinc-200 px-4 lg:px-6">
 				<PaneTab
 					selected={pane === "messages"}
 					onSelect={() => setPane("messages")}>
@@ -243,7 +290,7 @@ export function TicketMessagePanel({
 			</div>
 
 			<div ref={splitRef} className="flex min-h-0 flex-1 flex-col">
-				<div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+				<div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-6 lg:py-5">
 					<div className="mx-auto flex max-w-3xl flex-col">
 						{pane === "messages" ? (
 							messages.length === 0 ? (
@@ -298,7 +345,7 @@ export function TicketMessagePanel({
 									persistHeight(applyHeight(replyHeightRef.current - 24));
 								}
 							}}
-							className={`flex h-3 shrink-0 cursor-ns-resize items-center justify-center border-t border-zinc-200 bg-white ${
+							className={`flex h-3 shrink-0 cursor-ns-resize items-center justify-center border-t border-zinc-200 bg-surface ${
 								dragging ? "bg-zinc-50" : "hover:bg-zinc-50"
 							}`}>
 							<span
@@ -357,7 +404,7 @@ function PaneTab({
 						? "rounded-t-md border-violet-400 bg-violet-50 text-violet-800"
 						: "rounded-t-md border-transparent bg-violet-50 text-violet-600 hover:bg-violet-100 hover:text-violet-800"
 					: selected
-						? "border-zinc-900 text-zinc-900"
+						? "border-foreground text-foreground"
 						: "border-transparent text-zinc-400 hover:text-zinc-700"
 			}`}>
 			{children}
@@ -376,7 +423,7 @@ function RemarkEntry({ remark }: { remark: TicketRemark }) {
 				</span>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-baseline justify-between gap-3">
-						<p className="truncate text-[13px] font-semibold text-zinc-900">
+						<p className="truncate text-[13px] font-semibold text-foreground">
 							{author}
 						</p>
 						{remark.createdAt && (
@@ -416,7 +463,7 @@ function ThreadMessage({
 				</span>
 				<div className="min-w-0 flex-1">
 					<div className="flex items-baseline justify-between gap-3">
-						<p className="truncate text-[13px] font-semibold text-zinc-900">
+						<p className="truncate text-[13px] font-semibold text-foreground">
 							{sender}
 						</p>
 						<ReceivedAt value={message.sentAt} />
@@ -542,8 +589,9 @@ function inboundCursor(messages: TicketThreadMessage[]) {
 }
 
 function clampReplyHeight(height: number, split: HTMLDivElement | null) {
+	const minReply = minReplyHeight();
 	const max = split
-		? Math.max(MIN_REPLY_HEIGHT, split.clientHeight - MIN_MESSAGES_HEIGHT)
+		? Math.max(minReply, split.clientHeight - minMessagesHeight())
 		: Number.POSITIVE_INFINITY;
-	return Math.min(max, Math.max(MIN_REPLY_HEIGHT, height));
+	return Math.min(max, Math.max(minReply, height));
 }

@@ -299,11 +299,11 @@ export function RefundReplacementCard({
 	}
 
 	return (
-		<div className="w-full rounded-2xl border border-zinc-200 bg-white p-4">
+		<div className="w-full rounded-2xl border border-zinc-200 bg-surface p-4">
 			<div className="flex items-center justify-between gap-2">
 				<ModeToggle mode={mode} disabled={!canEdit} onChange={switchMode} />
 				{mode === "refund" && (
-					<p className="shrink-0 text-sm font-bold tabular-nums text-zinc-900">
+					<p className="shrink-0 text-sm font-bold tabular-nums text-foreground">
 						{formatCurrency(refundTotal, currency)}
 					</p>
 				)}
@@ -325,7 +325,7 @@ export function RefundReplacementCard({
 					)}
 				</div>
 				<div className="min-w-0">
-					<p className="text-sm font-semibold text-black">
+					<p className="text-sm font-semibold text-foreground">
 						{mode === "refund" ? "Issue refund" : "Issue replacement"}
 					</p>
 					<p className="mt-0.5 text-[13px] leading-snug text-zinc-500">
@@ -464,7 +464,7 @@ export function RefundReplacementCard({
 						<label className="mt-3 flex items-center justify-between gap-2">
 							<span className="text-[13px] text-zinc-600">Custom amount</span>
 							<span className="flex items-center gap-1">
-								<span className="text-[13px] font-semibold text-black">$</span>
+								<span className="text-[13px] font-semibold text-foreground">$</span>
 								<input
 									type="text"
 									inputMode="decimal"
@@ -481,7 +481,7 @@ export function RefundReplacementCard({
 									onKeyDown={(event) => {
 										if (event.key === "Enter") event.currentTarget.blur();
 									}}
-									className="w-20 rounded-md border border-zinc-200 bg-white px-2 py-1 text-right text-[13px] font-semibold tabular-nums text-black outline-none focus:border-zinc-400"
+									className="w-20 rounded-md border border-zinc-200 bg-surface px-2 py-1 text-right text-[13px] font-semibold tabular-nums text-foreground outline-none focus:border-zinc-400"
 									aria-label="Custom refund amount in dollars"
 								/>
 							</span>
@@ -528,7 +528,7 @@ export function RefundReplacementCard({
 							<button
 								type="button"
 								onClick={() => setMenuOpen((open) => !open)}
-								className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
+								className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-surface px-3 py-2 text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
 								aria-expanded={menuOpen}
 								aria-haspopup="menu">
 								Edit
@@ -537,7 +537,7 @@ export function RefundReplacementCard({
 							{menuOpen && (
 								<div
 									role="menu"
-									className="absolute right-0 top-full z-10 mt-1 min-w-[160px] overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 shadow-sm">
+									className="absolute right-0 top-full z-10 mt-1 min-w-[160px] overflow-hidden rounded-lg border border-zinc-200 bg-surface py-1 shadow-sm">
 									<button
 										type="button"
 										role="menuitem"
@@ -617,7 +617,7 @@ function ModeToggle({
 					"absolute inset-y-0.5 left-0.5 z-0 w-[calc(50%-2px)] rounded-full transition-transform duration-200 ease-out",
 					mode === "refund"
 						? "translate-x-full bg-red-50"
-						: "translate-x-0 bg-white shadow-sm",
+						: "translate-x-0 bg-surface shadow-sm",
 				)}
 			/>
 			<button
@@ -628,7 +628,7 @@ function ModeToggle({
 				onClick={() => onChange("replace")}
 				className={cn(
 					"relative z-10 inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors disabled:opacity-50",
-					mode === "replace" ? "text-zinc-900" : "text-zinc-500",
+					mode === "replace" ? "text-foreground" : "text-zinc-500",
 				)}>
 				{/* eslint-disable-next-line @next/next/no-img-element */}
 				<img
@@ -679,7 +679,7 @@ function CardCheckbox({
 			}}
 			className={cn(
 				"flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] transition-colors disabled:opacity-50",
-				checked ? "bg-accent text-white" : "border border-zinc-300 bg-white",
+				checked ? "bg-accent text-white" : "border border-zinc-300 bg-surface",
 			)}>
 			{checked && <Check className="h-3 w-3" />}
 		</button>

@@ -50,7 +50,7 @@ export function CustomersTable({
 						<col className="w-[10%]" />
 						<col className="w-[14%]" />
 					</colgroup>
-					<thead className="sticky top-0 z-10 bg-[#fafafa]">
+					<thead className="sticky top-0 z-10 bg-surface-muted">
 						<tr className="border-b border-zinc-200">
 							<HeaderCell>Customer name</HeaderCell>
 							<HeaderCell>Customer email</HeaderCell>
@@ -79,7 +79,7 @@ export function CustomersTable({
 							<tr
 								key={customer.id}
 								className="border-b border-zinc-100 last:border-b-0 hover:bg-zinc-50/80">
-								<td className="border-r border-zinc-100 px-4 py-2.5 font-medium text-zinc-900">
+								<td className="border-r border-zinc-100 px-4 py-2.5 font-medium text-foreground">
 									{customer.name}
 								</td>
 								<td className="max-w-0 border-r border-zinc-100 px-4 py-2.5 text-zinc-600">
@@ -279,7 +279,7 @@ function PageLink({
 	return (
 		<Link
 			href={customersHref({ search, sort, direction, after, before })}
-			className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-black transition-colors hover:bg-zinc-50">
+			className="rounded-lg border border-zinc-200 bg-surface px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-zinc-50">
 			{children}
 		</Link>
 	);
