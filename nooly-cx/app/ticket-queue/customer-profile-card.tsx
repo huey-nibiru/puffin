@@ -19,7 +19,7 @@ import type {
 const COLLAPSED_ORDER_COUNT = 4;
 
 const STANDING_PILL_CLASS: Record<CustomerStandingTone, string> = {
-	good: "bg-lime-200 text-lime-950",
+	good: "bg-emerald-100 text-emerald-800",
 	neutral: "bg-zinc-100 text-zinc-700",
 	caution: "bg-amber-100 text-amber-900",
 	alert: "bg-red-100 text-red-800",
@@ -49,7 +49,7 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 
 			<div className="mt-2 overflow-hidden rounded-2xl border border-zinc-200 bg-white">
 				<div className="px-3 pt-3">
-					<div className="rounded-xl border border-zinc-100 bg-[#f4f4f0] p-3">
+					<div className="rounded-xl border border-zinc-100 bg-surface-muted p-3">
 						<div className="flex items-start gap-3">
 							<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-violet-200/80 text-[13px] font-semibold text-violet-900">
 								{profile.initials}

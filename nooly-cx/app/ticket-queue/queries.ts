@@ -312,6 +312,16 @@ function toTags(
 	return tags;
 }
 
+function ticketPreview(
+	aiSummary: string | null | undefined,
+	message: string | null | undefined,
+): string | null {
+	const summary = aiSummary?.replace(/\s+/g, " ").trim();
+	if (summary) return summary;
+	const body = message?.replace(/\s+/g, " ").trim();
+	return body || null;
+}
+
 // Short, list-row-friendly phrasing for each action type. Feel free to
 // merge this into ACTION_TYPE_LABELS in action-types.ts if you'd rather
 // keep one source of truth.
@@ -422,6 +432,8 @@ export async function getQueueTickets(
 			category: true,
 			status: true,
 			assignedTo: true,
+			aiSummary: true,
+			message: true,
 		},
 		where: (tickets, { and, eq, isNull }) => {
 			if (view === "mine") {
@@ -444,6 +456,33 @@ export async function getQueueTickets(
 		},
 	});
 
+	const orderIds = [
+		...new Set(
+			rows
+				.map((ticket) => ticket.orderId?.trim())
+				.filter((orderId): orderId is string => Boolean(orderId)),
+		),
+	];
+	const orderSummaries = new Map<
+		string,
+		{ total: number | null; itemCount: number }
+	>();
+	await Promise.all(
+		orderIds.map(async (orderId) => {
+			const order = await getOrderById(orderId).catch(() => null);
+			if (!order) return;
+			const parsedTotal = order.total == null ? NaN : Number(order.total);
+			const itemCount = order.lineItems.reduce(
+				(sum, item) => sum + (item.quantity ?? 0),
+				0,
+			);
+			orderSummaries.set(orderId, {
+				total: Number.isFinite(parsedTotal) ? parsedTotal : null,
+				itemCount,
+			});
+		}),
+	);
+
 	const items: QueueTicketItem[] = rows.map((ticket) => {
 		const pendingAction = pickPendingAction(ticket.actions);
 		const orderMatched = Boolean(ticket.orderId);
@@ -465,6 +504,13 @@ export async function getQueueTickets(
 			orderMatched,
 			hasWarning: !orderMatched,
 			tags: toTags(ticket, pendingAction),
+			aiSummary: ticketPreview(ticket.aiSummary, ticket.message),
+			orderTotal: ticket.orderId
+				? (orderSummaries.get(ticket.orderId)?.total ?? null)
+				: null,
+			orderItemCount: ticket.orderId
+				? (orderSummaries.get(ticket.orderId)?.itemCount ?? null)
+				: null,
 			selectedActionType: asActionType(pendingAction?.type),
 		};
 	});

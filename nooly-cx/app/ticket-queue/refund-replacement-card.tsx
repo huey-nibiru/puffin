@@ -315,7 +315,7 @@ export function RefundReplacementCard({
 						"flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
 						mode === "refund"
 							? "bg-red-50 text-red-500"
-							: "bg-[#DCF97B] text-black",
+							: "bg-accent-soft text-accent",
 					)}>
 					{mode === "refund" ? (
 						<Receipt className="h-4 w-4" />
@@ -507,7 +507,7 @@ export function RefundReplacementCard({
 									"flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors disabled:opacity-50",
 									mode === "refund"
 										? "bg-red-500 text-white hover:bg-red-600"
-										: "bg-[#DCF97B] text-black hover:bg-[#d4f25e]",
+										: "bg-accent text-white hover:bg-accent-hover",
 								)}>
 								{isPending ? (
 									<Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -679,7 +679,7 @@ function CardCheckbox({
 			}}
 			className={cn(
 				"flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] transition-colors disabled:opacity-50",
-				checked ? "bg-zinc-900 text-white" : "border border-zinc-300 bg-white",
+				checked ? "bg-accent text-white" : "border border-zinc-300 bg-white",
 			)}>
 			{checked && <Check className="h-3 w-3" />}
 		</button>

@@ -23,7 +23,7 @@ export default async function DocsPage() {
 	);
 
 	return (
-		<div className="flex h-screen bg-[#FAF7EF] font-sans">
+		<div className="flex h-screen bg-canvas font-sans">
 			<Sidebar activeView="docs" />
 
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">

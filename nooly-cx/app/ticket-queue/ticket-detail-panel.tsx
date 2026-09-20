@@ -34,7 +34,7 @@ export function TicketDetailPanel({
 		.join("|");
 
 	return (
-		<aside className="flex h-full min-h-0 w-[380px] shrink-0 flex-col overflow-clip border-l border-zinc-200 bg-[#f2f3ef]">
+		<aside className="flex h-full min-h-0 w-[380px] shrink-0 flex-col overflow-clip border-l border-zinc-200 bg-surface-muted">
 			<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
 				<div className="flex items-baseline justify-between gap-2">
 					<h2 className="truncate text-base font-semibold tracking-tight text-black">

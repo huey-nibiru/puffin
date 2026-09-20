@@ -21,7 +21,7 @@ export default async function LoginPage() {
 	}
 
 	return (
-		<div className="flex min-h-screen flex-col bg-[#FAF7EF] font-sans">
+		<div className="flex min-h-screen flex-col bg-canvas font-sans">
 			<main className="flex flex-1 flex-col lg:flex-row">
 				<section className="flex flex-1 items-center justify-center px-6 py-14 sm:px-10">
 					<div className="w-full max-w-sm">

@@ -65,7 +65,7 @@ export function DetectedReasonCard({
 	}
 
 	return (
-		<div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 shadow-[0_0_16px_2px_var(--color-violet-200)]">
+		<div className="rounded-xl border border-[#e4dfff] bg-selected px-4 py-3">
 			<div className="flex items-center gap-2">
 				<SparkleIcon className="h-3.5 w-3.5 text-violet-500" />
 				<p className="text-[13px] font-semibold text-black">Issue Summary</p>
@@ -127,7 +127,7 @@ export function DetectedReasonCard({
 								(selectedActionType === "escalate_to_human" &&
 									(!escalateToUserId || admins.length === 0))
 							}
-							className="flex items-center gap-1.5 rounded-lg bg-black px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50">
+							className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50">
 							<CheckIcon className="h-3.5 w-3.5" />
 							{isPending ? "Confirming…" : "Confirm"}
 						</button>

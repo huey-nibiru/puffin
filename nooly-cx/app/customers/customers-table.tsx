@@ -253,7 +253,7 @@ function SubscriptionBadge({
 		<span
 			className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
 				subscribed
-					? "bg-lime-100 text-lime-900"
+					? "bg-emerald-100 text-emerald-800"
 					: "bg-zinc-100 text-zinc-600"
 			}`}>
 			{subscribed ? "Subscribed" : "Unsubscribed"}

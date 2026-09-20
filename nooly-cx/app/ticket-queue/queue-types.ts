@@ -57,6 +57,12 @@ export type QueueTicketItem = {
 	hasWarning: boolean;
 	/** Short summary chips under the name, e.g. ["Subscription cancel", "Send to you", "Recharge cancel"] */
 	tags: string[];
+	/** AI read of the customer message. Shown as a one-line preview on the row. */
+	aiSummary: string | null;
+	/** Matched Shopify order total. Null when unmatched or the order could not be loaded. */
+	orderTotal: number | null;
+	/** Sum of line-item quantities on the matched order. Null when unmatched. */
+	orderItemCount: number | null;
 	selectedActionType: ActionType | null;
 };
 

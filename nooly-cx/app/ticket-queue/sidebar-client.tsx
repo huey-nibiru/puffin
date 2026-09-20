@@ -479,7 +479,7 @@ export function SidebarClient({
 
 	return (
 		<aside
-			className={`flex h-full shrink-0 flex-col bg-[#f2f3ef] transition-[width] duration-200 ${
+			className={`flex h-full shrink-0 flex-col bg-surface-muted transition-[width] duration-200 ${
 				collapsed ? "w-14" : "w-56"
 			}`}>
 			<div
@@ -488,7 +488,7 @@ export function SidebarClient({
 						? "flex-col items-center gap-1 px-2"
 						: "items-center gap-2 px-4"
 				}`}>
-				<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F5D949] text-sm font-bold text-black">
+				<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-bold text-white">
 					N
 				</span>
 				<button
@@ -733,15 +733,18 @@ function OpenCountBadge({
 	tone?: "gold" | "purple";
 }) {
 	const label = count > 99 ? "99+" : String(count);
-	const toneClass = tone === "purple" ? "bg-violet-200" : "bg-[#F5D949]";
+	const toneClass =
+		tone === "purple"
+			? "bg-violet-200 text-violet-900"
+			: "bg-accent-soft text-accent";
 
 	return (
 		<span
 			aria-hidden
 			className={
 				compact
-					? `absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full ${toneClass} px-1 text-[9px] font-bold leading-none text-black`
-					: `shrink-0 rounded-full ${toneClass} px-1.5 py-0.5 text-[11px] font-bold leading-none text-black`
+					? `absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full ${toneClass} px-1 text-[9px] font-bold leading-none`
+					: `shrink-0 rounded-full ${toneClass} px-1.5 py-0.5 text-[11px] font-bold leading-none`
 			}>
 			{label}
 		</span>

@@ -60,7 +60,7 @@ function SelectedTicketFallback() {
 			<div className="flex flex-1 items-center justify-center text-sm text-zinc-400">
 				Loading ticket…
 			</div>
-			<aside className="h-full w-[380px] shrink-0 border-l border-zinc-200 bg-[#f2f3ef]" />
+			<aside className="h-full w-[380px] shrink-0 border-l border-zinc-200 bg-surface-muted" />
 		</>
 	);
 }

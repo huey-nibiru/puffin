@@ -79,7 +79,7 @@ export function TicketAssignment({
 	const bubbleClass = `inline-flex max-w-[220px] items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-[12px] font-medium transition-colors ${
 		assignedTo
 			? "border-zinc-200 bg-zinc-50 text-zinc-700"
-			: "border-[#DCF97B] bg-[#DCF97B] text-zinc-800"
+			: "border-[#d7dbff] bg-accent-soft text-accent"
 	}`;
 
 	return (

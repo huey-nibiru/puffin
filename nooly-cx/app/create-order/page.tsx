@@ -16,7 +16,7 @@ export default async function CreateOrderPage() {
 	}
 
 	return (
-		<div className="flex h-screen bg-[#FAF7EF] font-sans">
+		<div className="flex h-screen bg-canvas font-sans">
 			<Sidebar activeView="create-order" />
 			<CreateOrderView />
 		</div>

@@ -56,7 +56,7 @@ export default async function CustomersPage({
 	}
 
 	return (
-		<div className="flex h-screen overflow-hidden bg-[#FAF7EF] font-sans">
+		<div className="flex h-screen overflow-hidden bg-canvas font-sans">
 			<Sidebar activeView="customers" />
 
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">

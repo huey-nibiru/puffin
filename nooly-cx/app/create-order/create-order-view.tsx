@@ -104,8 +104,8 @@ export function CreateOrderView() {
 	}
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#FAF7EF]">
-			<div className="border-b border-zinc-200/80 bg-[#FAF7EF] px-6 py-5 sm:px-10">
+		<div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
+			<div className="border-b border-zinc-200/80 bg-canvas px-6 py-5 sm:px-10">
 				<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 					Shopify draft
 				</p>
@@ -162,7 +162,7 @@ export function CreateOrderView() {
 								}}
 								className={`mt-2 flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
 									stockUp
-										? "border-black bg-[#F5D949]"
+										? "border-accent bg-accent-soft"
 										: "border-zinc-200 bg-zinc-50 hover:bg-zinc-100"
 								}`}>
 								<div>
