@@ -403,9 +403,11 @@ export async function refundSelectedItems(input: {
 		throw new Error("Shopify did not return a refund.");
 	}
 
+	const issuedAmount = refundedAmountFromCreate(refund, targetAmount);
+
 	return {
 		refundId: refund.id,
-		amount: refund.totalRefundedSet?.shopMoney.amount ?? moneyString(targetAmount),
+		amount: moneyString(issuedAmount),
 		currencyCode:
 			refund.totalRefundedSet?.shopMoney.currencyCode ?? input.order.currencyCode,
 	};
@@ -749,6 +751,15 @@ function idempotencyKey(value: string): string {
 		throw new Error("Invalid refund idempotency key");
 	}
 	return value.toLowerCase();
+}
+
+function refundedAmountFromCreate(
+	refund: { totalRefundedSet: MoneySet | null },
+	fallback: number,
+): number {
+	const fromTotal = parseAmount(refund.totalRefundedSet?.shopMoney.amount);
+	if (fromTotal != null && fromTotal > 0) return fromTotal;
+	return Math.max(0, Math.round(fallback * 100) / 100);
 }
 
 function parseAmount(value: string | null | undefined): number | null {

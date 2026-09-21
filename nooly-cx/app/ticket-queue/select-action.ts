@@ -440,13 +440,13 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)));
 
 	if (action.status === "pending_approval") {
-		const refundAmount =
-			action.type === "issue_refund" && typeof payload.refundAmount === "number"
-				? payload.refundAmount
-				: 0;
+		const refundAmount = firstPositiveAmount(
+			executionResult.refundAmount,
+			payload.refundAmount,
+		);
 		await recordActionReviewed(session.user.id, {
 			overridden: payload.agentOverrode === true,
-			refundCents: Math.round(refundAmount * 100),
+			refundCents: Math.round((refundAmount ?? 0) * 100),
 		});
 		const confirmedType = isActionType(action.type) ? action.type : null;
 		await writeIssueSummaryRemark(ticketId, session.user.id, now, {
@@ -459,14 +459,16 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 					: null,
 		});
 		if (action.type === "issue_refund") {
-			const amount =
-				typeof executionResult.refundAmount === "string"
-					? executionResult.refundAmount
-					: refundAmount.toFixed(2);
+			const amountLabel = refundAmountLabel(
+				refundAmount,
+				executionResult.currencyCode,
+			);
 			await writeTicketRemark(
 				ticketId,
 				session.user.id,
-				`Issued a Shopify refund of $${amount} on the matched order.`,
+				amountLabel
+					? `Issued a Shopify refund of ${amountLabel} on the matched order.`
+					: "Issued a Shopify refund on the matched order.",
 				now,
 			);
 		}
@@ -564,7 +566,10 @@ async function writeConfirmedActionReply(options: {
 		options.actionType,
 		{
 			refundAmount: refundAmountLabel(
-				options.executionResult.refundAmount ?? options.payload.refundAmount,
+				firstPositiveAmount(
+					options.executionResult.refundAmount,
+					options.payload.refundAmount,
+				),
 				options.executionResult.currencyCode,
 			),
 			replacementOrderName:
@@ -816,14 +821,24 @@ function signedReply(firstName: string, paragraphs: string[]): string {
 	);
 }
 
+function firstPositiveAmount(...values: unknown[]): number | null {
+	for (const value of values) {
+		const parsed =
+			typeof value === "number"
+				? value
+				: typeof value === "string"
+					? Number(value)
+					: NaN;
+		if (Number.isFinite(parsed) && parsed > 0) {
+			return roundToCents(parsed);
+		}
+	}
+	return null;
+}
+
 function refundAmountLabel(amount: unknown, currencyCode: unknown): string | null {
-	const parsed =
-		typeof amount === "number"
-			? amount
-			: typeof amount === "string"
-				? Number(amount)
-				: NaN;
-	if (!Number.isFinite(parsed) || parsed <= 0) return null;
+	const parsed = firstPositiveAmount(amount);
+	if (parsed == null) return null;
 	const currency =
 		typeof currencyCode === "string" && /^[A-Z]{3}$/i.test(currencyCode)
 			? currencyCode.toUpperCase()
