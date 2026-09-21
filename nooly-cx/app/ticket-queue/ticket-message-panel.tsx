@@ -15,9 +15,11 @@ import { ChevronLeftIcon } from "./icons";
 import { MobileMenuButton } from "./sidebar-client";
 import { TicketAssignment } from "./ticket-assignment";
 import { useTicketMobile } from "./ticket-mobile";
+import { TicketOverflowMenu } from "./ticket-overflow-menu";
 import { TicketReplyComposer } from "./ticket-reply-composer";
 import { TicketStatusMenu } from "./ticket-status-menu";
 import type {
+	CustomerRecentOrder,
 	TicketAssignee,
 	TicketRemark,
 	TicketThreadMessage,
@@ -64,6 +66,9 @@ type TicketMessagePanelProps = {
 	currentUserRole: "admin" | "agent" | null;
 	assignableUsers: TicketAssignee[];
 	ticketStatus: TicketView;
+	gmailUrl: string | null;
+	shopifyOrderId: string | null;
+	recentOrders: CustomerRecentOrder[];
 	backHref: string;
 };
 
@@ -80,6 +85,9 @@ export function TicketMessagePanel({
 	currentUserRole,
 	assignableUsers,
 	ticketStatus,
+	gmailUrl,
+	shopifyOrderId,
+	recentOrders,
 	backHref,
 }: TicketMessagePanelProps) {
 	const router = useRouter();
@@ -233,7 +241,7 @@ export function TicketMessagePanel({
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-			<div className="flex shrink-0 flex-col gap-2 px-4 pt-3 pb-1 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:px-6">
+			<div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1 lg:px-6">
 				<div className="flex min-w-0 items-center gap-1.5">
 					<MobileMenuButton />
 					<Link
@@ -246,18 +254,21 @@ export function TicketMessagePanel({
 						{name}
 					</h1>
 				</div>
-				<div className="flex flex-wrap items-center gap-2 lg:justify-center">
-					<TicketAssignment
+				<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+					<TicketAssignment assignedTo={assignedTo} />
+					<TicketStatusMenu status={ticketStatus} />
+					<TicketOverflowMenu
 						ticketId={ticketId}
+						status={ticketStatus}
 						assignedTo={assignedTo}
 						currentUserId={currentUserId}
 						currentUserRole={currentUserRole}
 						assignableUsers={assignableUsers}
-					/>
-					<TicketStatusMenu
-						ticketId={ticketId}
-						status={ticketStatus}
 						canEdit={canEdit}
+						gmailUrl={gmailUrl}
+						shopifyOrderId={shopifyOrderId}
+						customerEmail={customerEmail}
+						recentOrders={recentOrders}
 					/>
 					<button
 						type="button"

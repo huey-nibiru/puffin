@@ -254,6 +254,8 @@ export type TicketDetail = {
 	assignedTo: TicketAssignee | null;
 	/** Queue lifecycle: open, snoozed, closed, spam, or trash. */
 	ticketStatus: TicketView;
+	/** Gmail web URL for this thread. Null for web-form tickets. */
+	gmailUrl: string | null;
 	/** Executed Shopify refund / replacement / cancel from this ticket. */
 	orderResolutions: TicketOrderResolution[];
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */

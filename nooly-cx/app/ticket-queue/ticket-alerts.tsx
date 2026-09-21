@@ -21,6 +21,8 @@ type TicketAlertsContextValue = {
 	unreadCount: number;
 	isUnread: (ticketId: string) => boolean;
 	markTicketRead: (ticketId: string) => void;
+	markTicketUnread: (ticketId: string) => void;
+	releaseUnreadSuppress: (ticketId: string) => void;
 };
 
 const TicketAlertsContext = createContext<TicketAlertsContextValue | null>(null);
@@ -29,6 +31,8 @@ const EMPTY_ALERTS: TicketAlertsContextValue = {
 	unreadCount: 0,
 	isUnread: () => false,
 	markTicketRead: () => {},
+	markTicketUnread: () => {},
+	releaseUnreadSuppress: () => {},
 };
 
 export function useTicketAlerts(): TicketAlertsContextValue {
@@ -36,10 +40,16 @@ export function useTicketAlerts(): TicketAlertsContextValue {
 }
 
 export function TicketReadTracker({ ticketId }: { ticketId?: string }) {
-	const { markTicketRead } = useTicketAlerts();
+	const { markTicketRead, releaseUnreadSuppress } = useTicketAlerts();
+	const previousIdRef = useRef<string | undefined>(undefined);
 	useEffect(() => {
+		const previousId = previousIdRef.current;
+		if (previousId && previousId !== ticketId) {
+			releaseUnreadSuppress(previousId);
+		}
+		previousIdRef.current = ticketId;
 		if (ticketId) markTicketRead(ticketId);
-	}, [ticketId, markTicketRead]);
+	}, [ticketId, markTicketRead, releaseUnreadSuppress]);
 	return null;
 }
 
@@ -47,6 +57,7 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 	const router = useRouter();
 	const [unreadIds, setUnreadIds] = useState<string[]>([]);
 	const lastReadRef = useRef<Record<string, string>>({});
+	const unreadSuppressRef = useRef(new Set<string>());
 	const openIdsRef = useRef<Set<string> | null>(null);
 	const inboundAtRef = useRef<Map<string, string | null>>(new Map());
 	const userIdRef = useRef<string | null>(null);
@@ -103,6 +114,7 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 
 	const markTicketRead = useCallback(
 		(ticketId: string) => {
+			if (unreadSuppressRef.current.has(ticketId)) return;
 			const inboundAt = inboundAtRef.current.get(ticketId) ?? null;
 			const readAt = inboundAt ?? new Date().toISOString();
 			if (lastReadRef.current[ticketId] === readAt) {
@@ -122,6 +134,25 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 		},
 		[persistLastRead],
 	);
+
+	const markTicketUnread = useCallback(
+		(ticketId: string) => {
+			lastReadRef.current = {
+				...lastReadRef.current,
+				[ticketId]: "1970-01-01T00:00:00.000Z",
+			};
+			unreadSuppressRef.current.add(ticketId);
+			persistLastRead();
+			setUnreadIds((current) =>
+				current.includes(ticketId) ? current : [...current, ticketId],
+			);
+		},
+		[persistLastRead],
+	);
+
+	const releaseUnreadSuppress = useCallback((ticketId: string) => {
+		unreadSuppressRef.current.delete(ticketId);
+	}, []);
 
 	useEffect(() => {
 		function unlock() {
@@ -290,8 +321,10 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 			unreadCount: unreadIds.length,
 			isUnread: (ticketId: string) => unreadIds.includes(ticketId),
 			markTicketRead,
+			markTicketUnread,
+			releaseUnreadSuppress,
 		}),
-		[unreadIds, markTicketRead],
+		[unreadIds, markTicketRead, markTicketUnread, releaseUnreadSuppress],
 	);
 
 	return (

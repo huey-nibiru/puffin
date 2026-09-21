@@ -142,6 +142,9 @@ async function SelectedTicketPanes({
 				currentUserRole={currentUserRole}
 				assignableUsers={staff.assignableUsers}
 				ticketStatus={ticket.ticketStatus}
+				gmailUrl={ticket.gmailUrl}
+				shopifyOrderId={ticket.shopifyOrderId}
+				recentOrders={ticket.customerProfile.recentOrders}
 				backHref={queueHref(view, sort)}
 			/>
 			<TicketDetailPanel

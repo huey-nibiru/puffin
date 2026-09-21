@@ -16,7 +16,7 @@ import {
 	type ShopifyShippingAddress,
 } from "@/lib/shopify/orders";
 import { getObjectUrl } from "@/lib/s3/client";
-import { isSyntheticGmailThreadId } from "@/lib/gmail/send-reply";
+import { isSyntheticGmailThreadId, SUPPORT_FROM_EMAIL } from "@/lib/gmail/send-reply";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
@@ -1351,6 +1351,10 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 				}
 			: null,
 		ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
+		gmailUrl:
+			ticket.gmailThreadId && !isSyntheticGmailThreadId(ticket.gmailThreadId)
+				? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(SUPPORT_FROM_EMAIL)}#all/${ticket.gmailThreadId}`
+				: null,
 		orderResolutions: toOrderResolutions(ticket.actions as Action[]),
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
