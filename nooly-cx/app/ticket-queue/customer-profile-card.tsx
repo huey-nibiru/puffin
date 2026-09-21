@@ -158,21 +158,25 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 							</Section>
 						)}
 
-						{profile.subscription && (
-							<Section>
-								<div className="flex items-baseline justify-between gap-2">
-									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-										Subscription
+						<Section>
+							<div className="flex items-baseline justify-between gap-2">
+								<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+									Subscription
+								</p>
+								{profile.subscription?.provider && (
+									<p className="text-[11px] text-zinc-400">
+										{profile.subscription.provider}
 									</p>
-									{profile.subscription.provider && (
-										<p className="text-[11px] text-zinc-400">
-											{profile.subscription.provider}
-										</p>
-									)}
-								</div>
+								)}
+							</div>
+							{profile.subscription ? (
 								<SubscriptionCard subscription={profile.subscription} />
-							</Section>
-						)}
+							) : (
+								<p className="mt-1.5 text-sm text-zinc-400">
+									This customer does not have a subscription.
+								</p>
+							)}
+						</Section>
 
 						<Section last>
 							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">

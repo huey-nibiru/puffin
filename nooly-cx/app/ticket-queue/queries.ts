@@ -718,6 +718,13 @@ function buildMonthlyActivity(
 	return buckets;
 }
 
+function likelyHasSubscription(customer: ShopifyCustomer | null): boolean {
+	if (!customer) return false;
+	const status = customer.productSubscriberStatus;
+	if (status && status !== "never_subscribed") return true;
+	return customer.tags.some((tag) => tag.toLowerCase().includes("recharge"));
+}
+
 function inferSubscriptionProvider(tags: string[]): string | null {
 	for (const tag of tags) {
 		const lower = tag.toLowerCase();
@@ -866,43 +873,45 @@ async function getCustomerProfile(
 ): Promise<CustomerProfile> {
 	const email = customerEmail.toLowerCase();
 
-	const [orders, shopifyCustomer, ticketCountRows, resolutionRows, rechargeSubscriptions] =
-		await Promise.all([
-			findOrdersByEmail(email, { first: 12, detail: "history" }).catch((err) => {
-				console.error("[getCustomerProfile] Shopify order lookup failed:", err);
-				return [] as ShopifyOrder[];
-			}),
-			findCustomerByEmail(email).catch((err) => {
-				console.error("[getCustomerProfile] Shopify customer lookup failed:", err);
-				return null;
-			}),
-			db
-				.select({ count: sql<number>`count(*)::int` })
-				.from(tickets)
-				.where(sql`lower(${tickets.customerEmail}) = ${email}`),
-			db
-				.select({
-					ticketId: actions.ticketId,
-					type: actions.type,
-					createdAt: actions.createdAt,
-					executedAt: actions.executedAt,
-					payload: actions.payload,
-					orderId: tickets.orderId,
-				})
-				.from(actions)
-				.innerJoin(tickets, eq(actions.ticketId, tickets.id))
-				.where(
-					and(
-						sql`lower(${tickets.customerEmail}) = ${email}`,
-						inArray(actions.type, ["issue_replacement", "issue_refund"]),
-						inArray(actions.status, ["approved", "executing", "executed"]),
-					),
+	const [orders, shopifyCustomer, ticketCountRows, resolutionRows] = await Promise.all([
+		findOrdersByEmail(email, { first: 12, detail: "history" }).catch((err) => {
+			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
+			return [] as ShopifyOrder[];
+		}),
+		findCustomerByEmail(email).catch((err) => {
+			console.error("[getCustomerProfile] Shopify customer lookup failed:", err);
+			return null;
+		}),
+		db
+			.select({ count: sql<number>`count(*)::int` })
+			.from(tickets)
+			.where(sql`lower(${tickets.customerEmail}) = ${email}`),
+		db
+			.select({
+				ticketId: actions.ticketId,
+				type: actions.type,
+				createdAt: actions.createdAt,
+				executedAt: actions.executedAt,
+				payload: actions.payload,
+				orderId: tickets.orderId,
+			})
+			.from(actions)
+			.innerJoin(tickets, eq(actions.ticketId, tickets.id))
+			.where(
+				and(
+					sql`lower(${tickets.customerEmail}) = ${email}`,
+					inArray(actions.type, ["issue_replacement", "issue_refund"]),
+					inArray(actions.status, ["approved", "executing", "executed"]),
 				),
-			listSubscriptionsByEmail(email).catch((err) => {
+			),
+	]);
+
+	const rechargeSubscriptions = likelyHasSubscription(shopifyCustomer)
+		? await listSubscriptionsByEmail(email).catch((err) => {
 				console.error("[getCustomerProfile] Recharge lookup failed:", err);
 				return [] as RechargeSubscription[];
-			}),
-		]);
+			})
+		: [];
 
 	return buildCustomerProfile({
 		customerEmail: email,

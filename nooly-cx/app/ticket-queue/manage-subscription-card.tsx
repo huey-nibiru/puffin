@@ -180,7 +180,7 @@ export function ManageSubscriptionCard({
 				</p>
 			) : subscriptions.length === 0 ? (
 				<p className="mt-4 text-sm text-zinc-500">
-					No Recharge subscriptions found for this customer.
+					This customer does not have a subscription.
 				</p>
 			) : (
 				<>
