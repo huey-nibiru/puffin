@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
+	CircleCheck,
 	Clock,
 	ExternalLink,
 	Link as LinkIcon,
@@ -134,7 +135,7 @@ export function TicketOverflowMenu({
 		};
 	}, [open, panel, canSearchOrders, foundOrders, recentOrders.length, emailQuery]);
 
-	function runStatus(next: "snoozed" | "spam" | "trash") {
+	function runStatus(next: "snoozed" | "spam" | "trash" | "closed") {
 		if (!canEdit || isPending) return;
 		setError(null);
 		startTransition(async () => {
@@ -281,6 +282,13 @@ export function TicketOverflowMenu({
 								icon={<LinkIcon className="h-4 w-4" />}
 								label={copied ? "Copied" : "Copy ticket link"}
 								onClick={() => void handleCopyLink()}
+							/>
+							<MenuItem
+								icon={<CircleCheck className="h-4 w-4" />}
+								label="Close ticket"
+								disabled={!canEdit || isPending || status === "closed"}
+								title={!canEdit ? editHint : undefined}
+								onClick={() => runStatus("closed")}
 							/>
 							<MenuDivider />
 							<MenuItem
