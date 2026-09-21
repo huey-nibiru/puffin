@@ -16,7 +16,6 @@ import { cn } from "./cn";
 import { formatCurrency } from "./format";
 import {
 	lineItemDiscountAmount,
-	lineItemOriginalTotal,
 	lineItemTotal,
 	orderDiscountAmount,
 	orderDiscountLabel,
@@ -46,7 +45,6 @@ type RefundReplacementCardProps = {
 	customerName: string | null;
 	canEdit: boolean;
 	includeShipping?: boolean | null;
-	includeDiscount?: boolean | null;
 	refreshKey?: string | null;
 };
 
@@ -62,7 +60,6 @@ export function RefundReplacementCard({
 	customerName,
 	canEdit,
 	includeShipping: storedIncludeShipping,
-	includeDiscount: storedIncludeDiscount,
 	refreshKey,
 }: RefundReplacementCardProps) {
 	const router = useRouter();
@@ -74,9 +71,6 @@ export function RefundReplacementCard({
 	const [selectedIndexes, setSelectedIndexes] = useState<number[]>([]);
 	const [includeShipping, setIncludeShipping] = useState(
 		storedIncludeShipping !== false,
-	);
-	const [includeDiscount, setIncludeDiscount] = useState(
-		storedIncludeDiscount !== false,
 	);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [customAmountOpen, setCustomAmountOpen] = useState(false);
@@ -125,14 +119,10 @@ export function RefundReplacementCard({
 			roundToCents(
 				selectedIndexes.reduce((sum, index) => {
 					const item = lineItems[index];
-					if (!item) return sum;
-					const amount = includeDiscount
-						? lineItemTotal(item)
-						: lineItemOriginalTotal(item);
-					return sum + (amount ?? 0);
+					return item ? sum + (lineItemTotal(item) ?? 0) : sum;
 				}, 0),
 			),
-		[lineItems, selectedIndexes, includeDiscount],
+		[lineItems, selectedIndexes],
 	);
 
 	const shippingIncluded =
@@ -181,10 +171,6 @@ export function RefundReplacementCard({
 	}, [ticketId, actionId, storedIncludeShipping]);
 
 	useEffect(() => {
-		setIncludeDiscount(storedIncludeDiscount !== false);
-	}, [ticketId, actionId, storedIncludeDiscount]);
-
-	useEffect(() => {
 		if (!canEdit) return;
 		function onKeyDown(event: KeyboardEvent) {
 			if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
@@ -201,7 +187,6 @@ export function RefundReplacementCard({
 		mode,
 		selectedIndexes,
 		includeShipping,
-		includeDiscount,
 		refundTotal,
 		customAmountOpen,
 	]);
@@ -230,7 +215,6 @@ export function RefundReplacementCard({
 	function persistSelection(
 		nextIndexes: number[],
 		nextIncludeShipping = includeShipping,
-		nextIncludeDiscount = includeDiscount,
 	) {
 		if (!actionId || !canEdit) return;
 		const needed = mode === "refund" ? "issue_refund" : "issue_replacement";
@@ -242,17 +226,13 @@ export function RefundReplacementCard({
 			}
 			const items = nextIndexes.reduce((sum, index) => {
 				const item = lineItems[index];
-				if (!item) return sum;
-				const amount = nextIncludeDiscount
-					? lineItemTotal(item)
-					: lineItemOriginalTotal(item);
-				return sum + (amount ?? 0);
+				return item ? sum + (lineItemTotal(item) ?? 0) : sum;
 			}, 0);
 			const shipping =
 				nextIncludeShipping && hasShipping ? (shippingAmount ?? 0) : 0;
 			await updateRefundItems(ticketId, actionId, nextIndexes, {
 				includeShipping: nextIncludeShipping,
-				includeDiscount: nextIncludeDiscount,
+				includeDiscount: true,
 				amount: roundToCents(items + shipping),
 			});
 		});
@@ -273,15 +253,7 @@ export function RefundReplacementCard({
 		const next = !includeShipping;
 		setIncludeShipping(next);
 		setCustomAmountOpen(false);
-		persistSelection(selectedIndexes, next, includeDiscount);
-	}
-
-	function toggleDiscount() {
-		if (!canEdit || !hasDiscount) return;
-		const next = !includeDiscount;
-		setIncludeDiscount(next);
-		setCustomAmountOpen(false);
-		persistSelection(selectedIndexes, includeShipping, next);
+		persistSelection(selectedIndexes, next);
 	}
 
 	function persistCustomAmount() {
@@ -312,7 +284,7 @@ export function RefundReplacementCard({
 				} else {
 					await updateRefundItems(ticketId, actionId, selectedIndexes, {
 						includeShipping,
-						includeDiscount,
+						includeDiscount: true,
 						amount: refundTotal,
 					});
 				}
@@ -376,7 +348,7 @@ export function RefundReplacementCard({
 					</p>
 					<p className="mt-0.5 text-[13px] leading-snug text-zinc-500">
 						{mode === "refund"
-							? hasDiscount && includeDiscount
+							? hasDiscount
 								? `Refund the checked items to ${firstName}'s original payment method, including ${discountLabel}.`
 								: `Refund the checked items to ${firstName}'s original payment method.`
 							: `Send replacements of the checked items to ${firstName}.`}
@@ -410,9 +382,7 @@ export function RefundReplacementCard({
 									const title =
 										item.title?.trim() || item.name?.trim() || "Untitled item";
 									const qty = refundableQuantity(item);
-									const total = includeDiscount
-										? lineItemTotal(item)
-										: lineItemOriginalTotal(item);
+									const total = lineItemTotal(item);
 									return (
 										<li key={item.id ?? `${title}-${index}`}>
 											<label
@@ -470,22 +440,14 @@ export function RefundReplacementCard({
 						)}
 
 						{mode === "refund" && hasDiscount && (
-							<div
-								className={cn(
-									"flex items-center justify-between gap-3 px-3 py-2 pl-9 text-[13px]",
-									includeDiscount ? "text-zinc-600" : "text-zinc-400",
-								)}>
+							<div className="flex items-center justify-between gap-3 px-3 py-2 pl-9 text-[13px] text-zinc-600">
 								<span className="flex min-w-0 items-center gap-1.5">
 									<Tag className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
 									<span className="truncate">
 										Discount · {discountLabel}
 									</span>
 								</span>
-								<span
-									className={cn(
-										"shrink-0 tabular-nums",
-										includeDiscount ? "text-emerald-700" : "text-zinc-400",
-									)}>
+								<span className="shrink-0 tabular-nums text-emerald-700">
 									−{formatCurrency(discountAmount, currency)}
 								</span>
 							</div>
@@ -498,9 +460,7 @@ export function RefundReplacementCard({
 										? refundSummaryLabel(
 												selectedIndexes.length,
 												includeShipping && hasShipping,
-												includeDiscount && hasDiscount
-													? discountLabel
-													: null,
+												hasDiscount ? discountLabel : null,
 											)
 										: replaceSummaryLabel(selectedIndexes.length)}
 								</span>
@@ -531,28 +491,6 @@ export function RefundReplacementCard({
 							</span>
 							<span className="shrink-0 tabular-nums text-zinc-800">
 								{formatCurrency(shippingAmount ?? 0, currency)}
-							</span>
-						</label>
-					)}
-
-					{mode === "refund" && hasDiscount && (
-						<label
-							className={cn(
-								"mt-3 flex items-center justify-between gap-3 text-[13px]",
-								canEdit ? "cursor-pointer" : "",
-							)}>
-							<span className="flex items-center gap-2 text-zinc-700">
-								<CardCheckbox
-									checked={includeDiscount}
-									disabled={!canEdit || isPending}
-									label="Include discount"
-									onChange={toggleDiscount}
-								/>
-								<Tag className="h-3.5 w-3.5 text-zinc-400" />
-								Include discount
-							</span>
-							<span className="shrink-0 tabular-nums text-emerald-700">
-								−{formatCurrency(discountAmount, currency)}
 							</span>
 						</label>
 					)}
