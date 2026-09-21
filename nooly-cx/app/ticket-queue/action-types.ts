@@ -2,6 +2,7 @@ export const ACTION_TYPES = [
 	"issue_refund",
 	"issue_replacement",
 	"cancel_order",
+	"manage_subscription",
 	"send_tracking_info",
 	"send_info_reply",
 	"escalate_to_human",
@@ -14,6 +15,7 @@ export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
 	issue_refund: "Issue refund",
 	issue_replacement: "Issue replacement",
 	cancel_order: "Cancel order",
+	manage_subscription: "Manage subscription",
 	send_tracking_info: "Send tracking info",
 	send_info_reply: "Send info reply",
 	escalate_to_human: "Escalate to Management",
@@ -32,6 +34,10 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 	],
 	cancel_order: [
 		"The matched Shopify order will be cancelled, restocked, and refunded.",
+		"Then we'll send the reply above.",
+	],
+	manage_subscription: [
+		"The selected Recharge subscription will be paused or cancelled.",
 		"Then we'll send the reply above.",
 	],
 	send_tracking_info: [
@@ -64,6 +70,19 @@ export function isShopifyResolutionAction(
 		value === "issue_replacement" ||
 		value === "cancel_order"
 	);
+}
+
+export function isSubscriptionAction(
+	value: string | null | undefined,
+): value is "manage_subscription" {
+	return value === "manage_subscription";
+}
+
+/** Confirm lives on the dedicated card, not the Issue Summary. */
+export function isCardConfirmAction(
+	value: string | null | undefined,
+): boolean {
+	return isShopifyResolutionAction(value) || isSubscriptionAction(value);
 }
 
 export const TICKET_CATEGORY_LABELS: Record<string, string> = {

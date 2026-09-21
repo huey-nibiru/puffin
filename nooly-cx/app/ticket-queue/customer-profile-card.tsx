@@ -170,7 +170,6 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 										</p>
 									)}
 								</div>
-								{/* FLAG: plan / next charge / amount need a subscriptions app API. */}
 								<SubscriptionCard subscription={profile.subscription} />
 							</Section>
 						)}

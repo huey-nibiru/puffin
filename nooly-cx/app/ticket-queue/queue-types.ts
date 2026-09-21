@@ -133,12 +133,25 @@ export type CustomerLastResolution = {
 };
 
 export type CustomerSubscription = {
-	/** Inferred from tags (e.g. Recharge). Null until a subscriptions app is wired. */
 	provider: string | null;
 	status: string;
 	planName: string | null;
 	nextChargeAt: string | null;
 	amount: number | null;
+};
+
+export type RechargeSubscriptionSummary = {
+	id: number;
+	status: string;
+	productTitle: string;
+	variantTitle: string | null;
+	quantity: number;
+	price: number | null;
+	currency: string;
+	nextChargeAt: string | null;
+	orderIntervalFrequency: number | null;
+	orderIntervalUnit: string | null;
+	cancelledAt: string | null;
 };
 
 export type CustomerProfile = {
@@ -174,8 +187,10 @@ export type CustomerProfile = {
 	shippingAddress: CustomerShippingAddress | null;
 	monthlyActivity: CustomerMonthlyActivity[];
 	recentOrders: CustomerRecentOrder[];
-	/** Shopify subscriber status only; plan/next-charge need a subscriptions API. */
 	subscription: CustomerSubscription | null;
+	/** Live Recharge subscriptions for this customer. Empty when none or Recharge is unset. */
+	subscriptions: RechargeSubscriptionSummary[];
+	rechargeConfigured: boolean;
 	standing: {
 		label: string;
 		summary: string;
@@ -252,6 +267,10 @@ export type TicketDetail = {
 	includeDiscount: boolean | null;
 	/** Admin chosen for `escalate_to_human`. Null until one is picked. */
 	escalateToUserId: string | null;
+	/** Recharge subscription selected on `manage_subscription`. */
+	subscriptionId: number | null;
+	subscriptionOperation: "pause" | "cancel" | null;
+	pauseMonths: 1 | 2 | 3 | null;
 	/** Internal notes for the reviewing agent. Empty when none are set. */
 	remarks: TicketRemark[];
 	/** Agent currently assigned to this ticket. Null when unassigned. */

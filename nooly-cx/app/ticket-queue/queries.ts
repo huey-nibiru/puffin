@@ -16,6 +16,14 @@ import {
 	type ShopifyOrder,
 	type ShopifyShippingAddress,
 } from "@/lib/shopify/orders";
+import {
+	isPauseMonths,
+	isRechargeConfigured,
+	isSubscriptionOperation,
+	listSubscriptionsByEmail,
+	subscriptionPlanName,
+	type RechargeSubscription,
+} from "@/lib/recharge/subscriptions";
 import { getObjectUrl } from "@/lib/s3/client";
 import {
 	isSupportFromEmail,
@@ -28,6 +36,7 @@ import {
 	TICKET_CATEGORY_LABELS,
 	isActionType,
 	isShopifyResolutionAction,
+	isSubscriptionAction,
 	type ActionType,
 } from "./action-types";
 import {
@@ -48,6 +57,7 @@ import {
 	type CustomerStandingTone,
 	type CustomerSubscription,
 	type OrderTrackingShipment,
+	type RechargeSubscriptionSummary,
 	type QueueStatus,
 	type QueueTicketItem,
 	type QueueSort,
@@ -241,6 +251,34 @@ function parseIncludeDiscount(payload: unknown): boolean | null {
 	return typeof value === "boolean" ? value : null;
 }
 
+function parseSubscriptionSelection(payload: unknown): {
+	subscriptionId: number | null;
+	operation: "pause" | "cancel" | null;
+	pauseMonths: 1 | 2 | 3 | null;
+} {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return { subscriptionId: null, operation: null, pauseMonths: null };
+	}
+	const record = payload as {
+		subscriptionId?: unknown;
+		operation?: unknown;
+		pauseMonths?: unknown;
+	};
+	const rawId =
+		typeof record.subscriptionId === "number"
+			? record.subscriptionId
+			: typeof record.subscriptionId === "string"
+				? Number(record.subscriptionId)
+				: NaN;
+	return {
+		subscriptionId: Number.isInteger(rawId) && rawId > 0 ? rawId : null,
+		operation: isSubscriptionOperation(record.operation)
+			? record.operation
+			: null,
+		pauseMonths: isPauseMonths(record.pauseMonths) ? record.pauseMonths : null,
+	};
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value)) {
 		return {};
@@ -343,6 +381,7 @@ const ACTION_TYPE_TAG_LABELS: Partial<Record<ActionType, string>> = {
 	issue_refund: "Issue refund",
 	issue_replacement: "Send replacement",
 	cancel_order: "Cancel order",
+	manage_subscription: "Manage subscription",
 	send_tracking_info: "Send tracking",
 	send_info_reply: "Send info reply",
 	escalate_to_human: "Send to you",
@@ -689,14 +728,42 @@ function inferSubscriptionProvider(tags: string[]): string | null {
 	return null;
 }
 
+function toSubscriptionSummary(
+	subscription: RechargeSubscription,
+): RechargeSubscriptionSummary {
+	return {
+		id: subscription.id,
+		status: subscription.status,
+		productTitle: subscription.productTitle,
+		variantTitle: subscription.variantTitle,
+		quantity: subscription.quantity,
+		price: subscription.price,
+		currency: subscription.currency,
+		nextChargeAt: subscription.nextChargeAt,
+		orderIntervalFrequency: subscription.orderIntervalFrequency,
+		orderIntervalUnit: subscription.orderIntervalUnit,
+		cancelledAt: subscription.cancelledAt,
+	};
+}
+
 function buildSubscription(
+	rechargeSubscriptions: RechargeSubscription[],
 	status: string | null,
 	tags: string[],
 ): CustomerSubscription | null {
-	// FLAG: no Recharge / Skio / Loop API is wired in this app. Status is
-	// Shopify Customer.productSubscriberStatus; provider is inferred from
-	// tags when present. Plan name, next charge date, and amount stay null
-	// until a subscriptions app integration is added.
+	const preferred =
+		rechargeSubscriptions.find((item) => item.status === "active") ??
+		rechargeSubscriptions[0] ??
+		null;
+	if (preferred) {
+		return {
+			provider: "Recharge",
+			status: preferred.status,
+			planName: subscriptionPlanName(preferred),
+			nextChargeAt: preferred.nextChargeAt,
+			amount: preferred.price,
+		};
+	}
 	if (!status || status === "never_subscribed") return null;
 	return {
 		provider: inferSubscriptionProvider(tags),
@@ -799,38 +866,43 @@ async function getCustomerProfile(
 ): Promise<CustomerProfile> {
 	const email = customerEmail.toLowerCase();
 
-	const [orders, shopifyCustomer, ticketCountRows, resolutionRows] = await Promise.all([
-		findOrdersByEmail(email, { first: 12, detail: "history" }).catch((err) => {
-			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
-			return [] as ShopifyOrder[];
-		}),
-		findCustomerByEmail(email).catch((err) => {
-			console.error("[getCustomerProfile] Shopify customer lookup failed:", err);
-			return null;
-		}),
-		db
-			.select({ count: sql<number>`count(*)::int` })
-			.from(tickets)
-			.where(sql`lower(${tickets.customerEmail}) = ${email}`),
-		db
-			.select({
-				ticketId: actions.ticketId,
-				type: actions.type,
-				createdAt: actions.createdAt,
-				executedAt: actions.executedAt,
-				payload: actions.payload,
-				orderId: tickets.orderId,
-			})
-			.from(actions)
-			.innerJoin(tickets, eq(actions.ticketId, tickets.id))
-			.where(
-				and(
-					sql`lower(${tickets.customerEmail}) = ${email}`,
-					inArray(actions.type, ["issue_replacement", "issue_refund"]),
-					inArray(actions.status, ["approved", "executing", "executed"]),
+	const [orders, shopifyCustomer, ticketCountRows, resolutionRows, rechargeSubscriptions] =
+		await Promise.all([
+			findOrdersByEmail(email, { first: 12, detail: "history" }).catch((err) => {
+				console.error("[getCustomerProfile] Shopify order lookup failed:", err);
+				return [] as ShopifyOrder[];
+			}),
+			findCustomerByEmail(email).catch((err) => {
+				console.error("[getCustomerProfile] Shopify customer lookup failed:", err);
+				return null;
+			}),
+			db
+				.select({ count: sql<number>`count(*)::int` })
+				.from(tickets)
+				.where(sql`lower(${tickets.customerEmail}) = ${email}`),
+			db
+				.select({
+					ticketId: actions.ticketId,
+					type: actions.type,
+					createdAt: actions.createdAt,
+					executedAt: actions.executedAt,
+					payload: actions.payload,
+					orderId: tickets.orderId,
+				})
+				.from(actions)
+				.innerJoin(tickets, eq(actions.ticketId, tickets.id))
+				.where(
+					and(
+						sql`lower(${tickets.customerEmail}) = ${email}`,
+						inArray(actions.type, ["issue_replacement", "issue_refund"]),
+						inArray(actions.status, ["approved", "executing", "executed"]),
+					),
 				),
-			),
-	]);
+			listSubscriptionsByEmail(email).catch((err) => {
+				console.error("[getCustomerProfile] Recharge lookup failed:", err);
+				return [] as RechargeSubscription[];
+			}),
+		]);
 
 	return buildCustomerProfile({
 		customerEmail: email,
@@ -840,6 +912,7 @@ async function getCustomerProfile(
 		ticketCount: ticketCountRows[0]?.count ?? 0,
 		resolutionRows,
 		currentOrderId,
+		rechargeSubscriptions,
 	});
 }
 
@@ -851,6 +924,7 @@ function buildCustomerProfile({
 	ticketCount,
 	resolutionRows,
 	currentOrderId,
+	rechargeSubscriptions,
 }: {
 	customerEmail: string;
 	customerName: string | null;
@@ -859,6 +933,7 @@ function buildCustomerProfile({
 	ticketCount: number;
 	resolutionRows: ResolutionActionRow[];
 	currentOrderId?: string | null;
+	rechargeSubscriptions: RechargeSubscription[];
 }): CustomerProfile {
 	let firstOrderAt: Date | null = null;
 	let lastOrderFromHistory: Date | null = null;
@@ -1049,9 +1124,12 @@ function buildCustomerProfile({
 		monthlyActivity: buildMonthlyActivity(orders),
 		recentOrders,
 		subscription: buildSubscription(
+			rechargeSubscriptions,
 			shopifyCustomer?.productSubscriberStatus ?? null,
 			tags,
 		),
+		subscriptions: rechargeSubscriptions.map(toSubscriptionSummary),
+		rechargeConfigured: isRechargeConfigured(),
 		standing: buildCustomerStanding({
 			orderCount,
 			lifetimeSpend,
@@ -1237,6 +1315,8 @@ function emptyCustomerProfile(
 		monthlyActivity: [],
 		recentOrders: [],
 		subscription: null,
+		subscriptions: [],
+		rechargeConfigured: false,
 		standing: { label: "Loading", summary: "", tone: "neutral" },
 	};
 }
@@ -1386,6 +1466,9 @@ async function assembleTicketDetail(
 		pendingAction?.type === "issue_refund"
 			? parseIncludeDiscount(pendingAction.payload)
 			: null;
+	const subscriptionSelection = isSubscriptionAction(pendingAction?.type)
+		? parseSubscriptionSelection(pendingAction.payload)
+		: { subscriptionId: null, operation: null, pauseMonths: null };
 	const matchedOrder = shopify.order ? toOrder(shopify.order) : null;
 
 	return {
@@ -1425,6 +1508,9 @@ async function assembleTicketDetail(
 		includeShipping,
 		includeDiscount,
 		escalateToUserId: shopify.escalateTo?.id ?? shopify.escalateToUserId,
+		subscriptionId: subscriptionSelection.subscriptionId,
+		subscriptionOperation: subscriptionSelection.operation,
+		pauseMonths: subscriptionSelection.pauseMonths,
 		remarks: parseTicketRemarks(ticket.remarks),
 		assignedTo: ticket.assignee
 			? {

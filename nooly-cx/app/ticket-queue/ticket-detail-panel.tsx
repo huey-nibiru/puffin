@@ -5,8 +5,10 @@ import { CloseIcon, ExternalLinkIcon } from "./icons";
 import { cn } from "./cn";
 import { useTicketMobile } from "./ticket-mobile";
 import { CustomerProfileCard } from "./customer-profile-card";
+import { isSubscriptionAction } from "./action-types";
 import { CancelOrderCard } from "./cancel-order-card";
 import { DetectedReasonCardClient } from "./detected-reason-card-client";
+import { ManageSubscriptionCard } from "./manage-subscription-card";
 import { RefundReplacementCard } from "./refund-replacement-card";
 import { OrderStatusCard } from "./order-status-card";
 import { TheirOrderCard } from "./their-order-card";
@@ -93,7 +95,18 @@ export function TicketDetailPanel({
 					/>
 				</div>
 				<div className="mt-4">
-					{ticket.selectedActionType === "cancel_order" ? (
+					{isSubscriptionAction(ticket.selectedActionType) ? (
+						<ManageSubscriptionCard
+							ticketId={ticket.id}
+							actionId={ticket.actionId}
+							subscriptions={ticket.customerProfile.subscriptions}
+							rechargeConfigured={ticket.customerProfile.rechargeConfigured}
+							subscriptionId={ticket.subscriptionId}
+							operation={ticket.subscriptionOperation}
+							pauseMonths={ticket.pauseMonths}
+							canEdit={canEdit}
+						/>
+					) : ticket.selectedActionType === "cancel_order" ? (
 						<CancelOrderCard
 							ticketId={ticket.id}
 							actionId={ticket.actionId}

@@ -97,7 +97,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 				type: "string",
 				enum: [...ACTION_TYPES],
 				description:
-					"Set when is_support_request is true. The action a human would confirm, matching the playbook for this ticket type (replace by default; refund only if they asked or didn't like the product; escalate_to_human for subscriptions, safety/allergens, wholesale, creator/affiliate). Use cancel_order for a full order cancellation (refund + restock). Omit when false.",
+					"Set when is_support_request is true. The action a human would confirm, matching the playbook for this ticket type (replace by default; refund only if they asked or didn't like the product; manage_subscription for pause/cancel subscription requests; escalate_to_human for safety/allergens, wholesale, creator/affiliate). Use cancel_order for a full Shopify order cancellation (refund + restock), not a subscription. Omit when false.",
 			},
 			reply_draft: {
 				type: "string",
@@ -306,7 +306,8 @@ async function runClassifier(
 					"rather than forcing a high-confidence answer either way.",
 				"When it is a support request, pick proposed_action from the playbook for that ticket type, " +
 					"then write reply_draft as the email an agent would send after approving that action. " +
-					"Use cancel_order when the customer wants the whole order cancelled (not a partial refund or replacement).",
+					"Use cancel_order when the customer wants the whole Shopify order cancelled (not a partial refund, replacement, or subscription). " +
+					"Use manage_subscription when they want to pause or cancel a Recharge subscription.",
 				"reply_draft must follow the Nooly Support Response Style & Action Playbook below. " +
 					"It is the source of truth for voice, structure, signature, verification, and what to say by issue type. " +
 					"This inbox is email, so use the email channel rules (2-3 short paragraphs, signed Rachid & Johnny, no emoji).",

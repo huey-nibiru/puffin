@@ -152,6 +152,7 @@ It pairs a **category** (damaged item, refund request, where is my order, missin
 - **Issue refund** — refund the matched Shopify order. Choose which line items to refund, include or exclude shipping, or set a custom dollar amount. The order total is shown for reference.
 - **Issue replacement** — create a replacement for selected line items on the matched order. Switch between refund and replacement on the same card.
 - **Cancel order** — cancel the matched Shopify order, restock it, and refund it. Confirm only after you have checked the order in Shopify.
+- **Manage subscription** — pause or cancel the customer's Recharge subscription. Choose the subscription if they have more than one. Pause pushes the next charge date by 1, 2, or 3 months. Cancel stops future charges. Confirm only after you have checked the plan and next charge date.
 - **Send tracking info** — look up tracking on the matched order. Shipment status, carrier, tracking number, and a tracking link appear here when available.
 - **Send info reply** — no store change; send a written reply.
 - **Escalate to Management** — pick an admin from the dropdown (name and email). Confirming assigns the ticket to that admin and emails them the ticket details for management attention. A remark records that the escalation email was sent.
@@ -235,7 +236,7 @@ These work when you are not typing in the composer or another field.
 1. Open **Open** and pick the oldest ticket that needs you.
 2. Read the thread and check whether the order matched. Use **Order status** and **View** in Shopify if you need the live order.
 3. **Assign to me** so it moves to **My Tickets**.
-4. Confirm or change the detected action. For refunds, check the line items and amount. For cancellations, confirm the order is the right one.
+4. Confirm or change the detected action. For refunds, check the line items and amount. For order cancellations, confirm the order is the right one. For subscriptions, pick pause or cancel on the Recharge card.
 5. Edit the reply (or use a slash command / macro) so it still sounds like Nooly.
 6. Add a remark if the next person will need context.
 7. **Send** if you are still waiting on something; **Send & Close** if the issue is done. Use the status menu to snooze, spam, trash, or close without a reply.

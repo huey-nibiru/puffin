@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
 	issueSummaryLabel,
-	isShopifyResolutionAction,
+	isCardConfirmAction,
 	type ActionType,
 } from "./action-types";
 import { formatAssigneeWithEmail, formatShortDate } from "./format";
@@ -40,7 +40,7 @@ export function DetectedReasonCard({
 	const [isPending, startTransition] = useTransition();
 	const [isChoosingAction, setIsChoosingAction] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const isResolutionAction = isShopifyResolutionAction(selectedActionType);
+	const isResolutionAction = isCardConfirmAction(selectedActionType);
 
 	function persistEscalateTarget(userId: string) {
 		if (!actionId || !canEdit || !userId) return;

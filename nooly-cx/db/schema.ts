@@ -87,6 +87,7 @@ export const actionTypeEnum = pgEnum("action_type", [
 	"issue_refund",
 	"issue_replacement",
 	"cancel_order",
+	"manage_subscription",
 	"send_tracking_info",
 	"send_info_reply", // no account changes, just an informational reply
 	"escalate_to_human",

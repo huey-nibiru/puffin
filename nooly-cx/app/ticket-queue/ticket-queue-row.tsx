@@ -135,6 +135,7 @@ const ACTION_SUMMARY_WORD: Record<ActionType, string> = {
 	issue_refund: "Refund",
 	issue_replacement: "Replacement",
 	cancel_order: "Cancel",
+	manage_subscription: "Subscription",
 	send_tracking_info: "Tracking",
 	send_info_reply: "Reply",
 	escalate_to_human: "Escalate",

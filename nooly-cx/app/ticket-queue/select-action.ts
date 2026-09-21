@@ -5,6 +5,18 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { actions, emails, replies, tickets, users } from "@/db/schema";
 import { recordActionReviewed } from "@/lib/agent-kpis";
+import {
+	cancelSubscription,
+	isPauseMonths,
+	isRechargeConfigured,
+	isSubscriptionOperation,
+	listSubscriptionsByEmail,
+	pauseSubscription,
+	subscriptionPlanName,
+	type PauseMonths,
+	type RechargeSubscription,
+	type SubscriptionOperation,
+} from "@/lib/recharge/subscriptions";
 import { getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
 import {
 	cancelShopifyOrder,
@@ -16,6 +28,7 @@ import {
 import {
 	isActionType,
 	isShopifyResolutionAction,
+	isSubscriptionAction,
 	issueSummaryLabel,
 	type ActionType,
 } from "./action-types";
@@ -24,6 +37,7 @@ import {
 	formatAssigneeName,
 	formatAssigneeWithEmail,
 	formatCurrency,
+	formatLongDate,
 } from "./format";
 import { requireTicketEditor } from "./require-ticket-editor";
 import { setTicketStatus } from "./update-ticket-status";
@@ -339,6 +353,50 @@ export async function updateEscalateTarget(
 	revalidatePath("/main");
 }
 
+/** Persist pause/cancel + which Recharge subscription to change. */
+export async function updateSubscriptionAction(
+	ticketId: string,
+	actionId: string,
+	input: {
+		subscriptionId: number;
+		operation: SubscriptionOperation;
+		pauseMonths?: PauseMonths;
+	},
+) {
+	await requireTicketEditor(ticketId);
+
+	const [action] = await db
+		.select({ id: actions.id, type: actions.type, payload: actions.payload })
+		.from(actions)
+		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)))
+		.limit(1);
+
+	if (!action || !isSubscriptionAction(action.type)) {
+		throw new Error("Subscription details can only be set on manage subscription");
+	}
+	if (!Number.isInteger(input.subscriptionId) || input.subscriptionId <= 0) {
+		throw new Error("Choose a subscription.");
+	}
+	if (!isSubscriptionOperation(input.operation)) {
+		throw new Error("Choose pause or cancel.");
+	}
+
+	const payload = asPayload(action.payload);
+	payload.subscriptionId = input.subscriptionId;
+	payload.operation = input.operation;
+	payload.pauseMonths =
+		input.operation === "pause"
+			? (isPauseMonths(input.pauseMonths) ? input.pauseMonths : 1)
+			: undefined;
+
+	await db
+		.update(actions)
+		.set({ payload, updatedAt: new Date() })
+		.where(eq(actions.id, action.id));
+
+	revalidatePath("/main");
+}
+
 /** "Confirm" in the detected-reason card, and "Handle this yourself" in the bottom bar. */
 export async function confirmTicketAction(ticketId: string, actionId: string) {
 	const { session } = await requireTicketEditor(ticketId);
@@ -381,9 +439,13 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 		action.executedAt instanceof Date ? action.executedAt : now;
 	const shouldExecuteShopify =
 		isShopifyResolutionAction(action.type) && !action.executedAt;
+	const shouldExecuteRecharge =
+		isSubscriptionAction(action.type) && !action.executedAt;
 	const shouldSendEscalation =
 		action.type === "escalate_to_human" && action.status === "pending_approval";
-	if (shouldExecuteShopify || shouldSendEscalation) {
+	const shouldExecute =
+		shouldExecuteShopify || shouldExecuteRecharge || shouldSendEscalation;
+	if (shouldExecute) {
 		try {
 			if (shouldExecuteShopify) {
 				executionResult = await executeShopifyResolution(
@@ -392,6 +454,8 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 					action.type,
 					payload,
 				);
+			} else if (shouldExecuteRecharge) {
+				executionResult = await executeRechargeSubscription(ticketId, payload);
 			} else {
 				const escalateToUserId =
 					typeof payload.escalateToUserId === "string"
@@ -410,7 +474,9 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 					? error.message
 					: shouldSendEscalation
 						? "Failed to send escalation email"
-						: "Shopify request failed";
+						: shouldExecuteRecharge
+							? "Recharge request failed"
+							: "Shopify request failed";
 			await db
 				.update(actions)
 				.set({
@@ -429,7 +495,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 			reviewedBy: session.user.id,
 			reviewedAt: now,
 			updatedAt: now,
-			...(shouldExecuteShopify || shouldSendEscalation
+			...(shouldExecute
 				? {
 						executedAt,
 						executionResult,
@@ -499,6 +565,14 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 				now,
 			);
 		}
+		if (action.type === "manage_subscription") {
+			await writeTicketRemark(
+				ticketId,
+				session.user.id,
+				subscriptionRemark(executionResult),
+				now,
+			);
+		}
 		if (action.type === "escalate_to_human") {
 			const sentToEmail =
 				typeof executionResult.sentToEmail === "string"
@@ -554,6 +628,7 @@ async function writeConfirmedActionReply(options: {
 		options.actionType === "issue_refund" ||
 		options.actionType === "issue_replacement" ||
 		options.actionType === "cancel_order" ||
+		options.actionType === "manage_subscription" ||
 		options.actionType === "send_tracking_info" ||
 		options.actionType === "escalate_to_human";
 	if (!overwrite) {
@@ -576,6 +651,23 @@ async function writeConfirmedActionReply(options: {
 				typeof options.executionResult.replacementOrderName === "string"
 					? options.executionResult.replacementOrderName
 					: null,
+			subscriptionOperation: isSubscriptionOperation(
+				options.executionResult.operation,
+			)
+				? options.executionResult.operation
+				: isSubscriptionOperation(options.payload.operation)
+					? options.payload.operation
+					: null,
+			subscriptionPlanName:
+				typeof options.executionResult.planName === "string"
+					? options.executionResult.planName
+					: null,
+			subscriptionNextChargeAt:
+				typeof options.executionResult.nextChargeAt === "string"
+					? options.executionResult.nextChargeAt
+					: null,
+			subscriptionAlreadyCancelled:
+				options.executionResult.alreadyCancelled === true,
 		},
 	);
 	await upsertReplyDraft(
@@ -662,6 +754,10 @@ async function buildActionReplyDraft(
 	extras: {
 		refundAmount: string | null;
 		replacementOrderName: string | null;
+		subscriptionOperation: SubscriptionOperation | null;
+		subscriptionPlanName: string | null;
+		subscriptionNextChargeAt: string | null;
+		subscriptionAlreadyCancelled: boolean;
 	},
 ): Promise<string> {
 	const ctx = await loadReplyContext(ticketId);
@@ -672,6 +768,8 @@ async function buildActionReplyDraft(
 			return buildReplacementReply(ctx, extras.replacementOrderName);
 		case "cancel_order":
 			return buildCancelReply(ctx);
+		case "manage_subscription":
+			return buildSubscriptionReply(ctx, extras);
 		case "send_tracking_info":
 			return buildTrackingReply(ctx);
 		case "escalate_to_human":
@@ -755,6 +853,56 @@ function buildCancelReply(ctx: ReplyContext): string {
 		"It should show back on the original payment method within 5–10 business days.",
 		"Thanks for your patience — we're here if you have any other questions.",
 	]);
+}
+
+function buildSubscriptionReply(
+	ctx: ReplyContext,
+	extras: {
+		subscriptionOperation: SubscriptionOperation | null;
+		subscriptionPlanName: string | null;
+		subscriptionNextChargeAt: string | null;
+		subscriptionAlreadyCancelled: boolean;
+	},
+): string {
+	const plan = extras.subscriptionPlanName?.trim();
+	const planBit = plan ? ` your ${plan} subscription` : " your subscription";
+	if (extras.subscriptionOperation === "pause") {
+		const next = extras.subscriptionNextChargeAt
+			? ` The next charge is scheduled for ${formatLongDate(extras.subscriptionNextChargeAt)}.`
+			: "";
+		return signedReply(ctx.firstName, [
+			`I've paused${planBit}.${next}`,
+			"Write us anytime if you'd like to resume it sooner or make another change.",
+		]);
+	}
+	if (extras.subscriptionAlreadyCancelled) {
+		return signedReply(ctx.firstName, [
+			`${plan ? `Your ${plan} subscription` : "Your subscription"} is already cancelled, so you won't be charged again.`,
+			"Thanks for being a Nooly customer — we're here if you ever want to come back.",
+		]);
+	}
+	return signedReply(ctx.firstName, [
+		`I've cancelled${planBit}. You won't be charged again.`,
+		"Thanks for being a Nooly customer — we're here if you ever want to come back.",
+	]);
+}
+
+function subscriptionRemark(result: Record<string, unknown>): string {
+	const plan =
+		typeof result.planName === "string" && result.planName.trim()
+			? result.planName.trim()
+			: "the Recharge subscription";
+	if (result.operation === "pause") {
+		const next =
+			typeof result.nextChargeAt === "string"
+				? ` Next charge ${formatLongDate(result.nextChargeAt)}.`
+				: "";
+		return `Paused ${plan} in Recharge.${next}`;
+	}
+	if (result.alreadyCancelled === true) {
+		return `${plan} was already cancelled in Recharge.`;
+	}
+	return `Cancelled ${plan} in Recharge.`;
 }
 
 function buildTrackingReply(ctx: ReplyContext): string {
@@ -961,6 +1109,118 @@ async function executeShopifyResolution(
 		replacementOrderName: result.orderName,
 		statusPageUrl: result.statusPageUrl,
 	};
+}
+
+async function executeRechargeSubscription(
+	ticketId: string,
+	payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+	if (!isRechargeConfigured()) {
+		throw new Error(
+			"RECHARGE_API_KEY is not set, so subscriptions can't be changed yet.",
+		);
+	}
+
+	const email = await resolveTicketCustomerEmail(ticketId);
+	if (!email) {
+		throw new Error("No customer email to look up this Recharge subscription.");
+	}
+
+	const subscriptions = await listSubscriptionsByEmail(email);
+	const subscription = pickSubscriptionForAction(subscriptions, payload);
+	const operation = isSubscriptionOperation(payload.operation)
+		? payload.operation
+		: "cancel";
+
+	if (operation === "pause") {
+		const months = isPauseMonths(payload.pauseMonths) ? payload.pauseMonths : 1;
+		const updated = await pauseSubscription({
+			subscriptionId: subscription.id,
+			months,
+		});
+		return {
+			operation: "pause",
+			subscriptionId: updated.id,
+			planName: subscriptionPlanName(updated),
+			status: updated.status,
+			nextChargeAt: updated.nextChargeAt,
+			pauseMonths: months,
+		};
+	}
+
+	const result = await cancelSubscription({
+		subscriptionId: subscription.id,
+		reason: "Cancelled from Nooly support",
+	});
+	return {
+		operation: "cancel",
+		subscriptionId: result.subscription.id,
+		planName: subscriptionPlanName(result.subscription),
+		status: result.subscription.status,
+		alreadyCancelled: result.alreadyCancelled,
+	};
+}
+
+function pickSubscriptionForAction(
+	subscriptions: RechargeSubscription[],
+	payload: Record<string, unknown>,
+): RechargeSubscription {
+	const rawId = payload.subscriptionId;
+	const requestedId =
+		typeof rawId === "number"
+			? rawId
+			: typeof rawId === "string"
+				? Number(rawId)
+				: NaN;
+	if (Number.isInteger(requestedId) && requestedId > 0) {
+		const match = subscriptions.find((item) => item.id === requestedId);
+		if (!match) {
+			throw new Error(
+				"This Recharge subscription does not belong to this customer.",
+			);
+		}
+		return match;
+	}
+
+	const active = subscriptions.filter((item) => item.status === "active");
+	if (active.length === 1) return active[0]!;
+	if (active.length === 0) {
+		throw new Error("No active Recharge subscription to pause or cancel.");
+	}
+	throw new Error("Choose which subscription to pause or cancel.");
+}
+
+async function resolveTicketCustomerEmail(
+	ticketId: string,
+): Promise<string | null> {
+	const [ticket] = await db
+		.select({
+			customerEmail: tickets.customerEmail,
+			shopifyCustomerEmail: tickets.shopifyCustomerEmail,
+			orderId: tickets.orderId,
+		})
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	if (!ticket) return null;
+
+	if (ticket.orderId) {
+		const order = await getOrderById(ticket.orderId).catch((error) => {
+			console.error(
+				"[executeRechargeSubscription] Shopify order lookup failed:",
+				error,
+			);
+			return null;
+		});
+		const orderEmail = order?.email?.trim().toLowerCase();
+		if (orderEmail) return orderEmail;
+	}
+
+	return (
+		ticket.shopifyCustomerEmail?.trim().toLowerCase() ||
+		ticket.customerEmail.trim().toLowerCase() ||
+		null
+	);
 }
 
 function parseStoredIndexes(raw: unknown, itemCount: number): number[] {

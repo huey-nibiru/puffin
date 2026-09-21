@@ -171,7 +171,9 @@ All bottles are 375ml. The last run overfilled **Almond Croissant and Blueberry 
 
 ### Subscription
 
-Lives in Recharge, not Shopify. **Escalate.**
+Lives in Recharge, not Shopify. Do not refund or cancel a Shopify order for a subscription change.
+
+**Action:** `manage_subscription`. Use pause when they want to skip or take a break. Use cancel when they want to stop the subscription. Do not escalate just because it is a subscription.
 
 Can be answered directly: an empty subscription tab in the Shopify account page is normal, because subscriptions live in a separate portal.
 
