@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import { cn } from "./cn";
 import {
@@ -24,7 +25,7 @@ type TicketQueueRowProps = {
 	sort?: QueueSort;
 };
 
-export function TicketQueueRow({
+export const TicketQueueRow = memo(function TicketQueueRow({
 	ticket,
 	isSelected,
 	view,
@@ -128,7 +129,7 @@ export function TicketQueueRow({
 			</Link>
 		</li>
 	);
-}
+});
 
 const ACTION_SUMMARY_WORD: Record<ActionType, string> = {
 	issue_refund: "Refund",

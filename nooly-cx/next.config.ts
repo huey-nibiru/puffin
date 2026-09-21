@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
 		"/api/cron/poll-gmail": ["./lib/triage/nooly-response-playbook.txt"],
 	},
 	experimental: {
+		optimizePackageImports: ["lucide-react"],
 		serverActions: {
 			bodySizeLimit: "20mb",
 		},

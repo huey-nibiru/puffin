@@ -1,5 +1,9 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { createTtlCache } from "@/lib/ttl-cache";
+
+const SIGNED_URL_TTL_MS = 45 * 60 * 1000;
+const signedUrlCache = createTtlCache<string>(SIGNED_URL_TTL_MS, 400);
 
 function requireEnv(name: string): string {
 	const value = process.env[name];
@@ -54,9 +58,11 @@ export async function getObjectUrl(
 	key: string,
 	expiresIn = 3600,
 ): Promise<string> {
-	return getSignedUrl(
-		getS3Client(),
-		new GetObjectCommand({ Bucket: bucket, Key: key }),
-		{ expiresIn },
+	return signedUrlCache.get(`${bucket}:${key}:${expiresIn}`, () =>
+		getSignedUrl(
+			getS3Client(),
+			new GetObjectCommand({ Bucket: bucket, Key: key }),
+			{ expiresIn },
+		),
 	);
 }

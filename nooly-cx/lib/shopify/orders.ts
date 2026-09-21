@@ -135,6 +135,18 @@ const ORDER_BY_ID = `#graphql
   }
 `;
 
+const ORDER_SUMMARIES_BY_IDS = `#graphql
+  query OrderSummariesByIds($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      ... on Order {
+        id
+        totalPriceSet { shopMoney { amount } }
+        currentSubtotalLineItemsQuantity
+      }
+    }
+  }
+`;
+
 export type ShopifyLineItemAttribute = {
 	key: string;
 	value: string;
@@ -209,8 +221,15 @@ export type ShopifyOrder = {
 	fulfillments: ShopifyFulfillment[];
 };
 
-const orderByIdCache = createTtlCache<ShopifyOrder | null>(20_000);
-const ordersByEmailCache = createTtlCache<ShopifyOrder[]>(20_000);
+const SHOPIFY_TTL_MS = 60_000;
+const orderByIdCache = createTtlCache<ShopifyOrder | null>(SHOPIFY_TTL_MS, 150);
+const ordersByEmailCache = createTtlCache<ShopifyOrder[]>(SHOPIFY_TTL_MS, 80);
+const orderSummaryCache = createTtlCache<OrderListSummary | null>(SHOPIFY_TTL_MS, 250);
+
+export type OrderListSummary = {
+	total: number | null;
+	itemCount: number;
+};
 
 interface ShopifyTrackingInfoNode {
 	company: string | null;
@@ -358,6 +377,25 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 	};
 }
 
+function rememberOrderSummary(order: ShopifyOrder) {
+	const parsedTotal = order.total == null ? NaN : Number(order.total);
+	orderSummaryCache.set(order.shopifyOrderId, {
+		total: Number.isFinite(parsedTotal) ? parsedTotal : null,
+		itemCount: order.lineItems.reduce(
+			(sum, item) => sum + (item.quantity ?? 0),
+			0,
+		),
+	});
+}
+
+function chunkIds(ids: string[], size: number) {
+	const chunks: string[][] = [];
+	for (let i = 0; i < ids.length; i += size) {
+		chunks.push(ids.slice(i, i + size));
+	}
+	return chunks;
+}
+
 function escapeSearchValue(value: string): string {
 	return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
@@ -390,7 +428,11 @@ export async function findOrdersByEmail(
 			query: `email:"${escapeSearchValue(trimmed)}" status:any`,
 		});
 
-		return (data.orders?.edges ?? []).map((e) => mapOrderNode(e.node));
+		return (data.orders?.edges ?? []).map((e) => {
+			const order = mapOrderNode(e.node);
+			rememberOrderSummary(order);
+			return order;
+		});
 	});
 }
 
@@ -408,8 +450,74 @@ export async function getOrderById(
 				ORDER_BY_ID,
 				{ id: toOrderGid(trimmed) },
 			);
-			return data.order ? mapOrderNode(data.order) : null;
+			const order = data.order ? mapOrderNode(data.order) : null;
+			if (order) rememberOrderSummary(order);
+			return order;
 		},
 		{ bust: options?.bust },
 	);
+}
+
+/**
+ * Lightweight totals for queue rows. One `nodes` round trip per 50 ids
+ * instead of a full order (+ line items, images, fulfillments) per ticket.
+ */
+export async function getOrderSummariesByIds(
+	shopifyOrderIds: string[],
+): Promise<Map<string, OrderListSummary>> {
+	const unique = [
+		...new Set(
+			shopifyOrderIds
+				.map((id) => id.trim())
+				.filter((id): id is string => Boolean(id)),
+		),
+	];
+	const summaries = new Map<string, OrderListSummary>();
+	const missing: string[] = [];
+
+	for (const id of unique) {
+		const hit = orderSummaryCache.peek(id);
+		if (hit !== undefined) {
+			if (hit) summaries.set(id, hit);
+			continue;
+		}
+		missing.push(id);
+	}
+
+	await Promise.all(
+		chunkIds(missing, 50).map(async (chunk) => {
+			const data = await shopifyGraphQL<{
+				nodes: Array<{
+					id?: string;
+					totalPriceSet?: { shopMoney: { amount: string } } | null;
+					currentSubtotalLineItemsQuantity?: number | null;
+				} | null>;
+			}>(ORDER_SUMMARIES_BY_IDS, {
+				ids: chunk.map(toOrderGid),
+			});
+
+			const found = new Set<string>();
+			for (const node of data.nodes ?? []) {
+				if (!node?.id) continue;
+				const id = node.id.split("/").pop();
+				if (!id) continue;
+				const parsedTotal =
+					node.totalPriceSet?.shopMoney.amount == null
+						? NaN
+						: Number(node.totalPriceSet.shopMoney.amount);
+				const summary: OrderListSummary = {
+					total: Number.isFinite(parsedTotal) ? parsedTotal : null,
+					itemCount: node.currentSubtotalLineItemsQuantity ?? 0,
+				};
+				found.add(id);
+				orderSummaryCache.set(id, summary);
+				summaries.set(id, summary);
+			}
+			for (const id of chunk) {
+				if (!found.has(id)) orderSummaryCache.set(id, null);
+			}
+		}),
+	);
+
+	return summaries;
 }

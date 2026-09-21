@@ -1,6 +1,7 @@
 "use client";
 
 import {
+	memo,
 	useCallback,
 	useEffect,
 	useRef,
@@ -110,6 +111,7 @@ export function TicketMessagePanel({
 	threadCursorRef.current = threadCursor(messages);
 	const inboundCursorRef = useRef(inboundCursor(messages));
 	inboundCursorRef.current = inboundCursor(messages);
+	const pendingRefreshRef = useRef(false);
 
 	useEffect(() => {
 		function onFocusReply() {
@@ -120,6 +122,21 @@ export function TicketMessagePanel({
 	}, []);
 
 	useEffect(() => {
+		function flushRefresh() {
+			if (document.hidden) {
+				pendingRefreshRef.current = true;
+				return;
+			}
+			pendingRefreshRef.current = false;
+			router.refresh();
+		}
+
+		function onVisible() {
+			if (!document.hidden && pendingRefreshRef.current) {
+				flushRefresh();
+			}
+		}
+
 		const source = new EventSource(`/api/tickets/${ticketId}/thread-stream`);
 
 		function onThread(event: MessageEvent) {
@@ -149,16 +166,18 @@ export function TicketMessagePanel({
 				}
 				if (!data.key || data.key === threadCursorRef.current) return;
 				threadCursorRef.current = data.key;
-				router.refresh();
+				flushRefresh();
 			} catch {
 				// Ignore a malformed event and keep listening.
 			}
 		}
 
 		source.addEventListener("thread", onThread);
+		document.addEventListener("visibilitychange", onVisible);
 		return () => {
 			source.removeEventListener("thread", onThread);
 			source.close();
+			document.removeEventListener("visibilitychange", onVisible);
 		};
 	}, [ticketId, router, assignedTo?.id, currentUserId]);
 
@@ -423,7 +442,11 @@ function PaneTab({
 	);
 }
 
-function RemarkEntry({ remark }: { remark: TicketRemark }) {
+const RemarkEntry = memo(function RemarkEntry({
+	remark,
+}: {
+	remark: TicketRemark;
+}) {
 	const author = remark.authorName ?? "Internal remark";
 
 	return (
@@ -449,9 +472,9 @@ function RemarkEntry({ remark }: { remark: TicketRemark }) {
 			</div>
 		</div>
 	);
-}
+});
 
-function ThreadMessage({
+const ThreadMessage = memo(function ThreadMessage({
 	message,
 	customerName,
 	showDivider,
@@ -532,7 +555,7 @@ function ThreadMessage({
 			</div>
 		</div>
 	);
-}
+});
 
 function ReceivedAt({ value }: { value: string }) {
 	const [label, setLabel] = useState("");
@@ -591,12 +614,14 @@ function threadCursor(messages: TicketThreadMessage[]) {
 }
 
 function inboundCursor(messages: TicketThreadMessage[]) {
-	const inbound = messages.filter((message) => message.role === "customer");
+	let count = 0;
 	let latestAt: string | null = null;
-	for (const message of inbound) {
+	for (const message of messages) {
+		if (message.role !== "customer") continue;
+		count += 1;
 		if (!latestAt || message.sentAt > latestAt) latestAt = message.sentAt;
 	}
-	return { count: inbound.length, latestAt };
+	return { count, latestAt };
 }
 
 function clampReplyHeight(height: number, split: HTMLDivElement | null) {

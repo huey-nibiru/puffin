@@ -291,6 +291,29 @@ export async function listCustomers(options: {
 	const before = options.before?.trim() || null;
 	const after = options.after?.trim() || null;
 	const search = options.search?.trim() || null;
+	const cacheKey = [
+		search ?? "",
+		sort,
+		reverse ? "desc" : "asc",
+		before ?? "",
+		after ?? "",
+		String(pageSize),
+	].join(":");
+
+	return listedCustomersCache.get(cacheKey, () =>
+		loadListedCustomers({ search, sort, reverse, after, before, pageSize }),
+	);
+}
+
+async function loadListedCustomers(options: {
+	search: string | null;
+	sort: CustomerListSort;
+	reverse: boolean;
+	after: string | null;
+	before: string | null;
+	pageSize: number;
+}): Promise<ListedCustomersPage> {
+	const { search, sort, reverse, after, before, pageSize } = options;
 
 	if (search) {
 		return searchCustomers({
@@ -402,7 +425,8 @@ async function searchCustomers(options: {
 	};
 }
 
-const customerByEmailCache = createTtlCache<ShopifyCustomer | null>(20_000);
+const customerByEmailCache = createTtlCache<ShopifyCustomer | null>(60_000, 80);
+const listedCustomersCache = createTtlCache<ListedCustomersPage>(30_000, 40);
 
 export async function findCustomerByEmail(
 	email: string,

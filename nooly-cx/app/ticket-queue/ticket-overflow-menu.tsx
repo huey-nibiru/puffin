@@ -114,6 +114,26 @@ export function TicketOverflowMenu({
 		}
 	}, [open, customerEmail]);
 
+	useEffect(() => {
+		if (!open || panel !== "orders" || !canSearchOrders || foundOrders !== null) {
+			return;
+		}
+		if (recentOrders.length > 0) return;
+		let cancelled = false;
+		startTransition(async () => {
+			const result = await searchOrdersByEmail(emailQuery);
+			if (cancelled) return;
+			if (!result.ok) {
+				setError(result.error);
+				return;
+			}
+			setFoundOrders(result.orders);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [open, panel, canSearchOrders, foundOrders, recentOrders.length, emailQuery]);
+
 	function runStatus(next: "snoozed" | "spam" | "trash") {
 		if (!canEdit || isPending) return;
 		setError(null);

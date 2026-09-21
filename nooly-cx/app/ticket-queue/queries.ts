@@ -11,6 +11,7 @@ import {
 import {
 	findOrdersByEmail,
 	getOrderById,
+	getOrderSummariesByIds,
 	type ShopifyLineItem,
 	type ShopifyOrder,
 	type ShopifyShippingAddress,
@@ -377,7 +378,7 @@ export const getOpenTicketCount = cache(async (): Promise<number> => {
 	return row?.count ?? 0;
 });
 
-export async function getTicketAlertSnapshot(): Promise<TicketAlertSnapshot | null> {
+export const getTicketAlertSnapshot = cache(async (): Promise<TicketAlertSnapshot | null> => {
 	const session = await auth();
 	const userId = session?.user?.id;
 	if (!session?.hasAccess || !userId) return null;
@@ -394,7 +395,12 @@ export async function getTicketAlertSnapshot(): Promise<TicketAlertSnapshot | nu
 			})
 			.from(tickets)
 			.leftJoin(emails, eq(emails.ticketId, tickets.id))
-			.where(eq(tickets.assignedTo, userId))
+			.where(
+				and(
+					eq(tickets.assignedTo, userId),
+					inArray(tickets.status, ["open", "snoozed"]),
+				),
+			)
 			.groupBy(tickets.id),
 	]);
 
@@ -406,7 +412,7 @@ export async function getTicketAlertSnapshot(): Promise<TicketAlertSnapshot | nu
 			latestInboundAt: toIsoTimestamp(row.latestInboundAt),
 		})),
 	};
-}
+});
 
 function toIsoTimestamp(value: Date | string | null | undefined): string | null {
 	if (!value) return null;
@@ -414,10 +420,10 @@ function toIsoTimestamp(value: Date | string | null | undefined): string | null 
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export async function getQueueTickets(
+export const getQueueTickets = cache(async (
 	view: QueueView = "open",
 	sort: QueueSort = "newest",
-): Promise<QueueTicketItem[]> {
+): Promise<QueueTicketItem[]> => {
 	const currentUserId =
 		view === "mine" ? (await auth())?.user?.id : undefined;
 	if (view === "mine" && !currentUserId) {
@@ -469,25 +475,13 @@ export async function getQueueTickets(
 				.filter((orderId): orderId is string => Boolean(orderId)),
 		),
 	];
-	const orderSummaries = new Map<
-		string,
-		{ total: number | null; itemCount: number }
-	>();
-	await Promise.all(
-		orderIds.map(async (orderId) => {
-			const order = await getOrderById(orderId).catch(() => null);
-			if (!order) return;
-			const parsedTotal = order.total == null ? NaN : Number(order.total);
-			const itemCount = order.lineItems.reduce(
-				(sum, item) => sum + (item.quantity ?? 0),
-				0,
-			);
-			orderSummaries.set(orderId, {
-				total: Number.isFinite(parsedTotal) ? parsedTotal : null,
-				itemCount,
-			});
-		}),
-	);
+	const orderSummaries =
+		orderIds.length === 0
+			? new Map<string, { total: number | null; itemCount: number }>()
+			: await getOrderSummariesByIds(orderIds).catch((err) => {
+					console.error("[getQueueTickets] Shopify order summaries failed:", err);
+					return new Map<string, { total: number | null; itemCount: number }>();
+				});
 
 	const items: QueueTicketItem[] = rows.map((ticket) => {
 		const pendingAction = pickPendingAction(ticket.actions);
@@ -522,7 +516,7 @@ export async function getQueueTickets(
 	});
 
 	return items;
-}
+});
 
 function toOrderSummary(order: ShopifyOrder | null | undefined): TicketOrderSummary {
 	if (!order) return null;
@@ -781,7 +775,7 @@ async function getCustomerProfile(
 	const email = customerEmail.toLowerCase();
 
 	const [orders, shopifyCustomer, ticketCountRows, resolutionRows] = await Promise.all([
-		findOrdersByEmail(email, { first: 20, detail: "history" }).catch((err) => {
+		findOrdersByEmail(email, { first: 12, detail: "history" }).catch((err) => {
 			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
 			return [] as ShopifyOrder[];
 		}),
@@ -1159,8 +1153,49 @@ const ATTACHMENT_COLUMNS = {
 	createdAt: true,
 } as const;
 
-export async function getTicketDetail(ticketId: string): Promise<TicketDetail | null> {
-	const ticket = await db.query.tickets.findFirst({
+function emptyCustomerProfile(
+	customerEmail: string,
+	customerName: string | null,
+): CustomerProfile {
+	const identity = splitCustomerName(customerName, null);
+	return {
+		name: identity.name,
+		firstName: identity.firstName,
+		lastName: identity.lastName,
+		initials: identity.initials,
+		email: customerEmail,
+		phone: null,
+		customerSince: null,
+		orderCount: 0,
+		mostPopularItem: null,
+		tags: [],
+		ticketCount: 0,
+		replacementsSent: 0,
+		refundsSent: 0,
+		refundsIssued: 0,
+		goodwillSpent: 0,
+		lastResolution: null,
+		lifetimeSpend: 0,
+		averageOrderValue: null,
+		lastOrdered: null,
+		cancelledOrderCount: 0,
+		refundedOrderCount: 0,
+		refundRate: null,
+		highRiskOrderCount: 0,
+		subscriberStatus: null,
+		rfmGroup: null,
+		predictedSpend: null,
+		shopifyNote: null,
+		shippingAddress: null,
+		monthlyActivity: [],
+		recentOrders: [],
+		subscription: null,
+		standing: { label: "Loading", summary: "", tone: "neutral" },
+	};
+}
+
+const loadTicketRecord = cache(async (ticketId: string) => {
+	return db.query.tickets.findFirst({
 		columns: {
 			id: true,
 			gmailThreadId: true,
@@ -1213,50 +1248,66 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 			},
 		},
 	});
+});
 
+type TicketRecord = NonNullable<Awaited<ReturnType<typeof loadTicketRecord>>>;
+
+const loadTicketThreadData = cache(async (ticketId: string) => {
+	const ticket = await loadTicketRecord(ticketId);
 	if (!ticket) return null;
 
-	const pendingAction = pickPendingAction(ticket.actions);
-	const escalateToUserId =
-		pendingAction?.type === "escalate_to_human"
-			? parseEscalateToUserId(pendingAction.payload)
-			: null;
 	const loadThreadEmails =
 		Boolean(ticket.gmailThreadId) &&
 		!isSyntheticGmailThreadId(ticket.gmailThreadId);
+	const threadEmails = loadThreadEmails
+		? await db.query.emails.findMany({
+				columns: EMAIL_COLUMNS,
+				where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
+				orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+				with: { attachments: { columns: ATTACHMENT_COLUMNS } },
+			})
+		: [];
 
-	const [shopifyOrder, escalateTo, threadEmails, customerProfile] =
-		await Promise.all([
-			ticket.orderId
-				? getOrderById(ticket.orderId).catch((err) => {
-						console.error("[getTicketDetail] Shopify order lookup failed:", err);
-						return null;
-					})
-				: Promise.resolve(null),
-			escalateToUserId
-				? db
-						.select({
-							id: users.id,
-							name: users.name,
-							email: users.email,
-						})
-						.from(users)
-						.where(eq(users.id, escalateToUserId))
-						.limit(1)
-						.then((rows) => rows[0] ?? null)
-				: Promise.resolve(null),
-			loadThreadEmails
-				? db.query.emails.findMany({
-						columns: EMAIL_COLUMNS,
-						where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
-						orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
-						with: { attachments: { columns: ATTACHMENT_COLUMNS } },
-					})
-				: Promise.resolve([]),
-			getCustomerProfile(ticket.customerEmail, ticket.customerName),
-		]);
+	let inboundEmails = ticket.emails;
+	if (threadEmails.length > 0) {
+		const byId = new Map(inboundEmails.map((email) => [email.id, email]));
+		for (const email of threadEmails) {
+			byId.set(email.id, email);
+		}
+		inboundEmails = [...byId.values()].sort(
+			(a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
+		);
+	}
 
-	const order = toOrderSummary(shopifyOrder);
+	let messageBody = stripQuotedReplyLines(inboundEmails[0]?.bodyText ?? "");
+	if (!messageBody) {
+		messageBody = ticket.message ?? "";
+	}
+
+	const messages = await toThreadMessages(
+		inboundEmails,
+		ticket.replies,
+		ticket.attachments.filter((file) => !file.emailId),
+		messageBody,
+		ticket.openedAt,
+	);
+
+	return { ticket, messageBody, messages };
+});
+
+async function assembleTicketDetail(
+	ticket: TicketRecord,
+	messageBody: string,
+	messages: TicketThreadMessage[],
+	shopify: {
+		order: ShopifyOrder | null;
+		customerProfile: CustomerProfile;
+		escalateTo: TicketAssignee | null;
+		escalateToUserId: string | null;
+	},
+): Promise<TicketDetail> {
+	const pendingAction = pickPendingAction(ticket.actions);
+	const order = toOrderSummary(shopify.order);
 	const orderMatched = Boolean(order);
 	const refundAmount =
 		pendingAction?.type === "issue_refund"
@@ -1282,45 +1333,22 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		pendingAction?.type === "issue_refund"
 			? parseIncludeShipping(pendingAction.payload)
 			: null;
-
-	let inboundEmails = ticket.emails;
-	if (threadEmails.length > 0) {
-		const byId = new Map(inboundEmails.map((email) => [email.id, email]));
-		for (const email of threadEmails) {
-			byId.set(email.id, email);
-		}
-		inboundEmails = [...byId.values()].sort(
-			(a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
-		);
-	}
-
-	let messageBody = stripQuotedReplyLines(inboundEmails[0]?.bodyText ?? "");
-	if (!messageBody) {
-		messageBody = ticket.message ?? "";
-	}
-
-	const matchedOrder = shopifyOrder ? toOrder(shopifyOrder) : null;
+	const matchedOrder = shopify.order ? toOrder(shopify.order) : null;
 
 	return {
 		id: ticket.id,
 		ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
 		customerName: ticket.customerName,
 		customerEmail: ticket.customerEmail,
-		isFirstTimeCustomer: customerProfile.orderCount <= 1,
+		isFirstTimeCustomer: shopify.customerProfile.orderCount <= 1,
 		receivedAt: ticket.openedAt.toISOString(),
 		subjectTag: ticket.category
 			? (TICKET_CATEGORY_LABELS[ticket.category] ?? ticket.category)
 			: "General inquiry",
 		customerMessagePreview: messageBody.slice(0, 60),
 		customerMessageBody: messageBody,
-		messages: await toThreadMessages(
-			inboundEmails,
-			ticket.replies,
-			ticket.attachments.filter((file) => !file.emailId),
-			messageBody,
-			ticket.openedAt,
-		),
-		customerProfile,
+		messages,
+		customerProfile: shopify.customerProfile,
 		order,
 		shopifyOrderId: ticket.orderId ?? null,
 		shopifyOrder: matchedOrder,
@@ -1331,7 +1359,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 			orderMatched,
 			refundAmount,
 			order?.total ?? null,
-			escalateTo,
+			shopify.escalateTo,
 		),
 		replyDraft:
 			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
@@ -1341,7 +1369,7 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		refundItemIndexes,
 		replacementItemIndexes,
 		includeShipping,
-		escalateToUserId: escalateTo?.id ?? escalateToUserId,
+		escalateToUserId: shopify.escalateTo?.id ?? shopify.escalateToUserId,
 		remarks: parseTicketRemarks(ticket.remarks),
 		assignedTo: ticket.assignee
 			? {
@@ -1359,6 +1387,71 @@ export async function getTicketDetail(ticketId: string): Promise<TicketDetail | 
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};
 }
+
+/** DB + attachments only — safe to stream the conversation pane immediately. */
+export const getTicketThread = cache(async (
+	ticketId: string,
+): Promise<TicketDetail | null> => {
+	const thread = await loadTicketThreadData(ticketId);
+	if (!thread) return null;
+	const pendingAction = pickPendingAction(thread.ticket.actions);
+	const escalateToUserId =
+		pendingAction?.type === "escalate_to_human"
+			? parseEscalateToUserId(pendingAction.payload)
+			: null;
+	return assembleTicketDetail(thread.ticket, thread.messageBody, thread.messages, {
+		order: null,
+		customerProfile: emptyCustomerProfile(
+			thread.ticket.customerEmail,
+			thread.ticket.customerName,
+		),
+		escalateTo: null,
+		escalateToUserId,
+	});
+});
+
+export const getTicketDetail = cache(async (
+	ticketId: string,
+): Promise<TicketDetail | null> => {
+	const thread = await loadTicketThreadData(ticketId);
+	if (!thread) return null;
+
+	const ticket = thread.ticket;
+	const pendingAction = pickPendingAction(ticket.actions);
+	const escalateToUserId =
+		pendingAction?.type === "escalate_to_human"
+			? parseEscalateToUserId(pendingAction.payload)
+			: null;
+
+	const [shopifyOrder, escalateTo, customerProfile] = await Promise.all([
+		ticket.orderId
+			? getOrderById(ticket.orderId).catch((err) => {
+					console.error("[getTicketDetail] Shopify order lookup failed:", err);
+					return null;
+				})
+			: Promise.resolve(null),
+		escalateToUserId
+			? db
+					.select({
+						id: users.id,
+						name: users.name,
+						email: users.email,
+					})
+					.from(users)
+					.where(eq(users.id, escalateToUserId))
+					.limit(1)
+					.then((rows) => rows[0] ?? null)
+			: Promise.resolve(null),
+		getCustomerProfile(ticket.customerEmail, ticket.customerName),
+	]);
+
+	return assembleTicketDetail(ticket, thread.messageBody, thread.messages, {
+		order: shopifyOrder,
+		customerProfile,
+		escalateTo,
+		escalateToUserId,
+	});
+});
 
 function stripQuotedHtml(html: string): string {
 	return html

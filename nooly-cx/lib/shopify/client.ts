@@ -107,6 +107,7 @@ export async function shopifyGraphQL<T = any>(
 			"X-Shopify-Access-Token": accessToken,
 		},
 		body: JSON.stringify({ query, variables }),
+		signal: AbortSignal.timeout(12_000),
 	});
 
 	if (res.status === 401 && retriesLeft > 0) {

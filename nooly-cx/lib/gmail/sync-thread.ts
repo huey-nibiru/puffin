@@ -1,9 +1,12 @@
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { emails, replies } from "@/db/schema";
+import { createTtlCache } from "@/lib/ttl-cache";
 import { getGmailClient } from "./client";
 import { ingestGmailMessage } from "./ingest-message";
 import { isSyntheticGmailThreadId } from "./send-reply";
+
+const threadSyncCache = createTtlCache<SyncGmailThreadResult>(15_000, 80);
 
 export type SyncGmailThreadResult = {
 	ingested: number;
@@ -21,6 +24,16 @@ export async function syncGmailThread(
 		return { ingested: 0, errors: [] };
 	}
 
+	if (threadSyncCache.peek(threadId)) {
+		return { ingested: 0, errors: [] };
+	}
+
+	return threadSyncCache.get(threadId, () => syncGmailThreadNow(threadId));
+}
+
+async function syncGmailThreadNow(
+	threadId: string,
+): Promise<SyncGmailThreadResult> {
 	const gmail = getGmailClient();
 	let remoteIds: string[];
 	try {

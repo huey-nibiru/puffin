@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -84,17 +83,26 @@ export async function GET(
 						break;
 					}
 
-					await syncGmailThread(current.gmailThreadId);
-					const snapshot = await getTicketThreadSnapshot(
+					let snapshot = await getTicketThreadSnapshot(
 						current.id,
 						current.gmailThreadId,
 					);
-
 					if (snapshot.key !== lastKey) {
 						lastKey = snapshot.key;
-						revalidatePath("/main");
 						send("thread", snapshot);
-					} else {
+					}
+
+					const sync = await syncGmailThread(current.gmailThreadId);
+					if (sync.ingested > 0) {
+						snapshot = await getTicketThreadSnapshot(
+							current.id,
+							current.gmailThreadId,
+						);
+						if (snapshot.key !== lastKey) {
+							lastKey = snapshot.key;
+							send("thread", snapshot);
+						}
+					} else if (snapshot.key === lastKey) {
 						send("ping", { t: Date.now() });
 					}
 

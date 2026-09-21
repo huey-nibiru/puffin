@@ -1,10 +1,20 @@
 import NextAuth from "next-auth";
+import { cache } from "react";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { authConfig } from "./auth.config";
+import { createTtlCache } from "./ttl-cache";
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+type Membership = {
+	id: string;
+	role: "admin" | "agent";
+	status: string;
+};
+
+const membershipCache = createTtlCache<Membership | null>(30_000, 100);
+
+const nextAuth = NextAuth({
 	...authConfig,
 	callbacks: {
 		...authConfig.callbacks,
@@ -54,20 +64,27 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 			).toLowerCase();
 			if (!email) return token;
 
-			const [row] = await db
-				.select({
-					id: users.id,
-					role: users.role,
-					status: users.status,
-				})
-				.from(users)
-				.where(
-					and(
-						eq(users.email, email),
-						or(eq(users.status, "invited"), eq(users.status, "active")),
-					),
-				)
-				.limit(1);
+			const row = await membershipCache.get(
+				email,
+				async () => {
+					const [found] = await db
+						.select({
+							id: users.id,
+							role: users.role,
+							status: users.status,
+						})
+						.from(users)
+						.where(
+							and(
+								eq(users.email, email),
+								or(eq(users.status, "invited"), eq(users.status, "active")),
+							),
+						)
+						.limit(1);
+					return found ?? null;
+				},
+				{ bust: Boolean(user || profile) },
+			);
 
 			token.sub = row?.id ?? token.sub;
 			token.email = email;
@@ -85,3 +102,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 		},
 	},
 });
+
+export const handlers = nextAuth.handlers;
+export const signIn = nextAuth.signIn;
+export const signOut = nextAuth.signOut;
+export const auth = cache(nextAuth.auth);

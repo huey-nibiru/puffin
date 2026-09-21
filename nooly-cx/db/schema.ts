@@ -11,7 +11,7 @@ import {
 	uniqueIndex,
 	index,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 /* -------------------------------------------------------------------------- */
 /*  ENUMS                                                                      */
@@ -238,8 +238,14 @@ export const tickets = pgTable(
 	(table) => [
 		index("tickets_status_idx").on(table.status),
 		index("tickets_customer_email_idx").on(table.customerEmail),
+		index("tickets_customer_email_lower_idx").on(
+			sql`lower(${table.customerEmail})`,
+		),
 		index("tickets_gmail_thread_id_idx").on(table.gmailThreadId),
 		index("tickets_assigned_to_idx").on(table.assignedTo),
+		index("tickets_status_assigned_to_idx").on(table.status, table.assignedTo),
+		index("tickets_status_opened_at_idx").on(table.status, table.openedAt),
+		index("tickets_status_updated_at_idx").on(table.status, table.updatedAt),
 	],
 );
 
@@ -310,6 +316,10 @@ export const emails = pgTable(
 		index("emails_gmail_thread_id_idx").on(table.gmailThreadId),
 		index("emails_classification_status_idx").on(table.classificationStatus),
 		index("emails_ticket_id_idx").on(table.ticketId),
+		index("emails_ticket_id_received_at_idx").on(
+			table.ticketId,
+			table.receivedAt,
+		),
 		index("emails_from_email_idx").on(table.fromEmail),
 	],
 );
@@ -453,6 +463,7 @@ export const replies = pgTable(
 	(table) => [
 		uniqueIndex("replies_gmail_message_id_idx").on(table.gmailMessageId),
 		index("replies_ticket_id_idx").on(table.ticketId),
+		index("replies_ticket_id_status_idx").on(table.ticketId, table.status),
 		index("replies_action_id_idx").on(table.actionId),
 	],
 );

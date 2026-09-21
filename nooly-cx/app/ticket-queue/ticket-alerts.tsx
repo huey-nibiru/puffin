@@ -39,6 +39,14 @@ export function useTicketAlerts(): TicketAlertsContextValue {
 	return useContext(TicketAlertsContext) ?? EMPTY_ALERTS;
 }
 
+function sameIdList(left: string[], right: string[]) {
+	if (left.length !== right.length) return false;
+	for (let i = 0; i < left.length; i++) {
+		if (left[i] !== right[i]) return false;
+	}
+	return true;
+}
+
 export function TicketReadTracker({ ticketId }: { ticketId?: string }) {
 	const { markTicketRead, releaseUnreadSuppress } = useTicketAlerts();
 	const previousIdRef = useRef<string | undefined>(undefined);
@@ -190,13 +198,15 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 
 		async function poll() {
 			try {
-				const response = await fetch("/api/ticket-alerts", {
-					cache: "no-store",
-				});
-				if (!response.ok || cancelled) return;
-				const snapshot = (await response.json()) as TicketAlertSnapshot;
-				if (cancelled) return;
-				applySnapshot(snapshot);
+				if (!document.hidden) {
+					const response = await fetch("/api/ticket-alerts", {
+						cache: "no-store",
+					});
+					if (!response.ok || cancelled) return;
+					const snapshot = (await response.json()) as TicketAlertSnapshot;
+					if (cancelled) return;
+					applySnapshot(snapshot);
+				}
 			} catch {
 				// Keep polling even if a single request fails.
 			} finally {
@@ -270,7 +280,9 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 				persistLastRead();
 			}
 
-			setUnreadIds(nextUnread);
+			setUnreadIds((current) =>
+				sameIdList(current, nextUnread) ? current : nextUnread,
+			);
 			if (shouldPlay) playAlert();
 			if (shouldRefresh) refreshQueue();
 		}
@@ -308,23 +320,31 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 		}
 
 		void poll();
+		function onVisible() {
+			if (document.hidden || cancelled) return;
+			if (timer !== undefined) window.clearTimeout(timer);
+			void poll();
+		}
 		window.addEventListener("nooly:inbound-message", onInbound);
+		document.addEventListener("visibilitychange", onVisible);
 		return () => {
 			cancelled = true;
 			if (timer !== undefined) window.clearTimeout(timer);
 			window.removeEventListener("nooly:inbound-message", onInbound);
+			document.removeEventListener("visibilitychange", onVisible);
 		};
 	}, [loadLastRead, persistLastRead, playAlert, refreshQueue]);
 
+	const unreadSet = useMemo(() => new Set(unreadIds), [unreadIds]);
 	const value = useMemo<TicketAlertsContextValue>(
 		() => ({
 			unreadCount: unreadIds.length,
-			isUnread: (ticketId: string) => unreadIds.includes(ticketId),
+			isUnread: (ticketId: string) => unreadSet.has(ticketId),
 			markTicketRead,
 			markTicketUnread,
 			releaseUnreadSuppress,
 		}),
-		[unreadIds, markTicketRead, markTicketUnread, releaseUnreadSuppress],
+		[unreadIds.length, unreadSet, markTicketRead, markTicketUnread, releaseUnreadSuppress],
 	);
 
 	return (

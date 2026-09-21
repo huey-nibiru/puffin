@@ -3,7 +3,7 @@ import { TicketDetailPanel } from "./ticket-detail-panel";
 import { TicketMessagePanel } from "./ticket-message-panel";
 import { TicketMobileProvider } from "./ticket-mobile";
 import { canEditTicket } from "./can-edit-ticket";
-import { getQueueStaff, getTicketDetail } from "./queries";
+import { getQueueStaff, getTicketDetail, getTicketThread } from "./queries";
 import { auth } from "@/lib/auth";
 import type { QueueSort, QueueView } from "./queue-types";
 import { TicketReadTracker } from "./ticket-alerts";
@@ -81,8 +81,14 @@ function SelectedTicketFallback() {
 			<div className="flex flex-1 items-center justify-center text-sm text-zinc-400">
 				Loading ticket…
 			</div>
-			<aside className="hidden h-full w-[380px] shrink-0 border-l border-zinc-200 bg-surface-muted lg:block" />
+			<DetailPanelFallback />
 		</>
+	);
+}
+
+function DetailPanelFallback() {
+	return (
+		<aside className="hidden h-full w-[380px] shrink-0 border-l border-zinc-200 bg-surface-muted lg:block" />
 	);
 }
 
@@ -103,7 +109,7 @@ async function SelectedTicketPanes({
 	sort: QueueSort;
 }) {
 	const [ticket, staff, session] = await Promise.all([
-		getTicketDetail(ticketId),
+		getTicketThread(ticketId),
 		getQueueStaff(),
 		auth(),
 	]);
@@ -147,11 +153,30 @@ async function SelectedTicketPanes({
 				recentOrders={ticket.customerProfile.recentOrders}
 				backHref={queueHref(view, sort)}
 			/>
-			<TicketDetailPanel
-				ticket={ticket}
-				admins={staff.admins}
-				canEdit={canEdit}
-			/>
+			<Suspense fallback={<DetailPanelFallback />}>
+				<TicketShopifyDetail ticketId={ticketId} canEdit={canEdit} />
+			</Suspense>
 		</TicketMobileProvider>
+	);
+}
+
+async function TicketShopifyDetail({
+	ticketId,
+	canEdit,
+}: {
+	ticketId: string;
+	canEdit: boolean;
+}) {
+	const [ticket, staff] = await Promise.all([
+		getTicketDetail(ticketId),
+		getQueueStaff(),
+	]);
+	if (!ticket) return <DetailPanelFallback />;
+	return (
+		<TicketDetailPanel
+			ticket={ticket}
+			admins={staff.admins}
+			canEdit={canEdit}
+		/>
 	);
 }

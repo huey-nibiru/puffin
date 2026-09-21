@@ -1,4 +1,4 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, count, eq, max, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { emails, replies } from "@/db/schema";
 import { isSyntheticGmailThreadId } from "./send-reply";
@@ -10,6 +10,12 @@ export type TicketThreadSnapshot = {
 	latestAt: string | null;
 	latestInboundAt: string | null;
 };
+
+function toIso(value: Date | string | null | undefined): string | null {
+	if (!value) return null;
+	const date = value instanceof Date ? value : new Date(value);
+	return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
 
 export async function getTicketThreadSnapshot(
 	ticketId: string,
@@ -26,38 +32,36 @@ export async function getTicketThreadSnapshot(
 	const [inbound, outbound] = await Promise.all([
 		db
 			.select({
-				id: emails.id,
-				receivedAt: emails.receivedAt,
+				messageCount: count(),
+				latestAt: max(emails.receivedAt),
 			})
 			.from(emails)
 			.where(emailFilter),
 		db
 			.select({
-				id: replies.id,
-				sentAt: replies.sentAt,
-				createdAt: replies.createdAt,
+				messageCount: count(),
+				latestAt: sql<Date | null>`max(coalesce(${replies.sentAt}, ${replies.createdAt}))`,
 			})
 			.from(replies)
 			.where(and(eq(replies.ticketId, ticketId), eq(replies.status, "sent"))),
 	]);
 
-	const inboundTimes = inbound.map((row) => row.receivedAt.getTime());
-	const times = [
-		...inboundTimes,
-		...outbound.map((row) => (row.sentAt ?? row.createdAt).getTime()),
-	];
+	const inboundCount = Number(inbound[0]?.messageCount ?? 0);
+	const outboundCount = Number(outbound[0]?.messageCount ?? 0);
+	const latestInboundAt = toIso(inbound[0]?.latestAt);
+	const latestOutboundAt = toIso(outbound[0]?.latestAt);
 	const latestAt =
-		times.length > 0 ? new Date(Math.max(...times)).toISOString() : null;
-	const latestInboundAt =
-		inboundTimes.length > 0
-			? new Date(Math.max(...inboundTimes)).toISOString()
-			: null;
-	const messageCount = inbound.length + outbound.length;
+		latestInboundAt && latestOutboundAt
+			? latestInboundAt > latestOutboundAt
+				? latestInboundAt
+				: latestOutboundAt
+			: (latestInboundAt ?? latestOutboundAt);
+	const messageCount = inboundCount + outboundCount;
 
 	return {
 		key: `${messageCount}:${latestAt ?? ""}`,
 		messageCount,
-		inboundCount: inbound.length,
+		inboundCount,
 		latestAt,
 		latestInboundAt,
 	};

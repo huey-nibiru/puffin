@@ -1,4 +1,7 @@
+import { createTtlCache } from "@/lib/ttl-cache";
 import { shopifyGraphQL } from "./client";
+
+const listedProductsCache = createTtlCache<ListedProductsPage>(30_000, 40);
 
 const PRODUCT_LIST_PAGE_SIZE = 100;
 
@@ -134,17 +137,26 @@ export async function listProducts(options: {
 } = {}): Promise<ListedProductsPage> {
 	const pageSize = options.pageSize ?? PRODUCT_LIST_PAGE_SIZE;
 	const direction = options.direction ?? "desc";
+	const cacheKey = [
+		options.sort ?? "title",
+		direction,
+		options.after?.trim() ?? "",
+		options.before?.trim() ?? "",
+		String(pageSize),
+	].join(":");
 
-	if (options.sort === "price") {
-		return listProductsSortedByPrice(direction);
-	}
+	return listedProductsCache.get(cacheKey, () => {
+		if (options.sort === "price") {
+			return listProductsSortedByPrice(direction);
+		}
 
-	return fetchProductPage({
-		sortKey: options.sort === "availability" ? "INVENTORY_TOTAL" : "TITLE",
-		reverse: options.sort === "availability" ? direction === "desc" : false,
-		after: options.after,
-		before: options.before,
-		pageSize,
+		return fetchProductPage({
+			sortKey: options.sort === "availability" ? "INVENTORY_TOTAL" : "TITLE",
+			reverse: options.sort === "availability" ? direction === "desc" : false,
+			after: options.after,
+			before: options.before,
+			pageSize,
+		});
 	});
 }
 
