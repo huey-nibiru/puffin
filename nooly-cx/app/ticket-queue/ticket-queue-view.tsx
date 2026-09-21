@@ -132,6 +132,10 @@ async function SelectedTicketPanes({
 		userId: currentUserId,
 		role: currentUserRole,
 	});
+	const canEditContents =
+		canEdit &&
+		ticket.ticketStatus !== "spam" &&
+		ticket.ticketStatus !== "trash";
 
 	return (
 		<TicketMobileProvider>
@@ -155,7 +159,7 @@ async function SelectedTicketPanes({
 				backHref={queueHref(view, sort)}
 			/>
 			<Suspense fallback={<DetailPanelFallback />}>
-				<TicketShopifyDetail ticketId={ticketId} canEdit={canEdit} />
+				<TicketShopifyDetail ticketId={ticketId} canEdit={canEditContents} />
 			</Suspense>
 		</TicketMobileProvider>
 	);
