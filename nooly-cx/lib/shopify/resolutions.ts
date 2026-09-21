@@ -23,6 +23,9 @@ const RESOLUTION_ORDER = `#graphql
         company
       }
       shippingLine {
+        title
+        code
+        source
         originalPriceSet { shopMoney { amount currencyCode } }
         discountedPriceSet { shopMoney { amount currencyCode } }
       }
@@ -84,6 +87,22 @@ function refundCreateMutation(idempotencyKey: string) {
     }
   `;
 }
+
+const STANDARD_SHIPPING_FROM_ORDERS = `#graphql
+  query StandardShippingFromOrders {
+    orders(first: 25, sortKey: CREATED_AT, reverse: true) {
+      edges {
+        node {
+          shippingLine {
+            title
+            code
+            source
+          }
+        }
+      }
+    }
+  }
+`;
 
 const CREATE_REPLACEMENT = `#graphql
   mutation CreateReplacementOrder(
@@ -170,6 +189,12 @@ export type ResolutionShippingAddress = {
 	company: string | null;
 };
 
+export type ResolutionShippingMethod = {
+	title: string;
+	code: string | null;
+	source: string | null;
+};
+
 export type ResolutionOrder = {
 	gid: string;
 	name: string;
@@ -179,6 +204,7 @@ export type ResolutionOrder = {
 	customerId: string | null;
 	shippingAddress: ResolutionShippingAddress | null;
 	shippingAmount: number | null;
+	shippingMethod: ResolutionShippingMethod | null;
 	lineItems: ResolutionLineItem[];
 };
 
@@ -225,6 +251,9 @@ type ResolutionOrderNode = {
 		company?: string | null;
 	} | null;
 	shippingLine: {
+		title?: string | null;
+		code?: string | null;
+		source?: string | null;
 		originalPriceSet: MoneySet | null;
 		discountedPriceSet?: MoneySet | null;
 	} | null;
@@ -293,6 +322,7 @@ export async function getOrderForResolution(
 			node.shippingLine?.discountedPriceSet?.shopMoney.amount ??
 				node.shippingLine?.originalPriceSet?.shopMoney.amount,
 		),
+		shippingMethod: mapShippingMethod(node.shippingLine),
 		lineItems: node.lineItems.edges.map((edge) => ({
 			id: edge.node.id ?? "",
 			title: edge.node.title,
@@ -462,6 +492,7 @@ export async function createReplacementOrder(input: {
 		: input.order.email
 			? { toUpsert: { email: input.order.email } }
 			: undefined;
+	const shipping = await resolveStandardShipping(input.order.shippingMethod);
 
 	const data = await shopifyGraphQL<{
 		orderCreate: {
@@ -492,6 +523,19 @@ export async function createReplacementOrder(input: {
 				},
 			},
 			lineItems,
+			shippingLines: [
+				{
+					title: shipping.title,
+					code: shipping.code,
+					source: shipping.source,
+					priceSet: {
+						shopMoney: {
+							amount: "0.00",
+							currencyCode: input.order.currencyCode,
+						},
+					},
+				},
+			],
 			shippingAddress: address,
 			billingAddress: address,
 			...(customer ? { customer } : {}),
@@ -606,6 +650,101 @@ async function waitForCancelToSettle(
 
 function sleep(ms: number) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const STANDARD_SHIPPING: ResolutionShippingMethod = {
+	title: "Standard",
+	code: "Standard",
+	source: "shopify",
+};
+
+let cachedStandardShipping: ResolutionShippingMethod | null = null;
+let standardShippingInflight: Promise<ResolutionShippingMethod> | null = null;
+
+function mapShippingMethod(
+	line:
+		| {
+				title?: string | null;
+				code?: string | null;
+				source?: string | null;
+		  }
+		| null
+		| undefined,
+): ResolutionShippingMethod | null {
+	const title = line?.title?.trim();
+	if (!title) return null;
+	return {
+		title,
+		code: line?.code?.trim() || null,
+		source: line?.source?.trim() || null,
+	};
+}
+
+function isShopifyStandardShipping(
+	method: ResolutionShippingMethod | null,
+): method is ResolutionShippingMethod {
+	if (!method) return false;
+	const label = `${method.code ?? ""} ${method.title}`.toLowerCase();
+	if (!/\bstandard\b/.test(label)) return false;
+	if (/\bpump\b|\btiktok\b|\bseller\b/.test(label)) return false;
+	return (method.source ?? "shopify").toLowerCase() === "shopify";
+}
+
+async function resolveStandardShipping(
+	fromOrder: ResolutionShippingMethod | null,
+): Promise<ResolutionShippingMethod> {
+	if (isShopifyStandardShipping(fromOrder)) {
+		return {
+			title: fromOrder.title,
+			code: fromOrder.code ?? "Standard",
+			source: fromOrder.source ?? "shopify",
+		};
+	}
+
+	if (cachedStandardShipping) return cachedStandardShipping;
+	if (!standardShippingInflight) {
+		standardShippingInflight = lookupStandardShipping()
+			.then((method) => {
+				cachedStandardShipping = method;
+				return method;
+			})
+			.finally(() => {
+				standardShippingInflight = null;
+			});
+	}
+	return standardShippingInflight;
+}
+
+async function lookupStandardShipping(): Promise<ResolutionShippingMethod> {
+	try {
+		const data = await shopifyGraphQL<{
+			orders: {
+				edges: Array<{
+					node: {
+						shippingLine: {
+							title?: string | null;
+							code?: string | null;
+							source?: string | null;
+						} | null;
+					};
+				}>;
+			};
+		}>(STANDARD_SHIPPING_FROM_ORDERS);
+
+		for (const edge of data.orders.edges) {
+			const method = mapShippingMethod(edge.node.shippingLine);
+			if (isShopifyStandardShipping(method)) {
+				return {
+					title: method.title,
+					code: method.code ?? "Standard",
+					source: method.source ?? "shopify",
+				};
+			}
+		}
+	} catch (error) {
+		console.error("[lookupStandardShipping] failed:", error);
+	}
+	return STANDARD_SHIPPING;
 }
 
 function selectedItems(
