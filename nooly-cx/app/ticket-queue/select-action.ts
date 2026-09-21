@@ -109,6 +109,9 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 			if (typeof payload.includeShipping !== "boolean") {
 				payload.includeShipping = true;
 			}
+			if (typeof payload.includeDiscount !== "boolean") {
+				payload.includeDiscount = true;
+			}
 		}
 		await db
 			.update(actions)
@@ -121,7 +124,7 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 			status: "pending_approval",
 			payload:
 				actionType === "issue_refund" && orderTotal != null
-					? { refundAmount: orderTotal, includeShipping: true }
+					? { refundAmount: orderTotal, includeShipping: true, includeDiscount: true }
 					: {},
 		});
 	}
@@ -203,7 +206,11 @@ export async function updateRefundItems(
 	ticketId: string,
 	actionId: string,
 	itemIndexes: number[],
-	options?: { includeShipping?: boolean; amount?: number },
+	options?: {
+		includeShipping?: boolean;
+		includeDiscount?: boolean;
+		amount?: number;
+	},
 ) {
 	await requireTicketEditor(ticketId);
 
@@ -239,6 +246,9 @@ export async function updateRefundItems(
 	);
 	if (typeof options?.includeShipping === "boolean") {
 		payload.includeShipping = options.includeShipping;
+	}
+	if (typeof options?.includeDiscount === "boolean") {
+		payload.includeDiscount = options.includeDiscount;
 	}
 	delete payload.refundPercent;
 
@@ -911,6 +921,7 @@ async function executeShopifyResolution(
 			itemIndexes: indexes,
 			amount: clampRefundAmount(amount),
 			includeShipping: payload.includeShipping !== false,
+			includeDiscount: payload.includeDiscount !== false,
 			note: `Refund issued from Nooly support for ${order.name}`,
 			idempotencyKey: actionId,
 		});

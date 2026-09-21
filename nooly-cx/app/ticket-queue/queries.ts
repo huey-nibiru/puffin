@@ -233,6 +233,14 @@ function parseIncludeShipping(payload: unknown): boolean | null {
 	return typeof value === "boolean" ? value : null;
 }
 
+function parseIncludeDiscount(payload: unknown): boolean | null {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return null;
+	}
+	const value = (payload as { includeDiscount?: unknown }).includeDiscount;
+	return typeof value === "boolean" ? value : null;
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value)) {
 		return {};
@@ -1374,6 +1382,10 @@ async function assembleTicketDetail(
 		pendingAction?.type === "issue_refund"
 			? parseIncludeShipping(pendingAction.payload)
 			: null;
+	const includeDiscount =
+		pendingAction?.type === "issue_refund"
+			? parseIncludeDiscount(pendingAction.payload)
+			: null;
 	const matchedOrder = shopify.order ? toOrder(shopify.order) : null;
 
 	return {
@@ -1411,6 +1423,7 @@ async function assembleTicketDetail(
 		refundItemIndexes,
 		replacementItemIndexes,
 		includeShipping,
+		includeDiscount,
 		escalateToUserId: shopify.escalateTo?.id ?? shopify.escalateToUserId,
 		remarks: parseTicketRemarks(ticket.remarks),
 		assignedTo: ticket.assignee

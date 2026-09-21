@@ -319,6 +319,7 @@ export async function refundSelectedItems(input: {
 	itemIndexes: number[];
 	amount: number;
 	includeShipping: boolean;
+	includeDiscount?: boolean;
 	note: string;
 	idempotencyKey: string;
 }): Promise<IssuedRefund> {
@@ -347,10 +348,12 @@ export async function refundSelectedItems(input: {
 	});
 
 	const suggestedTotal = parseAmount(suggested.amountSet?.shopMoney.amount);
-	const targetAmount = clampAmount(
-		input.amount,
-		suggestedTotal ?? input.amount,
-	);
+	// Shopify's suggested refund already applies order discounts. When the
+	// agent unselects the discount, refund original item prices (a discrepancy).
+	const targetAmount =
+		input.includeDiscount === false
+			? Math.max(0, Math.round(input.amount * 100) / 100)
+			: clampAmount(input.amount, suggestedTotal ?? input.amount);
 	if (targetAmount <= 0) {
 		throw new Error("Refund amount must be greater than $0.00.");
 	}

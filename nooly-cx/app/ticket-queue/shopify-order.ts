@@ -230,6 +230,14 @@ export function lineItemOriginalTotal(item: OrderLineItem): number | null {
 	return Math.round(unit * item.quantity * 100) / 100;
 }
 
+/** Discount allocated to a line item (original minus what the customer paid). */
+export function lineItemDiscountAmount(item: OrderLineItem): number {
+	const original = lineItemOriginalTotal(item);
+	const discounted = lineItemTotal(item);
+	if (original == null || discounted == null) return 0;
+	return Math.max(0, Math.round((original - discounted) * 100) / 100);
+}
+
 export function shippingAmount(order: Order): number | null {
 	return parseMoneyAmount(
 		order.shippingLine?.discountedPriceSet?.shopMoney.amount ??

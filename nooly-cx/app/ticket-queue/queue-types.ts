@@ -248,6 +248,8 @@ export type TicketDetail = {
 	replacementItemIndexes: number[] | null;
 	/** Whether shipping is included in the pending refund. Defaults to true. */
 	includeShipping: boolean | null;
+	/** Whether the order discount is applied to the pending refund. Defaults to true. */
+	includeDiscount: boolean | null;
 	/** Admin chosen for `escalate_to_human`. Null until one is picked. */
 	escalateToUserId: string | null;
 	/** Internal notes for the reviewing agent. Empty when none are set. */
