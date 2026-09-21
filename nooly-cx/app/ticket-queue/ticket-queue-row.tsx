@@ -89,7 +89,7 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 				</div>
 
 				{ticket.aiSummary && (
-					<p className="mt-0.5 min-w-0 truncate text-[12px] text-zinc-500">
+					<p className="mt-0.5 min-w-0 truncate text-[12px] text-zinc-500 dark:text-white">
 						{ticket.aiSummary}
 					</p>
 				)}
