@@ -167,7 +167,15 @@ export async function updateRefundAmount(
 	revalidatePath("/main");
 }
 
-function lineItemTotal(item: { quantity: number; price: string | null }): number {
+function lineItemTotal(item: {
+	quantity: number;
+	price: string | null;
+	discountedTotal: string | null;
+}): number {
+	if (item.discountedTotal != null && item.discountedTotal !== "") {
+		const discounted = Number(item.discountedTotal);
+		if (Number.isFinite(discounted)) return roundToCents(discounted);
+	}
 	const price = Number(item.price);
 	if (!Number.isFinite(price)) return 0;
 	return roundToCents(price * (item.quantity ?? 1));

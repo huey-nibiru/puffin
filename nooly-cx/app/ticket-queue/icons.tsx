@@ -74,6 +74,20 @@ export function TruckIcon({ className }: IconProps) {
 	);
 }
 
+export function TagIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M2.5 8.5V3.5H7.5L13.5 9.5L9.5 13.5L2.5 8.5Z"
+				stroke="currentColor"
+				strokeWidth="1.3"
+				strokeLinejoin="round"
+			/>
+			<circle cx="5.25" cy="6.25" r="0.75" fill="currentColor" />
+		</svg>
+	);
+}
+
 export function ChevronDownIcon({ className }: IconProps) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>

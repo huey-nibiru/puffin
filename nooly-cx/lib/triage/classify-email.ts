@@ -402,6 +402,8 @@ function serializeCandidateOrder(order: ShopifyOrder) {
 			quantity: item.quantity,
 			sku: item.sku,
 		})),
+		discountCodes: (order.discountCodes ?? []).map((code) => code.code),
+		totalDiscounts: order.totalDiscounts,
 		shipping: order.shippingAddress
 			? {
 					city: order.shippingAddress.city,

@@ -150,6 +150,7 @@ async function SelectedTicketPanes({
 				ticketStatus={ticket.ticketStatus}
 				gmailUrl={ticket.gmailUrl}
 				shopifyOrderId={ticket.shopifyOrderId}
+				shopifyCustomerEmail={ticket.shopifyCustomerEmail}
 				recentOrders={ticket.customerProfile.recentOrders}
 				backHref={queueHref(view, sort)}
 			/>

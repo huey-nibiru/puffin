@@ -19,7 +19,12 @@ import { assignTicket } from "./assign-ticket";
 import { cn } from "./cn";
 import { formatAssigneeName, formatCurrency, formatShortDate } from "./format";
 import { ChevronLeftIcon } from "./icons";
-import { linkTicketOrder, searchOrdersByEmail } from "./link-ticket-order";
+import {
+	linkTicketCustomer,
+	linkTicketOrder,
+	searchOrdersByEmail,
+	type SearchedCustomer,
+} from "./link-ticket-order";
 import { AssigneeAvatar } from "./ticket-assignment";
 import { useTicketAlerts } from "./ticket-alerts";
 import { setTicketStatus } from "./update-ticket-status";
@@ -41,6 +46,7 @@ type TicketOverflowMenuProps = {
 	canEdit: boolean;
 	gmailUrl: string | null;
 	shopifyOrderId: string | null;
+	shopifyCustomerEmail: string | null;
 	customerEmail: string;
 	recentOrders: CustomerRecentOrder[];
 };
@@ -55,6 +61,7 @@ export function TicketOverflowMenu({
 	canEdit,
 	gmailUrl,
 	shopifyOrderId,
+	shopifyCustomerEmail,
 	customerEmail,
 	recentOrders,
 }: TicketOverflowMenuProps) {
@@ -65,13 +72,23 @@ export function TicketOverflowMenu({
 	const [panel, setPanel] = useState<Panel>("root");
 	const [copied, setCopied] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [emailQuery, setEmailQuery] = useState(customerEmail);
+	const [emailQuery, setEmailQuery] = useState(
+		shopifyCustomerEmail || customerEmail,
+	);
 	const [foundOrders, setFoundOrders] = useState<CustomerRecentOrder[] | null>(
+		null,
+	);
+	const [foundCustomer, setFoundCustomer] = useState<SearchedCustomer | null>(
 		null,
 	);
 	const [isPending, startTransition] = useTransition();
 	const ordersToShow = foundOrders ?? recentOrders;
 	const canSearchOrders = !shopifyOrderId;
+	const searchEmail = emailQuery.trim().toLowerCase();
+	const linkedProfileEmail = shopifyCustomerEmail?.trim().toLowerCase() ?? "";
+	const profileSelected = Boolean(
+		linkedProfileEmail && linkedProfileEmail === searchEmail,
+	);
 
 	const assignedToMe = Boolean(
 		assignedTo && currentUserId && assignedTo.id === currentUserId,
@@ -110,10 +127,11 @@ export function TicketOverflowMenu({
 			setPanel("root");
 			setCopied(false);
 			setError(null);
-			setEmailQuery(customerEmail);
+			setEmailQuery(shopifyCustomerEmail || customerEmail);
 			setFoundOrders(null);
+			setFoundCustomer(null);
 		}
-	}, [open, customerEmail]);
+	}, [open, customerEmail, shopifyCustomerEmail]);
 
 	useEffect(() => {
 		if (!open || panel !== "orders" || !canSearchOrders || foundOrders !== null) {
@@ -129,6 +147,7 @@ export function TicketOverflowMenu({
 				return;
 			}
 			setFoundOrders(result.orders);
+			setFoundCustomer(result.customer);
 		});
 		return () => {
 			cancelled = true;
@@ -179,6 +198,7 @@ export function TicketOverflowMenu({
 				return;
 			}
 			setFoundOrders(result.orders);
+			setFoundCustomer(result.customer);
 		});
 	}
 
@@ -190,7 +210,29 @@ export function TicketOverflowMenu({
 		}
 		setError(null);
 		startTransition(async () => {
-			const result = await linkTicketOrder(ticketId, orderId);
+			const result = await linkTicketOrder(
+				ticketId,
+				orderId,
+				orderId ? emailQuery : null,
+			);
+			if (!result.ok) {
+				setError(result.error);
+				return;
+			}
+			setOpen(false);
+			router.refresh();
+		});
+	}
+
+	function handleLinkCustomer() {
+		if (!canEdit || isPending) return;
+		if (profileSelected) {
+			setOpen(false);
+			return;
+		}
+		setError(null);
+		startTransition(async () => {
+			const result = await linkTicketCustomer(ticketId, emailQuery);
 			if (!result.ok) {
 				setError(result.error);
 				return;
@@ -393,6 +435,25 @@ export function TicketOverflowMenu({
 										</span>
 									</NestedChoice>
 								</li>
+								{canSearchOrders && (
+									<li>
+										<NestedChoice
+											selected={profileSelected}
+											disabled={isPending || !searchEmail}
+											onClick={handleLinkCustomer}>
+											<span className="min-w-0 flex-1">
+												<span className="block truncate">
+													Link customer profile
+												</span>
+												<span className="block truncate text-[11px] font-normal text-zinc-400">
+													{foundCustomer?.name
+														? `${foundCustomer.name} · ${searchEmail}`
+														: searchEmail || "Enter an email above"}
+												</span>
+											</span>
+										</NestedChoice>
+									</li>
+								)}
 								{ordersToShow.map((order) => (
 									<li key={order.id}>
 										<NestedChoice
@@ -415,8 +476,10 @@ export function TicketOverflowMenu({
 							{ordersToShow.length === 0 && (
 								<p className="px-2.5 py-2 text-[12px] text-zinc-400">
 									{foundOrders
-										? "No Shopify orders found for that email."
-										: "No Shopify orders found for this customer. Search by email to find one."}
+										? foundCustomer?.found
+											? "No Shopify orders for that email. You can still link the customer profile."
+											: "No Shopify orders found for that email. Link the profile to use it anyway."
+										: "No Shopify orders found for this customer. Search by email to find one, or link a customer profile."}
 								</p>
 							)}
 							{error && (

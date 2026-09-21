@@ -2,7 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { issueSummaryLabel, isShopifyResolutionAction, type ActionType } from "./action-types";
+import {
+	issueSummaryLabel,
+	isShopifyResolutionAction,
+	type ActionType,
+} from "./action-types";
 import { formatAssigneeWithEmail, formatShortDate } from "./format";
 import { CheckIcon, ExternalLinkIcon, SparkleIcon } from "./icons";
 import type { OrderTrackingShipment, TicketAssignee } from "./queue-types";
@@ -56,9 +60,7 @@ export function DetectedReasonCard({
 				router.refresh();
 			} catch (err) {
 				setError(
-					err instanceof Error
-						? err.message
-						: "Couldn't confirm this action.",
+					err instanceof Error ? err.message : "Couldn't confirm this action.",
 				);
 			}
 		});
@@ -68,7 +70,9 @@ export function DetectedReasonCard({
 		<div className="rounded-xl border border-[#e4dfff] bg-selected px-4 py-3">
 			<div className="flex items-center gap-2">
 				<SparkleIcon className="h-3.5 w-3.5 text-violet-500" />
-				<p className="text-[13px] font-semibold text-foreground">Issue Summary</p>
+				<p className="text-[13px] font-semibold text-foreground">
+					Issue Summary
+				</p>
 			</div>
 			<p className="mt-1 text-sm text-zinc-700">
 				{issueSummaryLabel(selectedActionType, category)}
@@ -134,9 +138,7 @@ export function DetectedReasonCard({
 					)}
 				</div>
 			)}
-			{error && (
-				<p className="mt-2 text-[13px] text-red-600">{error}</p>
-			)}
+			{error && <p className="mt-2 text-[13px] text-red-600">{error}</p>}
 			{canEdit && isChoosingAction && (
 				<div className="mt-2 overflow-hidden rounded-lg border border-zinc-200 bg-surface shadow-sm">
 					<TicketActionSelect

@@ -24,6 +24,7 @@ const RESOLUTION_ORDER = `#graphql
       }
       shippingLine {
         originalPriceSet { shopMoney { amount currencyCode } }
+        discountedPriceSet { shopMoney { amount currencyCode } }
       }
       lineItems(first: 100) {
         edges {
@@ -223,7 +224,10 @@ type ResolutionOrderNode = {
 		phone?: string | null;
 		company?: string | null;
 	} | null;
-	shippingLine: { originalPriceSet: MoneySet | null } | null;
+	shippingLine: {
+		originalPriceSet: MoneySet | null;
+		discountedPriceSet?: MoneySet | null;
+	} | null;
 	lineItems: {
 		edges: {
 			node: {
@@ -286,7 +290,8 @@ export async function getOrderForResolution(
 				}
 			: null,
 		shippingAmount: parseAmount(
-			node.shippingLine?.originalPriceSet?.shopMoney.amount,
+			node.shippingLine?.discountedPriceSet?.shopMoney.amount ??
+				node.shippingLine?.originalPriceSet?.shopMoney.amount,
 		),
 		lineItems: node.lineItems.edges.map((edge) => ({
 			id: edge.node.id ?? "",

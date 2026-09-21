@@ -3,6 +3,11 @@ import { getGmailClient } from "./client";
 export const SUPPORT_FROM_NAME = "Nooly Syrup";
 export const SUPPORT_FROM_EMAIL = "hello@drinknooly.com";
 
+export function isSupportFromEmail(fromEmail: string | null | undefined): boolean {
+	if (!fromEmail) return false;
+	return fromEmail.trim().toLowerCase() === SUPPORT_FROM_EMAIL.toLowerCase();
+}
+
 type Header = { name?: string | null; value?: string | null };
 
 function getHeader(headers: Header[] | undefined, name: string): string | null {
@@ -35,7 +40,9 @@ export function isSyntheticGmailThreadId(threadId: string): boolean {
 	return threadId.startsWith("web-form-");
 }
 
-function isRealGmailThreadId(threadId: string | null | undefined): threadId is string {
+function isRealGmailThreadId(
+	threadId: string | null | undefined,
+): threadId is string {
 	return (
 		typeof threadId === "string" &&
 		threadId.length > 0 &&
@@ -172,7 +179,9 @@ export async function sendGmailThreadReply(options: {
 	};
 }
 
-function formatCcHeader(value: string | string[] | null | undefined): string | null {
+function formatCcHeader(
+	value: string | string[] | null | undefined,
+): string | null {
 	const emails = (Array.isArray(value) ? value : [value])
 		.map((email) => email?.trim() ?? "")
 		.filter(Boolean);

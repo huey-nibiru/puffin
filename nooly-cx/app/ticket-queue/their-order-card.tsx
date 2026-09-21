@@ -3,16 +3,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "./cn";
 import { formatCurrency, formatShopifyStatus, formatShortDate } from "./format";
-import { CheckIcon, ExternalLinkIcon, TruckIcon, WarningTriangleIcon } from "./icons";
+import { CheckIcon, ExternalLinkIcon, TagIcon, TruckIcon, WarningTriangleIcon } from "./icons";
 import {
 	fulfillmentBadgeClass,
 	formatShippingDestination,
 	isDamagedLineItem,
+	lineItemOriginalTotal,
 	lineItemTotal,
 	lineItemUnitPrice,
+	orderDiscountAmount,
+	orderDiscountLabel,
+	originalShippingAmount,
 	parseMoneyAmount,
 	primaryFulfillment,
 	primaryTracking,
+	shippingAmount as orderShippingAmount,
 	type Order,
 	type OrderLineItem,
 } from "./shopify-order";
@@ -92,9 +97,14 @@ function OrderCardBody({
 	const currency =
 		order.totalPriceSet?.shopMoney.currencyCode ?? order.currencyCode ?? "USD";
 	const shippingTitle = order.shippingLine?.title?.trim() || null;
-	const shippingCost = parseMoneyAmount(
-		order.shippingLine?.originalPriceSet?.shopMoney.amount,
-	);
+	const shippingCost = orderShippingAmount(order);
+	const originalShippingCost = originalShippingAmount(order);
+	const shippingWasDiscounted =
+		originalShippingCost != null &&
+		shippingCost != null &&
+		originalShippingCost - shippingCost > 0.009;
+	const discountLabel = orderDiscountLabel(order);
+	const discountAmount = orderDiscountAmount(order);
 	const total = parseMoneyAmount(order.totalPriceSet?.shopMoney.amount);
 	const fulfillment = primaryFulfillment(order);
 	const tracking = primaryTracking(fulfillment);
@@ -195,8 +205,29 @@ function OrderCardBody({
 						<TruckIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
 						<span className="truncate">Shipping · {shippingTitle}</span>
 					</div>
-					<span className="shrink-0 text-[13px] font-medium text-foreground">
-						{shippingCost == null ? "—" : formatCurrency(shippingCost, currency)}
+					<span className="shrink-0 text-right">
+						{shippingWasDiscounted && (
+							<span className="mr-1.5 text-[12px] text-zinc-400 line-through">
+								{formatCurrency(originalShippingCost ?? 0, currency)}
+							</span>
+						)}
+						<span className="text-[13px] font-medium text-foreground">
+							{shippingCost == null ? "—" : formatCurrency(shippingCost, currency)}
+						</span>
+					</span>
+				</div>
+			)}
+
+			{discountLabel && (
+				<div className="mt-3 flex items-center justify-between gap-3">
+					<div className="flex min-w-0 items-center gap-2 text-[13px] text-zinc-600">
+						<TagIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+						<span className="truncate">Discount · {discountLabel}</span>
+					</div>
+					<span className="shrink-0 text-[13px] font-medium text-emerald-700">
+						{discountAmount == null
+							? "Applied"
+							: `−${formatCurrency(discountAmount, currency)}`}
 					</span>
 				</div>
 			)}
@@ -258,6 +289,11 @@ function LineItemRow({
 	const name = item.name?.trim() || item.title?.trim() || "Untitled item";
 	const unitPrice = lineItemUnitPrice(item);
 	const total = lineItemTotal(item);
+	const originalTotal = lineItemOriginalTotal(item);
+	const hasDiscount =
+		originalTotal != null &&
+		total != null &&
+		originalTotal - total > 0.009;
 	const damaged = isDamagedLineItem(item);
 
 	return (
@@ -288,6 +324,11 @@ function LineItemRow({
 				<p className="text-[12px] text-zinc-500">
 					{unitPrice == null ? "—" : formatCurrency(unitPrice, currency)}
 				</p>
+				{hasDiscount && originalTotal != null && (
+					<p className="text-[12px] text-zinc-400 line-through">
+						{formatCurrency(originalTotal, currency)}
+					</p>
+				)}
 				<p className="text-[13px] font-semibold text-foreground">
 					{total == null ? "—" : formatCurrency(total, currency)}
 				</p>

@@ -8,6 +8,7 @@ import {
 	MoreHorizontal,
 	Receipt,
 	SquarePlus,
+	Tag,
 	TriangleAlert,
 	Truck,
 } from "lucide-react";
@@ -15,7 +16,8 @@ import { cn } from "./cn";
 import { formatCurrency } from "./format";
 import {
 	lineItemTotal,
-	parseMoneyAmount,
+	orderDiscountLabel,
+	shippingAmount as orderShippingAmount,
 	type Order,
 	type OrderLineItem,
 } from "./shopify-order";
@@ -88,10 +90,9 @@ export function RefundReplacementCard({
 			: lineItems.map((item, index) => ({ item, index }));
 
 	const shippingTitle = order?.shippingLine?.title?.trim() || null;
-	const shippingAmount = parseMoneyAmount(
-		order?.shippingLine?.originalPriceSet?.shopMoney.amount,
-	);
-	const hasShipping = Boolean(shippingTitle) && shippingAmount != null;
+	const shippingAmount = order ? orderShippingAmount(order) : null;
+	const hasShipping = Boolean(shippingTitle) && (shippingAmount ?? 0) > 0;
+	const discountLabel = order ? orderDiscountLabel(order) : null;
 	const currency =
 		order?.totalPriceSet?.shopMoney.currencyCode ??
 		order?.currencyCode ??
@@ -330,7 +331,9 @@ export function RefundReplacementCard({
 					</p>
 					<p className="mt-0.5 text-[13px] leading-snug text-zinc-500">
 						{mode === "refund"
-							? `Refund the checked items to ${firstName}'s original payment method.`
+							? discountLabel
+								? `Refund the checked items to ${firstName}'s original payment method, including ${discountLabel}.`
+								: `Refund the checked items to ${firstName}'s original payment method.`
 							: `Send replacements of the checked items to ${firstName}.`}
 					</p>
 				</div>
@@ -419,6 +422,20 @@ export function RefundReplacementCard({
 							</div>
 						)}
 
+						{mode === "refund" && discountLabel && (
+							<div className="flex items-center justify-between gap-3 px-3 py-2 pl-9 text-[13px] text-zinc-600">
+								<span className="flex min-w-0 items-center gap-1.5">
+									<Tag className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+									<span className="truncate">
+										Discount · {discountLabel}
+									</span>
+								</span>
+								<span className="shrink-0 tabular-nums text-emerald-700">
+									Included
+								</span>
+							</div>
+						)}
+
 						<div className="border-t border-zinc-100 px-3 py-2">
 							<div className="flex items-center justify-between gap-3 text-[13px]">
 								<span className="text-zinc-500">
@@ -426,6 +443,7 @@ export function RefundReplacementCard({
 										? refundSummaryLabel(
 												selectedIndexes.length,
 												includeShipping && hasShipping,
+												discountLabel,
 											)
 										: replaceSummaryLabel(selectedIndexes.length)}
 								</span>
@@ -738,6 +756,7 @@ function indexesFromStored(
 function refundSummaryLabel(
 	itemCount: number,
 	includeShipping: boolean,
+	discountLabel: string | null,
 ): string {
 	const items =
 		itemCount === 0
@@ -745,10 +764,13 @@ function refundSummaryLabel(
 			: itemCount === 1
 				? "1 item"
 				: `${itemCount} items`;
-	if (includeShipping) {
-		return itemCount === 0 ? "Shipping" : `${items} + shipping`;
-	}
-	return items;
+	const base = includeShipping
+		? itemCount === 0
+			? "Shipping"
+			: `${items} + shipping`
+		: items;
+	if (!discountLabel) return base;
+	return `${base} · ${discountLabel}`;
 }
 
 function replaceSummaryLabel(itemCount: number): string {

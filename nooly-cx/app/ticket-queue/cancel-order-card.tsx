@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { Ban, Check, Loader2, TriangleAlert } from "lucide-react";
 import { cn } from "./cn";
 import { formatCurrency } from "./format";
-import { parseMoneyAmount } from "./shopify-order";
+import {
+	orderDiscountLabel,
+	parseMoneyAmount,
+} from "./shopify-order";
 import { confirmTicketAction } from "./select-action";
 import { useShopifyOrder } from "./use-shopify-order";
 
@@ -36,6 +39,7 @@ export function CancelOrderCard({
 		order?.currencyCode ??
 		"USD";
 	const total = parseMoneyAmount(order?.totalPriceSet?.shopMoney.amount);
+	const discountLabel = order ? orderDiscountLabel(order) : null;
 	const canSubmit =
 		canEdit &&
 		Boolean(actionId) &&
@@ -113,7 +117,9 @@ export function CancelOrderCard({
 						<p className="mt-0.5 text-[12px] text-zinc-500">
 							{alreadyCancelled
 								? "Already cancelled in Shopify."
-								: "Full cancel · refund + restock"}
+								: discountLabel
+									? `Full cancel · refund includes ${discountLabel}`
+									: "Full cancel · refund + restock"}
 						</p>
 					</div>
 

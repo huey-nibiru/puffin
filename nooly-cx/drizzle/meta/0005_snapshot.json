@@ -1,0 +1,1509 @@
+{
+	"id": "c9e6f4a3-0d7b-6012-be5c-8f3a0d2e6c49",
+	"prevId": "b8d5f3e2-9c6a-5f01-ad4b-7e2f9c1d5b38",
+	"version": "7",
+	"dialect": "postgresql",
+	"tables": {
+		"public.actions": {
+			"name": "actions",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"ticket_id": {
+					"name": "ticket_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"type": {
+					"name": "type",
+					"type": "action_type",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"status": {
+					"name": "status",
+					"type": "action_status",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'pending_approval'"
+				},
+				"payload": {
+					"name": "payload",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'{}'::jsonb"
+				},
+				"ai_reasoning": {
+					"name": "ai_reasoning",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ai_confidence": {
+					"name": "ai_confidence",
+					"type": "numeric(4, 3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"reviewed_by": {
+					"name": "reviewed_by",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"reviewed_at": {
+					"name": "reviewed_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"review_notes": {
+					"name": "review_notes",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"executed_at": {
+					"name": "executed_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"execution_result": {
+					"name": "execution_result",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"failure_reason": {
+					"name": "failure_reason",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"actions_ticket_id_idx": {
+					"name": "actions_ticket_id_idx",
+					"columns": [
+						{
+							"expression": "ticket_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"actions_status_idx": {
+					"name": "actions_status_idx",
+					"columns": [
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"actions_ticket_id_tickets_id_fk": {
+					"name": "actions_ticket_id_tickets_id_fk",
+					"tableFrom": "actions",
+					"tableTo": "tickets",
+					"columnsFrom": [
+						"ticket_id"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"actions_reviewed_by_users_id_fk": {
+					"name": "actions_reviewed_by_users_id_fk",
+					"tableFrom": "actions",
+					"tableTo": "users",
+					"columnsFrom": [
+						"reviewed_by"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.attachments": {
+			"name": "attachments",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"email_id": {
+					"name": "email_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ticket_id": {
+					"name": "ticket_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"s3_bucket": {
+					"name": "s3_bucket",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"s3_key": {
+					"name": "s3_key",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"content_type": {
+					"name": "content_type",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"file_size_bytes": {
+					"name": "file_size_bytes",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"original_filename": {
+					"name": "original_filename",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"attachments_email_id_idx": {
+					"name": "attachments_email_id_idx",
+					"columns": [
+						{
+							"expression": "email_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"attachments_ticket_id_idx": {
+					"name": "attachments_ticket_id_idx",
+					"columns": [
+						{
+							"expression": "ticket_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"attachments_s3_bucket_key_idx": {
+					"name": "attachments_s3_bucket_key_idx",
+					"columns": [
+						{
+							"expression": "s3_bucket",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "s3_key",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"attachments_email_id_emails_id_fk": {
+					"name": "attachments_email_id_emails_id_fk",
+					"tableFrom": "attachments",
+					"tableTo": "emails",
+					"columnsFrom": [
+						"email_id"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"attachments_ticket_id_tickets_id_fk": {
+					"name": "attachments_ticket_id_tickets_id_fk",
+					"tableFrom": "attachments",
+					"tableTo": "tickets",
+					"columnsFrom": [
+						"ticket_id"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "set null",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.audit_log": {
+			"name": "audit_log",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"entity_type": {
+					"name": "entity_type",
+					"type": "varchar(64)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"entity_id": {
+					"name": "entity_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"event": {
+					"name": "event",
+					"type": "varchar(128)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"actor_type": {
+					"name": "actor_type",
+					"type": "actor_type",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"actor_id": {
+					"name": "actor_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"metadata": {
+					"name": "metadata",
+					"type": "jsonb",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'{}'::jsonb"
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"audit_log_entity_idx": {
+					"name": "audit_log_entity_idx",
+					"columns": [
+						{
+							"expression": "entity_type",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "entity_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"audit_log_actor_id_idx": {
+					"name": "audit_log_actor_id_idx",
+					"columns": [
+						{
+							"expression": "actor_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"audit_log_created_at_idx": {
+					"name": "audit_log_created_at_idx",
+					"columns": [
+						{
+							"expression": "created_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"audit_log_actor_id_users_id_fk": {
+					"name": "audit_log_actor_id_users_id_fk",
+					"tableFrom": "audit_log",
+					"tableTo": "users",
+					"columnsFrom": [
+						"actor_id"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.emails": {
+			"name": "emails",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"gmail_message_id": {
+					"name": "gmail_message_id",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"gmail_thread_id": {
+					"name": "gmail_thread_id",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"from_email": {
+					"name": "from_email",
+					"type": "varchar(320)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"from_name": {
+					"name": "from_name",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"to_email": {
+					"name": "to_email",
+					"type": "varchar(320)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"subject": {
+					"name": "subject",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"body_text": {
+					"name": "body_text",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"body_html": {
+					"name": "body_html",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"received_at": {
+					"name": "received_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"classification_status": {
+					"name": "classification_status",
+					"type": "email_classification_status",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'unclassified'"
+				},
+				"ignore_reason": {
+					"name": "ignore_reason",
+					"type": "email_ignore_reason",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ai_classification_reasoning": {
+					"name": "ai_classification_reasoning",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ai_classification_confidence": {
+					"name": "ai_classification_confidence",
+					"type": "numeric(4, 3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"candidate_order_id": {
+					"name": "candidate_order_id",
+					"type": "varchar(64)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"order_match_confidence": {
+					"name": "order_match_confidence",
+					"type": "numeric(4, 3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ticket_id": {
+					"name": "ticket_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"emails_gmail_message_id_idx": {
+					"name": "emails_gmail_message_id_idx",
+					"columns": [
+						{
+							"expression": "gmail_message_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"emails_gmail_thread_id_idx": {
+					"name": "emails_gmail_thread_id_idx",
+					"columns": [
+						{
+							"expression": "gmail_thread_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"emails_classification_status_idx": {
+					"name": "emails_classification_status_idx",
+					"columns": [
+						{
+							"expression": "classification_status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"emails_ticket_id_idx": {
+					"name": "emails_ticket_id_idx",
+					"columns": [
+						{
+							"expression": "ticket_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"emails_ticket_id_received_at_idx": {
+					"name": "emails_ticket_id_received_at_idx",
+					"columns": [
+						{
+							"expression": "ticket_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "received_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"emails_from_email_idx": {
+					"name": "emails_from_email_idx",
+					"columns": [
+						{
+							"expression": "from_email",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"emails_ticket_id_tickets_id_fk": {
+					"name": "emails_ticket_id_tickets_id_fk",
+					"tableFrom": "emails",
+					"tableTo": "tickets",
+					"columnsFrom": [
+						"ticket_id"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "set null",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.replies": {
+			"name": "replies",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"ticket_id": {
+					"name": "ticket_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"action_id": {
+					"name": "action_id",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"status": {
+					"name": "status",
+					"type": "reply_status",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'draft'"
+				},
+				"gmail_message_id": {
+					"name": "gmail_message_id",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"from_email": {
+					"name": "from_email",
+					"type": "varchar(320)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"to_email": {
+					"name": "to_email",
+					"type": "varchar(320)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"subject": {
+					"name": "subject",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"body_text": {
+					"name": "body_text",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"body_html": {
+					"name": "body_html",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"drafted_by": {
+					"name": "drafted_by",
+					"type": "actor_type",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'agent'"
+				},
+				"approved_by": {
+					"name": "approved_by",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"sent_at": {
+					"name": "sent_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"failure_reason": {
+					"name": "failure_reason",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"replies_gmail_message_id_idx": {
+					"name": "replies_gmail_message_id_idx",
+					"columns": [
+						{
+							"expression": "gmail_message_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"replies_ticket_id_idx": {
+					"name": "replies_ticket_id_idx",
+					"columns": [
+						{
+							"expression": "ticket_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"replies_ticket_id_status_idx": {
+					"name": "replies_ticket_id_status_idx",
+					"columns": [
+						{
+							"expression": "ticket_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"replies_action_id_idx": {
+					"name": "replies_action_id_idx",
+					"columns": [
+						{
+							"expression": "action_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"replies_ticket_id_tickets_id_fk": {
+					"name": "replies_ticket_id_tickets_id_fk",
+					"tableFrom": "replies",
+					"tableTo": "tickets",
+					"columnsFrom": [
+						"ticket_id"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "cascade",
+					"onUpdate": "no action"
+				},
+				"replies_action_id_actions_id_fk": {
+					"name": "replies_action_id_actions_id_fk",
+					"tableFrom": "replies",
+					"tableTo": "actions",
+					"columnsFrom": [
+						"action_id"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"replies_approved_by_users_id_fk": {
+					"name": "replies_approved_by_users_id_fk",
+					"tableFrom": "replies",
+					"tableTo": "users",
+					"columnsFrom": [
+						"approved_by"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.tickets": {
+			"name": "tickets",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"gmail_thread_id": {
+					"name": "gmail_thread_id",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"customer_email": {
+					"name": "customer_email",
+					"type": "varchar(320)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"shopify_customer_email": {
+					"name": "shopify_customer_email",
+					"type": "varchar(320)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"customer_name": {
+					"name": "customer_name",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"subject": {
+					"name": "subject",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"category": {
+					"name": "category",
+					"type": "ticket_category",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"status": {
+					"name": "status",
+					"type": "ticket_status",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'open'"
+				},
+				"priority": {
+					"name": "priority",
+					"type": "ticket_priority",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'normal'"
+				},
+				"order_id": {
+					"name": "order_id",
+					"type": "varchar(64)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"order_match_confidence": {
+					"name": "order_match_confidence",
+					"type": "numeric(4, 3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"remarks": {
+					"name": "remarks",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ai_summary": {
+					"name": "ai_summary",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ai_category_confidence": {
+					"name": "ai_category_confidence",
+					"type": "numeric(4, 3)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"assigned_to": {
+					"name": "assigned_to",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"opened_at": {
+					"name": "opened_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"resolved_at": {
+					"name": "resolved_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"tickets_status_idx": {
+					"name": "tickets_status_idx",
+					"columns": [
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"tickets_customer_email_idx": {
+					"name": "tickets_customer_email_idx",
+					"columns": [
+						{
+							"expression": "customer_email",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"tickets_customer_email_lower_idx": {
+					"name": "tickets_customer_email_lower_idx",
+					"columns": [
+						{
+							"expression": "lower(customer_email)",
+							"isExpression": true,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"tickets_gmail_thread_id_idx": {
+					"name": "tickets_gmail_thread_id_idx",
+					"columns": [
+						{
+							"expression": "gmail_thread_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"tickets_assigned_to_idx": {
+					"name": "tickets_assigned_to_idx",
+					"columns": [
+						{
+							"expression": "assigned_to",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"tickets_status_assigned_to_idx": {
+					"name": "tickets_status_assigned_to_idx",
+					"columns": [
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "assigned_to",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"tickets_status_opened_at_idx": {
+					"name": "tickets_status_opened_at_idx",
+					"columns": [
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "opened_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"tickets_status_updated_at_idx": {
+					"name": "tickets_status_updated_at_idx",
+					"columns": [
+						{
+							"expression": "status",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "updated_at",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"tickets_assigned_to_users_id_fk": {
+					"name": "tickets_assigned_to_users_id_fk",
+					"tableFrom": "tickets",
+					"tableTo": "users",
+					"columnsFrom": [
+						"assigned_to"
+					],
+					"columnsTo": [
+						"id"
+					],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.users": {
+			"name": "users",
+			"schema": "",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "uuid",
+					"primaryKey": true,
+					"notNull": true,
+					"default": "gen_random_uuid()"
+				},
+				"email": {
+					"name": "email",
+					"type": "varchar(320)",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"name": {
+					"name": "name",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"google_id": {
+					"name": "google_id",
+					"type": "varchar(255)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"avatar_url": {
+					"name": "avatar_url",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"role": {
+					"name": "role",
+					"type": "user_role",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'agent'"
+				},
+				"status": {
+					"name": "status",
+					"type": "user_status",
+					"typeSchema": "public",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'invited'"
+				},
+				"invited_by": {
+					"name": "invited_by",
+					"type": "uuid",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"invited_at": {
+					"name": "invited_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"approved_at": {
+					"name": "approved_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"last_login_at": {
+					"name": "last_login_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"tickets_closed_count": {
+					"name": "tickets_closed_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"avg_handle_minutes": {
+					"name": "avg_handle_minutes",
+					"type": "numeric(8, 2)",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"ai_override_rate": {
+					"name": "ai_override_rate",
+					"type": "numeric(4, 3)",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "'0'"
+				},
+				"actions_reviewed_count": {
+					"name": "actions_reviewed_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"refunds_approved_cents": {
+					"name": "refunds_approved_cents",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"open_claimed_count": {
+					"name": "open_claimed_count",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 0
+				},
+				"close_target_daily": {
+					"name": "close_target_daily",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 20
+				},
+				"max_open_tickets": {
+					"name": "max_open_tickets",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"default": 15
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				},
+				"updated_at": {
+					"name": "updated_at",
+					"type": "timestamp with time zone",
+					"primaryKey": false,
+					"notNull": true,
+					"default": "now()"
+				}
+			},
+			"indexes": {
+				"users_email_idx": {
+					"name": "users_email_idx",
+					"columns": [
+						{
+							"expression": "email",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": true,
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		}
+	},
+	"enums": {
+		"public.action_status": {
+			"name": "action_status",
+			"schema": "public",
+			"values": [
+				"pending_approval",
+				"approved",
+				"rejected",
+				"executing",
+				"executed",
+				"failed"
+			]
+		},
+		"public.action_type": {
+			"name": "action_type",
+			"schema": "public",
+			"values": [
+				"issue_refund",
+				"issue_replacement",
+				"cancel_order",
+				"send_tracking_info",
+				"send_info_reply",
+				"escalate_to_human",
+				"other"
+			]
+		},
+		"public.actor_type": {
+			"name": "actor_type",
+			"schema": "public",
+			"values": [
+				"user",
+				"agent",
+				"system"
+			]
+		},
+		"public.email_classification_status": {
+			"name": "email_classification_status",
+			"schema": "public",
+			"values": [
+				"unclassified",
+				"processing",
+				"ignored",
+				"needs_review",
+				"linked_to_ticket"
+			]
+		},
+		"public.email_ignore_reason": {
+			"name": "email_ignore_reason",
+			"schema": "public",
+			"values": [
+				"order_confirmation",
+				"marketing",
+				"spam",
+				"vendor",
+				"out_of_office",
+				"duplicate",
+				"other"
+			]
+		},
+		"public.reply_status": {
+			"name": "reply_status",
+			"schema": "public",
+			"values": [
+				"draft",
+				"sent",
+				"failed"
+			]
+		},
+		"public.ticket_category": {
+			"name": "ticket_category",
+			"schema": "public",
+			"values": [
+				"damaged_item",
+				"refund_request",
+				"wismo",
+				"missing_item",
+				"general_inquiry",
+				"other"
+			]
+		},
+		"public.ticket_priority": {
+			"name": "ticket_priority",
+			"schema": "public",
+			"values": [
+				"low",
+				"normal",
+				"high",
+				"urgent"
+			]
+		},
+		"public.ticket_status": {
+			"name": "ticket_status",
+			"schema": "public",
+			"values": [
+				"open",
+				"closed",
+				"snoozed",
+				"spam",
+				"trash"
+			]
+		},
+		"public.user_role": {
+			"name": "user_role",
+			"schema": "public",
+			"values": [
+				"admin",
+				"agent"
+			]
+		},
+		"public.user_status": {
+			"name": "user_status",
+			"schema": "public",
+			"values": [
+				"invited",
+				"active",
+				"revoked"
+			]
+		}
+	},
+	"schemas": {},
+	"sequences": {},
+	"roles": {},
+	"policies": {},
+	"views": {},
+	"_meta": {
+		"columns": {},
+		"schemas": {},
+		"tables": {}
+	}
+}

@@ -17,7 +17,11 @@ import {
 	type ShopifyShippingAddress,
 } from "@/lib/shopify/orders";
 import { getObjectUrl } from "@/lib/s3/client";
-import { isSyntheticGmailThreadId, SUPPORT_FROM_EMAIL } from "@/lib/gmail/send-reply";
+import {
+	isSupportFromEmail,
+	isSyntheticGmailThreadId,
+	SUPPORT_FROM_EMAIL,
+} from "@/lib/gmail/send-reply";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
@@ -610,8 +614,10 @@ function moneyAmount(value: string | number | null | undefined): number {
 }
 
 function lineItemValue(item: ShopifyLineItem): number {
-	const discounted = moneyAmount(item.discountedTotal);
-	if (discounted > 0) return discounted;
+	if (item.discountedTotal != null && item.discountedTotal !== "") {
+		const discounted = Number(item.discountedTotal);
+		if (Number.isFinite(discounted)) return roundToCents(discounted);
+	}
 	return roundToCents(moneyAmount(item.price) * (item.quantity ?? 1));
 }
 
@@ -666,10 +672,12 @@ function buildMonthlyActivity(
 }
 
 function inferSubscriptionProvider(tags: string[]): string | null {
-	const joined = tags.join(" ").toLowerCase();
-	if (joined.includes("recharge")) return "Recharge";
-	if (joined.includes("skio")) return "Skio";
-	if (joined.includes("loop")) return "Loop";
+	for (const tag of tags) {
+		const lower = tag.toLowerCase();
+		if (lower.includes("recharge")) return "Recharge";
+		if (lower.includes("skio")) return "Skio";
+		if (lower.includes("loop")) return "Loop";
+	}
 	return null;
 }
 
@@ -700,14 +708,10 @@ function splitCustomerName(
 	lastName: string | null;
 	initials: string;
 } {
-	const firstName =
-		shopifyCustomer?.firstName ||
-		customerName?.trim().split(/\s+/)[0] ||
-		null;
+	const nameParts = customerName?.trim().split(/\s+/) ?? [];
+	const firstName = shopifyCustomer?.firstName || nameParts[0] || null;
 	const lastName =
-		shopifyCustomer?.lastName ||
-		customerName?.trim().split(/\s+/).slice(1).join(" ") ||
-		null;
+		shopifyCustomer?.lastName || nameParts.slice(1).join(" ") || null;
 	const name =
 		[firstName, lastName].filter(Boolean).join(" ") ||
 		shopifyCustomer?.displayName ||
@@ -747,30 +751,43 @@ function buildLastResolution(
 	orders: ShopifyOrder[],
 	resolutionRows: ResolutionActionRow[],
 ): CustomerLastResolution | null {
-	const events: { at: Date; kind: CustomerLastResolution["kind"] }[] = [];
+	let latestAt = 0;
+	let latestKind: CustomerLastResolution["kind"] | null = null;
+
+	function consider(at: Date, kind: CustomerLastResolution["kind"]) {
+		const time = at.getTime();
+		if (time > latestAt) {
+			latestAt = time;
+			latestKind = kind;
+		}
+	}
+
 	for (const row of resolutionRows) {
-		events.push({
-			at: row.executedAt ?? row.createdAt,
-			kind: row.type === "issue_replacement" ? "replacement" : "refund",
-		});
+		consider(
+			row.executedAt ?? row.createdAt,
+			row.type === "issue_replacement" ? "replacement" : "refund",
+		);
 	}
 	for (const order of orders) {
-		for (const refund of order.refunds) {
-			events.push({ at: refund.createdAt, kind: "refund" });
+		if (order.refunds.length === 0) {
+			if (moneyAmount(order.refundedAmount) > 0) {
+				consider(order.shopifyCreatedAt, "refund");
+			}
+			continue;
 		}
-		if (order.refunds.length === 0 && moneyAmount(order.refundedAmount) > 0) {
-			events.push({ at: order.shopifyCreatedAt, kind: "refund" });
+		for (const refund of order.refunds) {
+			consider(refund.createdAt, "refund");
 		}
 	}
-	events.sort((a, b) => b.at.getTime() - a.at.getTime());
-	const latest = events[0];
-	if (!latest) return null;
-	return { at: latest.at.toISOString(), kind: latest.kind };
+
+	if (!latestKind) return null;
+	return { at: new Date(latestAt).toISOString(), kind: latestKind };
 }
 
 async function getCustomerProfile(
 	customerEmail: string,
 	customerName: string | null,
+	currentOrderId?: string | null,
 ): Promise<CustomerProfile> {
 	const email = customerEmail.toLowerCase();
 
@@ -807,18 +824,14 @@ async function getCustomerProfile(
 			),
 	]);
 
-	const replacementRows = resolutionRows.filter(
-		(row) => row.type === "issue_replacement",
-	);
-
 	return buildCustomerProfile({
-		customerEmail,
+		customerEmail: email,
 		customerName,
 		orders,
 		shopifyCustomer,
 		ticketCount: ticketCountRows[0]?.count ?? 0,
-		replacementsSent: new Set(replacementRows.map((row) => row.ticketId)).size,
 		resolutionRows,
+		currentOrderId,
 	});
 }
 
@@ -828,63 +841,120 @@ function buildCustomerProfile({
 	orders,
 	shopifyCustomer,
 	ticketCount,
-	replacementsSent,
 	resolutionRows,
+	currentOrderId,
 }: {
 	customerEmail: string;
 	customerName: string | null;
 	orders: ShopifyOrder[];
 	shopifyCustomer: ShopifyCustomer | null;
 	ticketCount: number;
-	replacementsSent: number;
 	resolutionRows: ResolutionActionRow[];
+	currentOrderId?: string | null;
 }): CustomerProfile {
-	const firstOrderAt = orders.reduce<Date | null>((earliest, order) => {
-		if (!order.shopifyCreatedAt) return earliest;
-		if (!earliest || order.shopifyCreatedAt < earliest) return order.shopifyCreatedAt;
-		return earliest;
-	}, null);
-
-	const lastOrderFromHistory = orders.reduce<Date | null>((latest, order) => {
-		if (!order.shopifyCreatedAt) return latest;
-		if (!latest || order.shopifyCreatedAt > latest) return order.shopifyCreatedAt;
-		return latest;
-	}, null);
-	const lastOrderAt = shopifyCustomer?.lastOrderAt ?? lastOrderFromHistory;
-
-	const latestPhone =
-		shopifyCustomer?.phone ??
-		[...orders]
-			.sort((a, b) => b.shopifyCreatedAt.getTime() - a.shopifyCreatedAt.getTime())
-			.find((order) => order.phone)?.phone ??
-		null;
-
+	let firstOrderAt: Date | null = null;
+	let lastOrderFromHistory: Date | null = null;
+	let latestPhoneFromOrders: string | null = null;
+	let latestPhoneAt = Number.NEGATIVE_INFINITY;
+	let latestOrderAddress: ShopifyOrder["shippingAddress"] = null;
+	let latestAddressAt = Number.NEGATIVE_INFINITY;
+	let refundsSent = 0;
+	let spendFromOrders = 0;
+	let cancelledOrderCount = 0;
+	let refundedOrderCount = 0;
+	let highRiskOrderCount = 0;
+	let refundsIssued = 0;
 	const itemCounts = new Map<string, number>();
-	for (const order of orders) {
+	const tagSet = new Set<string>(shopifyCustomer?.tags ?? []);
+	const recentOrders: CustomerProfile["recentOrders"] = new Array(orders.length);
+
+	for (let i = 0; i < orders.length; i++) {
+		const order = orders[i];
+		const createdAt = order.shopifyCreatedAt;
+		const createdMs = createdAt.getTime();
+		if (!firstOrderAt || createdAt < firstOrderAt) firstOrderAt = createdAt;
+		if (!lastOrderFromHistory || createdAt > lastOrderFromHistory) {
+			lastOrderFromHistory = createdAt;
+		}
+		if (order.phone && createdMs >= latestPhoneAt) {
+			latestPhoneFromOrders = order.phone;
+			latestPhoneAt = createdMs;
+		}
+		if (order.shippingAddress && createdMs >= latestAddressAt) {
+			latestOrderAddress = order.shippingAddress;
+			latestAddressAt = createdMs;
+		}
+		for (const tag of order.tags) tagSet.add(tag);
 		for (const item of order.lineItems) {
 			const name = item.name?.trim();
 			if (!name) continue;
 			itemCounts.set(name, (itemCounts.get(name) ?? 0) + (item.quantity ?? 1));
 		}
+		const refunded = moneyAmount(order.refundedAmount);
+		refundsSent += refunded;
+		if (order.cancelledAt) {
+			cancelledOrderCount += 1;
+		} else {
+			const total = Number(order.total ?? 0);
+			if (Number.isFinite(total)) spendFromOrders += total;
+		}
+		if (refunded > 0) refundedOrderCount += 1;
+		if (
+			order.riskRecommendation === "cancel" ||
+			order.riskRecommendation === "investigate"
+		) {
+			highRiskOrderCount += 1;
+		}
+		if (order.refunds.length > 0) refundsIssued += order.refunds.length;
+		else if (refunded > 0) refundsIssued += 1;
+		recentOrders[i] = {
+			id: order.shopifyOrderId,
+			name: order.orderName,
+			createdAt: createdAt.toISOString(),
+			total: moneyAmount(order.total),
+			fulfillmentStatus: order.fulfillmentStatus,
+			cancelled: Boolean(order.cancelledAt),
+			isCurrent: false,
+			adminUrl: shopifyAdminOrderUrl(order.shopifyOrderId),
+		};
 	}
-	const mostPopularItem =
-		[...itemCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ??
-		null;
 
-	const tags = [
-		...new Set([...(shopifyCustomer?.tags ?? []), ...orders.flatMap((order) => order.tags)]),
-	];
+	if (recentOrders.length > 1) {
+		recentOrders.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+	}
+	if (recentOrders.length > 12) recentOrders.length = 12;
 
-	const refundsSent = orders.reduce((sum, order) => {
-		const amount = Number(order.refundedAmount ?? 0);
-		return sum + (Number.isFinite(amount) ? amount : 0);
-	}, 0);
+	const linkedOrderId = currentOrderId?.trim() || null;
+	let linkedIndex = -1;
+	let fallbackIndex = -1;
+	for (let i = 0; i < recentOrders.length; i++) {
+		const order = recentOrders[i];
+		if (linkedIndex < 0 && linkedOrderId && order.id === linkedOrderId) {
+			linkedIndex = i;
+		}
+		if (fallbackIndex < 0 && !order.cancelled) fallbackIndex = i;
+	}
+	if (recentOrders.length > 0) {
+		const currentIndex =
+			linkedIndex >= 0 ? linkedIndex : fallbackIndex >= 0 ? fallbackIndex : 0;
+		recentOrders[currentIndex].isCurrent = true;
+	}
 
-	const activeOrders = orders.filter((order) => !order.cancelledAt);
-	const spendFromOrders = activeOrders.reduce((sum, order) => {
-		const amount = Number(order.total ?? 0);
-		return sum + (Number.isFinite(amount) ? amount : 0);
-	}, 0);
+	let mostPopularItem: string | null = null;
+	let mostPopularCount = -1;
+	for (const [name, count] of itemCounts) {
+		if (
+			count > mostPopularCount ||
+			(count === mostPopularCount &&
+				mostPopularItem != null &&
+				name.localeCompare(mostPopularItem) < 0)
+		) {
+			mostPopularItem = name;
+			mostPopularCount = count;
+		}
+	}
+
+	const lastOrderAt = shopifyCustomer?.lastOrderAt ?? lastOrderFromHistory;
 	const officialSpend = shopifyCustomer?.amountSpent;
 	const lifetimeSpend =
 		officialSpend != null && officialSpend > 0
@@ -897,42 +967,28 @@ function buildCustomerProfile({
 		orderCount > 0 && lifetimeSpend > 0
 			? roundToCents(lifetimeSpend / orderCount)
 			: null;
-
-	const cancelledOrderCount = orders.filter((order) => order.cancelledAt).length;
-	const refundedOrderCount = orders.filter((order) => {
-		const amount = Number(order.refundedAmount ?? 0);
-		return Number.isFinite(amount) && amount > 0;
-	}).length;
 	const refundRate =
 		lifetimeSpend > 0
 			? Math.min(1, refundsSent / lifetimeSpend)
 			: refundsSent > 0
 				? 1
 				: null;
-	const highRiskOrderCount = orders.filter((order) => {
-		const risk = order.riskRecommendation;
-		return risk === "cancel" || risk === "investigate";
-	}).length;
 
-	const sinceDate = shopifyCustomer?.createdAt ?? firstOrderAt ?? null;
-	const identity = splitCustomerName(customerName, shopifyCustomer);
-
-	const refundsIssued = orders.reduce((sum, order) => {
-		if (order.refunds.length > 0) return sum + order.refunds.length;
-		return sum + (moneyAmount(order.refundedAmount) > 0 ? 1 : 0);
-	}, 0);
-
-	const ordersById = new Map(
-		orders.map((order) => [order.shopifyOrderId, order]),
-	);
-	const replacementRows = resolutionRows.filter(
-		(row) => row.type === "issue_replacement",
-	);
 	const seenReplacementTickets = new Set<string>();
+	let replacementsSent = 0;
 	let replacementValue = 0;
-	for (const row of replacementRows) {
+	let ordersById: Map<string, ShopifyOrder> | null = null;
+	for (const row of resolutionRows) {
+		if (row.type !== "issue_replacement") continue;
 		if (seenReplacementTickets.has(row.ticketId)) continue;
 		seenReplacementTickets.add(row.ticketId);
+		replacementsSent += 1;
+		if (!ordersById) {
+			ordersById = new Map();
+			for (const order of orders) {
+				ordersById.set(order.shopifyOrderId, order);
+			}
+		}
 		replacementValue += replacementCostForAction(row, ordersById);
 	}
 	// FLAG: goodwill spent is not a stored field anywhere in the app.
@@ -943,32 +999,13 @@ function buildCustomerProfile({
 	// tracked — confirm this formula before treating the figure as complete.
 	const goodwillSpent = roundToCents(refundsSent + replacementValue);
 
-	const latestOrderAddress = [...orders]
-		.sort((a, b) => b.shopifyCreatedAt.getTime() - a.shopifyCreatedAt.getTime())
-		.map((order) => order.shippingAddress)
-		.find(Boolean);
 	const shippingAddress =
 		toShippingAddress(shopifyCustomer?.defaultAddress) ??
 		toShippingAddress(latestOrderAddress);
-
-	const recentOrders = [...orders]
-		.sort((a, b) => b.shopifyCreatedAt.getTime() - a.shopifyCreatedAt.getTime())
-		.slice(0, 12)
-		.map((order) => ({
-			id: order.shopifyOrderId,
-			name: order.orderName,
-			createdAt: order.shopifyCreatedAt.toISOString(),
-			total: moneyAmount(order.total),
-			fulfillmentStatus: order.fulfillmentStatus,
-			cancelled: Boolean(order.cancelledAt),
-			isCurrent: false,
-			adminUrl: shopifyAdminOrderUrl(order.shopifyOrderId),
-		}));
-	const currentOrderId =
-		recentOrders.find((order) => !order.cancelled)?.id ?? recentOrders[0]?.id;
-	for (const order of recentOrders) {
-		order.isCurrent = order.id === currentOrderId;
-	}
+	const sinceDate = shopifyCustomer?.createdAt ?? firstOrderAt ?? null;
+	const identity = splitCustomerName(customerName, shopifyCustomer);
+	const tags = [...tagSet];
+	const latestPhone = shopifyCustomer?.phone ?? latestPhoneFromOrders;
 
 	return {
 		name: identity.name,
@@ -1138,6 +1175,8 @@ function standingFromRfm(
 
 const EMAIL_COLUMNS = {
 	id: true,
+	gmailMessageId: true,
+	fromEmail: true,
 	bodyText: true,
 	bodyHtml: true,
 	receivedAt: true,
@@ -1201,6 +1240,7 @@ const loadTicketRecord = cache(async (ticketId: string) => {
 			gmailThreadId: true,
 			customerEmail: true,
 			customerName: true,
+			shopifyCustomerEmail: true,
 			message: true,
 			category: true,
 			status: true,
@@ -1236,6 +1276,7 @@ const loadTicketRecord = cache(async (ticketId: string) => {
 				columns: {
 					id: true,
 					status: true,
+					gmailMessageId: true,
 					bodyText: true,
 					bodyHtml: true,
 					sentAt: true,
@@ -1351,6 +1392,7 @@ async function assembleTicketDetail(
 		customerProfile: shopify.customerProfile,
 		order,
 		shopifyOrderId: ticket.orderId ?? null,
+		shopifyCustomerEmail: ticket.shopifyCustomerEmail ?? null,
 		shopifyOrder: matchedOrder,
 		shopifyAdminUrl: ticket.orderId ? shopifyAdminOrderUrl(ticket.orderId) : null,
 		category: ticket.category,
@@ -1402,7 +1444,7 @@ export const getTicketThread = cache(async (
 	return assembleTicketDetail(thread.ticket, thread.messageBody, thread.messages, {
 		order: null,
 		customerProfile: emptyCustomerProfile(
-			thread.ticket.customerEmail,
+			thread.ticket.shopifyCustomerEmail || thread.ticket.customerEmail,
 			thread.ticket.customerName,
 		),
 		escalateTo: null,
@@ -1423,26 +1465,38 @@ export const getTicketDetail = cache(async (
 			? parseEscalateToUserId(pendingAction.payload)
 			: null;
 
-	const [shopifyOrder, escalateTo, customerProfile] = await Promise.all([
-		ticket.orderId
-			? getOrderById(ticket.orderId).catch((err) => {
-					console.error("[getTicketDetail] Shopify order lookup failed:", err);
-					return null;
+	const escalatePromise = escalateToUserId
+		? db
+				.select({
+					id: users.id,
+					name: users.name,
+					email: users.email,
 				})
-			: Promise.resolve(null),
-		escalateToUserId
-			? db
-					.select({
-						id: users.id,
-						name: users.name,
-						email: users.email,
-					})
-					.from(users)
-					.where(eq(users.id, escalateToUserId))
-					.limit(1)
-					.then((rows) => rows[0] ?? null)
-			: Promise.resolve(null),
-		getCustomerProfile(ticket.customerEmail, ticket.customerName),
+				.from(users)
+				.where(eq(users.id, escalateToUserId))
+				.limit(1)
+				.then((rows) => rows[0] ?? null)
+		: Promise.resolve(null);
+
+	const shopifyOrder = ticket.orderId
+		? await getOrderById(ticket.orderId).catch((err) => {
+				console.error("[getTicketDetail] Shopify order lookup failed:", err);
+				return null;
+			})
+		: null;
+
+	const orderEmail = shopifyOrder?.email?.trim().toLowerCase() ?? "";
+	const linkedEmail = ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? "";
+	const ticketEmail = ticket.customerEmail.trim().toLowerCase();
+	const profileEmail = orderEmail || linkedEmail || ticketEmail;
+
+	const [escalateTo, customerProfile] = await Promise.all([
+		escalatePromise,
+		getCustomerProfile(
+			profileEmail,
+			profileEmail === ticketEmail ? ticket.customerName : null,
+			ticket.orderId,
+		),
 	]);
 
 	return assembleTicketDetail(ticket, thread.messageBody, thread.messages, {
@@ -1464,6 +1518,8 @@ function stripQuotedHtml(html: string): string {
 async function toThreadMessages(
 	inboundEmails: {
 		id: string;
+		gmailMessageId?: string | null;
+		fromEmail?: string | null;
 		bodyText: string | null;
 		bodyHtml?: string | null;
 		receivedAt: Date;
@@ -1478,6 +1534,7 @@ async function toThreadMessages(
 	ticketReplies: {
 		id: string;
 		status: string;
+		gmailMessageId?: string | null;
 		bodyText: string | null;
 		bodyHtml: string | null;
 		sentAt: Date | null;
@@ -1526,7 +1583,16 @@ async function toThreadMessages(
 		};
 	}
 
+	const replyGmailIds = new Set(
+		ticketReplies
+			.map((reply) => reply.gmailMessageId)
+			.filter((id): id is string => Boolean(id)),
+	);
+
 	for (const email of inboundEmails) {
+		if (email.gmailMessageId && replyGmailIds.has(email.gmailMessageId)) {
+			continue;
+		}
 		const body =
 			getLatestMessage(email.bodyText) ||
 			stripQuotedReplyLines(email.bodyText ?? "");
@@ -1535,7 +1601,7 @@ async function toThreadMessages(
 		if (!body && !html && fileAttachments.length === 0) continue;
 		messages.push({
 			id: email.id,
-			role: "customer",
+			role: isSupportFromEmail(email.fromEmail) ? "support" : "customer",
 			body,
 			html: html || null,
 			sentAt: email.receivedAt.toISOString(),
@@ -1566,13 +1632,16 @@ async function toThreadMessages(
 
 		const fileAttachments = replyFiles.map(toAttachment);
 
-		const body = reply.bodyText?.trim() ?? "";
-		if (!body && fileAttachments.length === 0) continue;
+		const body =
+			getLatestMessage(reply.bodyText) ||
+			stripQuotedReplyLines(reply.bodyText ?? "");
+		const html = reply.bodyHtml ? stripQuotedHtml(reply.bodyHtml) : "";
+		if (!body && !html && fileAttachments.length === 0) continue;
 		messages.push({
 			id: reply.id,
 			role: "support",
 			body,
-			html: reply.bodyHtml,
+			html: html || null,
 			sentAt: sentAt.toISOString(),
 			attachments: fileAttachments,
 		});

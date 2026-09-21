@@ -27,9 +27,28 @@ const ORDER_FIELDS = `#graphql
     provinceCode
     zip
   }
+  discountCodes
+  totalDiscountsSet { shopMoney { amount currencyCode } }
+  discountApplications(first: 10) {
+    edges {
+      node {
+        __typename
+        ... on DiscountCodeApplication {
+          code
+          targetType
+          value {
+            __typename
+            ... on MoneyV2 { amount currencyCode }
+            ... on PricingPercentageValue { percentage }
+          }
+        }
+      }
+    }
+  }
   shippingLine {
     title
     originalPriceSet { shopMoney { amount currencyCode } }
+    discountedPriceSet { shopMoney { amount currencyCode } }
   }
   lineItems(first: 100) {
     edges {
@@ -71,6 +90,8 @@ const ORDER_HISTORY_FIELDS = `#graphql
   displayFulfillmentStatus
   createdAt
   cancelledAt
+  discountCodes
+  totalDiscountsSet { shopMoney { amount currencyCode } }
   totalPriceSet { shopMoney { amount currencyCode } }
   totalRefundedSet { shopMoney { amount } }
   refunds(first: 8) {
@@ -179,9 +200,18 @@ export type ShopifyRefund = {
 	amount: number;
 };
 
+export type ShopifyDiscountCode = {
+	code: string;
+	amount: string | null;
+	percentage: number | null;
+	targetType: string | null;
+};
+
 export type ShopifyShippingLine = {
 	title: string;
 	price: string | null;
+	originalPrice: string | null;
+	discountedPrice: string | null;
 	currencyCode: string | null;
 };
 
@@ -210,6 +240,8 @@ export type ShopifyOrder = {
 	currencyCode: string;
 	shippingAddress: ShopifyShippingAddress | null;
 	shippingLine: ShopifyShippingLine | null;
+	discountCodes: ShopifyDiscountCode[];
+	totalDiscounts: string | null;
 	total: string | null;
 	refundedAmount: string | null;
 	refunds: ShopifyRefund[];
@@ -249,6 +281,19 @@ interface ShopifyMoneySet {
 	shopMoney: { amount: string; currencyCode?: string };
 }
 
+interface ShopifyDiscountValue {
+	__typename?: string;
+	amount?: string;
+	currencyCode?: string;
+	percentage?: number;
+}
+
+interface ShopifyDiscountApplicationNode {
+	code?: string | null;
+	targetType?: string | null;
+	value?: ShopifyDiscountValue | null;
+}
+
 interface ShopifyOrderNode {
 	id: string;
 	name: string;
@@ -260,6 +305,13 @@ interface ShopifyOrderNode {
 	cancelledAt: string | null;
 	totalPriceSet: ShopifyMoneySet | null;
 	totalRefundedSet: { shopMoney: { amount: string } } | null;
+	discountCodes?: string[] | null;
+	totalDiscountsSet?: ShopifyMoneySet | null;
+	discountApplications?: {
+		edges?: {
+			node?: ShopifyDiscountApplicationNode | null;
+		}[] | null;
+	} | null;
 	refunds?: {
 		createdAt: string | null;
 		totalRefundedSet: { shopMoney: { amount: string } } | null;
@@ -276,6 +328,7 @@ interface ShopifyOrderNode {
 	shippingLine?: {
 		title: string;
 		originalPriceSet: ShopifyMoneySet | null;
+		discountedPriceSet?: ShopifyMoneySet | null;
 	} | null;
 	lineItems: {
 		edges: {
@@ -294,6 +347,68 @@ interface ShopifyOrderNode {
 		}[];
 	};
 	fulfillments?: ShopifyFulfillmentNode[] | null;
+}
+
+function mapShippingLine(
+	line: ShopifyOrderNode["shippingLine"],
+): ShopifyShippingLine | null {
+	if (!line) return null;
+	const original = line.originalPriceSet?.shopMoney.amount ?? null;
+	const discounted = line.discountedPriceSet?.shopMoney.amount ?? null;
+	return {
+		title: line.title,
+		price: discounted ?? original,
+		originalPrice: original,
+		discountedPrice: discounted,
+		currencyCode:
+			line.discountedPriceSet?.shopMoney.currencyCode ??
+			line.originalPriceSet?.shopMoney.currencyCode ??
+			null,
+	};
+}
+
+function mapDiscountCodes(node: {
+	discountCodes?: string[] | null;
+	discountApplications?: {
+		edges?: {
+			node?: ShopifyDiscountApplicationNode | null;
+		}[] | null;
+	} | null;
+}): ShopifyDiscountCode[] {
+	const byCode = new Map<string, ShopifyDiscountCode>();
+
+	for (const edge of node.discountApplications?.edges ?? []) {
+		const code = edge.node?.code?.trim();
+		if (!code) continue;
+		const value = edge.node?.value;
+		const amount =
+			typeof value?.amount === "string" && value.amount !== ""
+				? value.amount
+				: null;
+		const percentage =
+			typeof value?.percentage === "number" && Number.isFinite(value.percentage)
+				? value.percentage
+				: null;
+		byCode.set(code, {
+			code,
+			amount,
+			percentage,
+			targetType: edge.node?.targetType ?? null,
+		});
+	}
+
+	for (const raw of node.discountCodes ?? []) {
+		const code = raw.trim();
+		if (!code || byCode.has(code)) continue;
+		byCode.set(code, {
+			code,
+			amount: null,
+			percentage: null,
+			targetType: null,
+		});
+	}
+
+	return [...byCode.values()];
 }
 
 function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
@@ -315,14 +430,9 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 					zip: node.shippingAddress.zip ?? null,
 				}
 			: null,
-		shippingLine: node.shippingLine
-			? {
-					title: node.shippingLine.title,
-					price: node.shippingLine.originalPriceSet?.shopMoney.amount ?? null,
-					currencyCode:
-						node.shippingLine.originalPriceSet?.shopMoney.currencyCode ?? null,
-				}
-			: null,
+		shippingLine: mapShippingLine(node.shippingLine),
+		discountCodes: mapDiscountCodes(node),
+		totalDiscounts: node.totalDiscountsSet?.shopMoney.amount ?? null,
 		total: node.totalPriceSet?.shopMoney.amount ?? null,
 		refundedAmount: node.totalRefundedSet?.shopMoney.amount ?? null,
 		refunds: (node.refunds ?? [])

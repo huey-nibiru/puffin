@@ -222,6 +222,8 @@ export type TicketDetail = {
 	order: TicketOrderSummary;
 	/** Numeric Shopify order id used to fetch the live Admin API order. */
 	shopifyOrderId: string | null;
+	/** Shopify customer email used for the profile sidebar when no order is linked. */
+	shopifyCustomerEmail: string | null;
 	/** Live Shopify order for the matched ticket, already loaded on the server. */
 	shopifyOrder: import("./shopify-order").Order | null;
 	shopifyAdminUrl: string | null;

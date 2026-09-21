@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { findCustomerByEmail } from "@/lib/shopify/customers";
 import { findOrdersByEmail, getOrderById } from "@/lib/shopify/orders";
 import { shopifyAdminOrderUrl } from "./shopify-order";
 import { assertTicketEditor } from "./require-ticket-editor";
@@ -15,11 +16,23 @@ export type LinkTicketOrderResult =
 	| { ok: true }
 	| { ok: false; error: string };
 
+export type SearchedCustomer = {
+	email: string;
+	name: string | null;
+	found: boolean;
+};
+
 export type SearchOrdersByEmailResult =
-	| { ok: true; orders: CustomerRecentOrder[] }
+	| { ok: true; orders: CustomerRecentOrder[]; customer: SearchedCustomer }
 	| { ok: false; error: string };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeEmail(email: string | null | undefined): string | null {
+	const trimmed = email?.trim().toLowerCase() ?? "";
+	if (!trimmed || !EMAIL_PATTERN.test(trimmed)) return null;
+	return trimmed;
+}
 
 export async function searchOrdersByEmail(
 	email: string,
@@ -29,18 +42,31 @@ export async function searchOrdersByEmail(
 		throw new Error("Unauthorized");
 	}
 
-	const trimmed = email.trim().toLowerCase();
-	if (!trimmed || !EMAIL_PATTERN.test(trimmed)) {
+	const trimmed = normalizeEmail(email);
+	if (!trimmed) {
 		return { ok: false, error: "Enter a valid email." };
 	}
 
 	try {
-		const orders = await findOrdersByEmail(trimmed, {
-			first: 20,
-			detail: "history",
-		});
+		const [orders, shopifyCustomer] = await Promise.all([
+			findOrdersByEmail(trimmed, {
+				first: 20,
+				detail: "history",
+			}),
+			findCustomerByEmail(trimmed).catch(() => null),
+		]);
 		return {
 			ok: true,
+			customer: {
+				email: trimmed,
+				name:
+					[shopifyCustomer?.firstName, shopifyCustomer?.lastName]
+						.filter(Boolean)
+						.join(" ") ||
+					shopifyCustomer?.displayName ||
+					null,
+				found: Boolean(shopifyCustomer),
+			},
 			orders: orders.map((order) => {
 				const total = Number(order.total ?? 0);
 				return {
@@ -60,9 +86,76 @@ export async function searchOrdersByEmail(
 	}
 }
 
+export async function linkTicketCustomer(
+	ticketId: string,
+	customerEmail: string,
+): Promise<LinkTicketOrderResult> {
+	if (!ticketId) {
+		return { ok: false, error: "Ticket not found." };
+	}
+
+	const access = await assertTicketEditor(ticketId);
+	if (!access.ok) return access;
+
+	const nextEmail = normalizeEmail(customerEmail);
+	if (!nextEmail) {
+		return { ok: false, error: "Enter a valid email." };
+	}
+
+	const [ticket] = await db
+		.select({
+			id: tickets.id,
+			shopifyCustomerEmail: tickets.shopifyCustomerEmail,
+		})
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+
+	if (!ticket) {
+		return { ok: false, error: "Ticket not found." };
+	}
+
+	const previousEmail = ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? null;
+	if (previousEmail === nextEmail) {
+		revalidatePath("/main");
+		return { ok: true };
+	}
+
+	const now = new Date();
+	await db
+		.update(tickets)
+		.set({
+			shopifyCustomerEmail: nextEmail,
+			updatedAt: now,
+		})
+		.where(eq(tickets.id, ticketId));
+
+	await writeTicketRemark(
+		ticketId,
+		access.session.user.id,
+		`Linked customer profile ${nextEmail}.`,
+		now,
+	);
+	await db.insert(auditLog).values({
+		entityType: "ticket",
+		entityId: ticketId,
+		event: "ticket.customer_linked",
+		actorType: "user",
+		actorId: access.session.user.id,
+		metadata: {
+			shopifyCustomerEmail: nextEmail,
+			previousShopifyCustomerEmail: previousEmail,
+		},
+	});
+
+	revalidatePath("/main");
+	return { ok: true };
+}
+
 export async function linkTicketOrder(
 	ticketId: string,
 	orderId: string | null,
+	customerEmail?: string | null,
 ): Promise<LinkTicketOrderResult> {
 	if (!ticketId) {
 		return { ok: false, error: "Ticket not found." };
@@ -72,15 +165,21 @@ export async function linkTicketOrder(
 	if (!access.ok) return access;
 
 	const nextOrderId = orderId?.trim() || null;
+	let orderEmail: string | null = null;
 	if (nextOrderId) {
 		const order = await getOrderById(nextOrderId).catch(() => null);
 		if (!order) {
 			return { ok: false, error: "That Shopify order couldn't be found." };
 		}
+		orderEmail = normalizeEmail(order.email);
 	}
 
 	const [ticket] = await db
-		.select({ id: tickets.id, orderId: tickets.orderId })
+		.select({
+			id: tickets.id,
+			orderId: tickets.orderId,
+			shopifyCustomerEmail: tickets.shopifyCustomerEmail,
+		})
 		.from(tickets)
 		.where(eq(tickets.id, ticketId))
 		.limit(1);
@@ -88,7 +187,14 @@ export async function linkTicketOrder(
 	if (!ticket) {
 		return { ok: false, error: "Ticket not found." };
 	}
-	if ((ticket.orderId ?? null) === nextOrderId) {
+
+	const nextProfileEmail =
+		orderEmail ?? normalizeEmail(customerEmail) ?? ticket.shopifyCustomerEmail;
+	const orderUnchanged = (ticket.orderId ?? null) === nextOrderId;
+	const profileUnchanged =
+		(ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? null) ===
+		(nextProfileEmail?.trim().toLowerCase() ?? null);
+	if (orderUnchanged && profileUnchanged) {
 		revalidatePath("/main");
 		return { ok: true };
 	}
@@ -99,29 +205,51 @@ export async function linkTicketOrder(
 		.set({
 			orderId: nextOrderId,
 			orderMatchConfidence: nextOrderId ? "1.000" : null,
+			shopifyCustomerEmail: nextProfileEmail,
 			updatedAt: now,
 		})
 		.where(eq(tickets.id, ticketId));
 
-	await writeTicketRemark(
-		ticketId,
-		access.session.user.id,
-		nextOrderId
-			? `Linked Shopify order ${nextOrderId}.`
-			: "Removed the linked Shopify order.",
-		now,
-	);
-	await db.insert(auditLog).values({
-		entityType: "ticket",
-		entityId: ticketId,
-		event: nextOrderId ? "ticket.order_linked" : "ticket.order_unlinked",
-		actorType: "user",
-		actorId: access.session.user.id,
-		metadata: {
-			orderId: nextOrderId,
-			previousOrderId: ticket.orderId,
-		},
-	});
+	if (!orderUnchanged) {
+		await writeTicketRemark(
+			ticketId,
+			access.session.user.id,
+			nextOrderId
+				? `Linked Shopify order ${nextOrderId}.`
+				: "Removed the linked Shopify order.",
+			now,
+		);
+		await db.insert(auditLog).values({
+			entityType: "ticket",
+			entityId: ticketId,
+			event: nextOrderId ? "ticket.order_linked" : "ticket.order_unlinked",
+			actorType: "user",
+			actorId: access.session.user.id,
+			metadata: {
+				orderId: nextOrderId,
+				previousOrderId: ticket.orderId,
+				shopifyCustomerEmail: nextProfileEmail,
+			},
+		});
+	} else if (!profileUnchanged && nextProfileEmail) {
+		await writeTicketRemark(
+			ticketId,
+			access.session.user.id,
+			`Linked customer profile ${nextProfileEmail}.`,
+			now,
+		);
+		await db.insert(auditLog).values({
+			entityType: "ticket",
+			entityId: ticketId,
+			event: "ticket.customer_linked",
+			actorType: "user",
+			actorId: access.session.user.id,
+			metadata: {
+				shopifyCustomerEmail: nextProfileEmail,
+				previousShopifyCustomerEmail: ticket.shopifyCustomerEmail,
+			},
+		});
+	}
 
 	revalidatePath("/main");
 	return { ok: true };

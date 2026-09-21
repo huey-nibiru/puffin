@@ -190,6 +190,9 @@ export const tickets = pgTable(
 
 		customerEmail: varchar("customer_email", { length: 320 }).notNull(),
 		customerName: varchar("customer_name", { length: 255 }),
+		// Shopify customer used for the profile sidebar when the ticket
+		// sender doesn't match the store account (or no order is linked).
+		shopifyCustomerEmail: varchar("shopify_customer_email", { length: 320 }),
 
 		// Body of the originating email (emails.body_text), copied at
 		// promotion. Not the Gmail subject line — that stays on emails.

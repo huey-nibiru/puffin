@@ -69,6 +69,7 @@ type TicketMessagePanelProps = {
 	ticketStatus: TicketView;
 	gmailUrl: string | null;
 	shopifyOrderId: string | null;
+	shopifyCustomerEmail: string | null;
 	recentOrders: CustomerRecentOrder[];
 	backHref: string;
 };
@@ -88,6 +89,7 @@ export function TicketMessagePanel({
 	ticketStatus,
 	gmailUrl,
 	shopifyOrderId,
+	shopifyCustomerEmail,
 	recentOrders,
 	backHref,
 }: TicketMessagePanelProps) {
@@ -274,8 +276,19 @@ export function TicketMessagePanel({
 					</h1>
 				</div>
 				<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-					<TicketAssignment assignedTo={assignedTo} />
-					<TicketStatusMenu status={ticketStatus} />
+					<TicketAssignment
+						ticketId={ticketId}
+						assignedTo={assignedTo}
+						currentUserId={currentUserId}
+						currentUserRole={currentUserRole}
+						assignableUsers={assignableUsers}
+					/>
+					<TicketStatusMenu
+						ticketId={ticketId}
+						status={ticketStatus}
+						canEdit={canEdit}
+						assignedTo={assignedTo}
+					/>
 					<TicketOverflowMenu
 						ticketId={ticketId}
 						status={ticketStatus}
@@ -286,6 +299,7 @@ export function TicketMessagePanel({
 						canEdit={canEdit}
 						gmailUrl={gmailUrl}
 						shopifyOrderId={shopifyOrderId}
+						shopifyCustomerEmail={shopifyCustomerEmail}
 						customerEmail={customerEmail}
 						recentOrders={recentOrders}
 					/>
@@ -304,7 +318,7 @@ export function TicketMessagePanel({
 				<PaneTab
 					selected={pane === "messages"}
 					onSelect={() => setPane("messages")}>
-					Customer messages
+					Messages
 				</PaneTab>
 				<PaneTab
 					selected={pane === "remarks"}

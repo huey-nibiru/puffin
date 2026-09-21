@@ -29,6 +29,13 @@ export interface OrderFulfillment {
 	}>;
 }
 
+export interface OrderDiscountCode {
+	code: string;
+	amount: string | null;
+	percentage: number | null;
+	targetType: string | null;
+}
+
 /**
  * Shopify Order fields used by the Their Order card. Shaped like the
  * Admin API response so the UI can read `order.name`, `order.shippingLine`, etc.
@@ -50,7 +57,10 @@ export interface Order {
 	shippingLine: {
 		title: string;
 		originalPriceSet: MoneySet | null;
+		discountedPriceSet: MoneySet | null;
 	} | null;
+	discountCodes: OrderDiscountCode[];
+	totalDiscountsSet: MoneySet | null;
 	totalPriceSet: MoneySet | null;
 	fulfillments: OrderFulfillment[];
 	currencyCode: string;
@@ -59,6 +69,19 @@ export interface Order {
 	refundedAmount: string | null;
 	refunds: Array<{ createdAt: string; amount: number }>;
 	tags: string[];
+}
+
+function moneySet(
+	amount: string | null | undefined,
+	currencyCode: string | null,
+): MoneySet | null {
+	if (amount == null || amount === "") return null;
+	return {
+		shopMoney: {
+			amount,
+			currencyCode: currencyCode ?? undefined,
+		},
+	};
 }
 
 export function toOrder(order: ShopifyOrder): Order {
@@ -99,24 +122,19 @@ export function toOrder(order: ShopifyOrder): Order {
 		shippingLine: order.shippingLine
 			? {
 					title: order.shippingLine.title,
-					originalPriceSet: order.shippingLine.price
-						? {
-								shopMoney: {
-									amount: order.shippingLine.price,
-									currencyCode: order.shippingLine.currencyCode ?? undefined,
-								},
-							}
-						: null,
+					originalPriceSet: moneySet(
+						order.shippingLine.originalPrice ?? order.shippingLine.price,
+						order.shippingLine.currencyCode,
+					),
+					discountedPriceSet: moneySet(
+						order.shippingLine.discountedPrice ?? order.shippingLine.price,
+						order.shippingLine.currencyCode,
+					),
 				}
 			: null,
-		totalPriceSet: order.total
-			? {
-					shopMoney: {
-						amount: order.total,
-						currencyCode: order.currencyCode,
-					},
-				}
-			: null,
+		discountCodes: order.discountCodes ?? [],
+		totalDiscountsSet: moneySet(order.totalDiscounts, order.currencyCode),
+		totalPriceSet: moneySet(order.total, order.currencyCode),
 		fulfillments: order.fulfillments.map((fulfillment) => ({
 			deliveredAt: fulfillment.deliveredAt
 				? fulfillment.deliveredAt.toISOString()
@@ -204,6 +222,43 @@ export function lineItemTotal(item: OrderLineItem): number | null {
 	const unit = lineItemUnitPrice(item);
 	if (unit == null) return null;
 	return Math.round(unit * item.quantity * 100) / 100;
+}
+
+export function lineItemOriginalTotal(item: OrderLineItem): number | null {
+	const unit = lineItemUnitPrice(item);
+	if (unit == null) return null;
+	return Math.round(unit * item.quantity * 100) / 100;
+}
+
+export function shippingAmount(order: Order): number | null {
+	return parseMoneyAmount(
+		order.shippingLine?.discountedPriceSet?.shopMoney.amount ??
+			order.shippingLine?.originalPriceSet?.shopMoney.amount,
+	);
+}
+
+export function originalShippingAmount(order: Order): number | null {
+	return parseMoneyAmount(order.shippingLine?.originalPriceSet?.shopMoney.amount);
+}
+
+export function orderDiscountAmount(order: Order): number | null {
+	const amount = parseMoneyAmount(order.totalDiscountsSet?.shopMoney.amount);
+	if (amount == null || amount <= 0) return null;
+	return amount;
+}
+
+export function orderDiscountCodes(order: Order): string[] {
+	return (order.discountCodes ?? [])
+		.map((code) => code.code.trim())
+		.filter(Boolean);
+}
+
+export function orderDiscountLabel(order: Order): string | null {
+	const codes = orderDiscountCodes(order);
+	if (codes.length === 0) {
+		return orderDiscountAmount(order) != null ? "Discount" : null;
+	}
+	return codes.join(", ");
 }
 
 export function fulfillmentBadgeClass(status: string | null): string {
