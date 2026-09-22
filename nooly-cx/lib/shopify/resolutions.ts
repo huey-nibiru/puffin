@@ -96,33 +96,61 @@ function refundCreateMutation(idempotencyKey: string) {
   `;
 }
 
-const STANDARD_SHIPPING_FROM_ORDERS = `#graphql
-  query StandardShippingFromOrders {
-    orders(first: 25, sortKey: CREATED_AT, reverse: true) {
-      edges {
-        node {
-          shippingLine {
-            title
-            code
-            source
-          }
-        }
-      }
+const PREFERRED_REPLACEMENT_SHIPPING_TITLE = "Standard";
+
+const DRAFT_ORDER_CREATE = `#graphql
+  mutation CreateReplacementDraft($input: DraftOrderInput!) {
+    draftOrderCreate(input: $input) {
+      draftOrder { id }
+      userErrors { field message }
     }
   }
 `;
 
-const CREATE_REPLACEMENT = `#graphql
-  mutation CreateReplacementOrder(
-    $order: OrderCreateOrderInput!
-    $options: OrderCreateOptionsInput
-  ) {
-    orderCreate(order: $order, options: $options) {
-      order {
-        id
-        name
-        statusPageUrl
+const DRAFT_ORDER_CALCULATE = `#graphql
+  mutation CalculateReplacementDraft($input: DraftOrderInput!) {
+    draftOrderCalculate(input: $input) {
+      calculatedDraftOrder {
+        availableShippingRates {
+          handle
+          title
+          price { amount currencyCode }
+        }
       }
+      userErrors { field message }
+    }
+  }
+`;
+
+const DRAFT_ORDER_UPDATE = `#graphql
+  mutation UpdateReplacementDraft($id: ID!, $input: DraftOrderInput!) {
+    draftOrderUpdate(id: $id, input: $input) {
+      draftOrder { id }
+      userErrors { field message }
+    }
+  }
+`;
+
+const DRAFT_ORDER_COMPLETE = `#graphql
+  mutation CompleteReplacementDraft($id: ID!) {
+    draftOrderComplete(id: $id) {
+      draftOrder {
+        id
+        order {
+          id
+          name
+          statusPageUrl
+        }
+      }
+      userErrors { field message }
+    }
+  }
+`;
+
+const DRAFT_ORDER_DELETE = `#graphql
+  mutation DeleteReplacementDraft($input: DraftOrderDeleteInput!) {
+    draftOrderDelete(input: $input) {
+      deletedId
       userErrors { field message }
     }
   }
@@ -238,6 +266,51 @@ export type CancelledOrder = {
 type MoneySet = { shopMoney: { amount: string; currencyCode?: string } };
 
 type UserError = { field?: string[] | null; message: string };
+
+type ShippingRateOption = {
+	handle: string;
+	title: string;
+	price: { amount: string; currencyCode: string };
+};
+
+type DraftMailingAddress = NonNullable<ReturnType<typeof mailingAddressInput>>;
+
+type DraftLineItem =
+	| { variantId: string; quantity: number }
+	| {
+			title: string;
+			quantity: number;
+			sku: string | null;
+			originalUnitPriceWithCurrency: { amount: string; currencyCode: string };
+			requiresShipping: boolean;
+			taxable: boolean;
+	  };
+
+type DraftOrderInputPayload = {
+	email?: string;
+	phone?: string;
+	note: string;
+	tags: string[];
+	acceptAutomaticDiscounts: boolean;
+	presentmentCurrencyCode: string;
+	appliedDiscount: {
+		title: string;
+		description: string;
+		value: number;
+		valueType: "PERCENTAGE";
+	};
+	customAttributes: Array<{ key: string; value: string }>;
+	metafields: Array<{
+		namespace: string;
+		key: string;
+		type: string;
+		value: string;
+	}>;
+	lineItems: DraftLineItem[];
+	shippingAddress: DraftMailingAddress;
+	billingAddress: DraftMailingAddress;
+	purchasingEntity?: { customerId: string };
+};
 
 type ResolutionOrderNode = {
 	id: string;
@@ -477,105 +550,69 @@ export async function createReplacementOrder(input: {
 
 	const lineItems = items.map((item) => {
 		const quantity = Math.max(1, item.quantity);
-		const priceSet = {
-			shopMoney: {
-				amount: moneyString(parseAmount(item.price) ?? 0),
-				currencyCode: input.order.currencyCode,
-			},
-		};
 		if (item.variantId) {
-			return {
-				variantId: item.variantId,
-				quantity,
-				priceSet,
-				requiresShipping: true,
-				taxable: false,
-			};
+			return { variantId: item.variantId, quantity };
 		}
 		return {
 			title: item.title?.trim() || item.name.trim() || "Replacement item",
 			quantity,
 			sku: item.sku,
-			priceSet,
+			originalUnitPriceWithCurrency: {
+				amount: moneyString(parseAmount(item.price) ?? 0),
+				currencyCode: input.order.currencyCode,
+			},
 			requiresShipping: true,
 			taxable: false,
 		};
 	});
 
-	const customer = input.order.customerId
-		? { toAssociate: { id: input.order.customerId } }
-		: input.order.email
-			? { toUpsert: { email: input.order.email } }
-			: undefined;
-	const shipping = await resolveStandardShipping(input.order.shippingMethod);
-
-	const data = await shopifyGraphQL<{
-		orderCreate: {
-			order: {
-				id: string;
-				name: string;
-				statusPageUrl: string | null;
-			} | null;
-			userErrors: UserError[];
-		};
-	}>(CREATE_REPLACEMENT, {
-		order: {
-			email: input.order.email,
-			phone: input.order.shippingAddress?.phone,
-			note: input.note,
-			tags: ["replacement"],
-			financialStatus: "PAID",
-			currency: input.order.currencyCode,
-			taxesIncluded: true,
-			customAttributes: [
-				{ key: "replacement_for", value: input.order.name },
-			],
-			// Complimentary: 100% off. Shopify rejects SALE transactions of $0.
-			discountCode: {
-				itemPercentageDiscountCode: {
-					code: "REPLACEMENT",
-					percentage: 100,
-				},
+	const email = input.order.email?.trim() || undefined;
+	const phone = input.order.shippingAddress?.phone?.trim() || undefined;
+	const draftInput: DraftOrderInputPayload = {
+		...(email ? { email } : {}),
+		...(phone ? { phone } : {}),
+		note: input.note,
+		tags: ["replacement"],
+		acceptAutomaticDiscounts: false,
+		presentmentCurrencyCode: input.order.currencyCode,
+		appliedDiscount: {
+			title: "REPLACEMENT",
+			description: "Complimentary replacement",
+			value: 100,
+			valueType: "PERCENTAGE",
+		},
+		customAttributes: [{ key: "replacement_for", value: input.order.name }],
+		metafields: [
+			{
+				namespace: "nooly",
+				key: "replacement_for",
+				type: "single_line_text_field",
+				value: input.order.name,
 			},
-			lineItems,
-			shippingLines: [
-				{
-					title: shipping.title,
-					code: shipping.code,
-					source: shipping.source,
-					priceSet: {
-						shopMoney: {
-							amount: "0.00",
-							currencyCode: input.order.currencyCode,
-						},
-					},
-				},
-			],
-			shippingAddress: address,
-			billingAddress: address,
-			...(customer ? { customer } : {}),
-		},
-		options: {
-			inventoryBehaviour: "DECREMENT_IGNORING_POLICY",
-			sendReceipt: true,
-			sendFulfillmentReceipt: false,
-		},
-	});
-
-	throwIfUserErrors(
-		data.orderCreate.userErrors,
-		"Couldn't issue this replacement",
-	);
-	const created = data.orderCreate.order;
-	if (!created) {
-		throw new Error("Shopify did not return a replacement order.");
-	}
-
-	return {
-		orderId: created.id,
-		orderName: created.name,
-		statusPageUrl: created.statusPageUrl,
+		],
+		lineItems,
+		shippingAddress: address,
+		billingAddress: address,
+		...(input.order.customerId
+			? { purchasingEntity: { customerId: input.order.customerId } }
+			: {}),
 	};
+
+	let draftId: string | null = null;
+	try {
+		draftId = await createReplacementDraft(draftInput);
+		const rates = await calculateReplacementShippingRates(draftInput);
+		await updateReplacementDraftShipping(
+			draftId,
+			shippingLineFromRates(rates, input.order.currencyCode),
+		);
+		return await completeReplacementDraft(draftId);
+	} catch (error) {
+		if (draftId) {
+			await deleteReplacementDraftQuietly(draftId);
+		}
+		throw error;
+	}
 }
 
 export async function cancelShopifyOrder(input: {
@@ -667,15 +704,6 @@ function sleep(ms: number) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const STANDARD_SHIPPING: ResolutionShippingMethod = {
-	title: "Standard",
-	code: "Standard",
-	source: "shopify",
-};
-
-let cachedStandardShipping: ResolutionShippingMethod | null = null;
-let standardShippingInflight: Promise<ResolutionShippingMethod> | null = null;
-
 function mapShippingMethod(
 	line:
 		| {
@@ -695,71 +723,166 @@ function mapShippingMethod(
 	};
 }
 
-function isShopifyStandardShipping(
-	method: ResolutionShippingMethod | null,
-): method is ResolutionShippingMethod {
-	if (!method) return false;
-	const label = `${method.code ?? ""} ${method.title}`.toLowerCase();
-	if (!/\bstandard\b/.test(label)) return false;
-	if (/\bpump\b|\btiktok\b|\bseller\b/.test(label)) return false;
-	return (method.source ?? "shopify").toLowerCase() === "shopify";
+async function createReplacementDraft(
+	input: DraftOrderInputPayload,
+): Promise<string> {
+	const data = await shopifyGraphQL<{
+		draftOrderCreate: {
+			draftOrder: { id: string } | null;
+			userErrors: UserError[];
+		};
+	}>(DRAFT_ORDER_CREATE, { input });
+	throwIfUserErrors(
+		data.draftOrderCreate.userErrors,
+		"Couldn't issue this replacement",
+	);
+	const id = data.draftOrderCreate.draftOrder?.id;
+	if (!id) {
+		throw new Error("Shopify did not return a replacement draft.");
+	}
+	return id;
 }
 
-async function resolveStandardShipping(
-	fromOrder: ResolutionShippingMethod | null,
-): Promise<ResolutionShippingMethod> {
-	if (isShopifyStandardShipping(fromOrder)) {
+async function calculateReplacementShippingRates(
+	input: DraftOrderInputPayload,
+): Promise<ShippingRateOption[]> {
+	const withDiscount = await requestAvailableShippingRates(input, true);
+	if (withDiscount.length > 0) return withDiscount;
+	return requestAvailableShippingRates(input, false);
+}
+
+async function requestAvailableShippingRates(
+	input: DraftOrderInputPayload,
+	includeDiscount: boolean,
+): Promise<ShippingRateOption[]> {
+	const data = await shopifyGraphQL<{
+		draftOrderCalculate: {
+			calculatedDraftOrder: {
+				availableShippingRates: ShippingRateOption[];
+			} | null;
+			userErrors: UserError[];
+		};
+	}>(DRAFT_ORDER_CALCULATE, {
+		input: {
+			lineItems: input.lineItems,
+			shippingAddress: input.shippingAddress,
+			billingAddress: input.billingAddress,
+			presentmentCurrencyCode: input.presentmentCurrencyCode,
+			acceptAutomaticDiscounts: false,
+			...(includeDiscount ? { appliedDiscount: input.appliedDiscount } : {}),
+			...(input.email ? { email: input.email } : {}),
+			...(input.phone ? { phone: input.phone } : {}),
+			...(input.purchasingEntity
+				? { purchasingEntity: input.purchasingEntity }
+				: {}),
+		},
+	});
+	throwIfUserErrors(
+		data.draftOrderCalculate.userErrors,
+		"Couldn't calculate shipping for this replacement",
+	);
+	return data.draftOrderCalculate.calculatedDraftOrder?.availableShippingRates ?? [];
+}
+
+function shippingLineFromRates(
+	rates: ShippingRateOption[],
+	currencyCode: string,
+): { shippingRateHandle: string; priceWithCurrency?: { amount: string; currencyCode: string } } {
+	if (rates.length === 0) {
+		throw new Error(
+			"Shopify didn't return shipping rates for this replacement. The draft needs a shipping address and line items.",
+		);
+	}
+
+	const chosen =
+		rates.find(
+			(rate) => rate.title.trim() === PREFERRED_REPLACEMENT_SHIPPING_TITLE,
+		) ?? rates[0]!;
+
+	const price = parseAmount(chosen.price.amount) ?? 0;
+	if (price > 0) {
 		return {
-			title: fromOrder.title,
-			code: fromOrder.code ?? "Standard",
-			source: fromOrder.source ?? "shopify",
+			shippingRateHandle: chosen.handle,
+			priceWithCurrency: { amount: "0.00", currencyCode },
 		};
 	}
-
-	if (cachedStandardShipping) return cachedStandardShipping;
-	if (!standardShippingInflight) {
-		standardShippingInflight = lookupStandardShipping()
-			.then((method) => {
-				cachedStandardShipping = method;
-				return method;
-			})
-			.finally(() => {
-				standardShippingInflight = null;
-			});
-	}
-	return standardShippingInflight;
+	return { shippingRateHandle: chosen.handle };
 }
 
-async function lookupStandardShipping(): Promise<ResolutionShippingMethod> {
-	try {
-		const data = await shopifyGraphQL<{
-			orders: {
-				edges: Array<{
-					node: {
-						shippingLine: {
-							title?: string | null;
-							code?: string | null;
-							source?: string | null;
-						} | null;
-					};
-				}>;
-			};
-		}>(STANDARD_SHIPPING_FROM_ORDERS);
-
-		for (const edge of data.orders.edges) {
-			const method = mapShippingMethod(edge.node.shippingLine);
-			if (isShopifyStandardShipping(method)) {
-				return {
-					title: method.title,
-					code: method.code ?? "Standard",
-					source: method.source ?? "shopify",
-				};
-			}
-		}
-	} catch (error) {
-		console.error("[lookupStandardShipping] failed:", error);
+async function updateReplacementDraftShipping(
+	draftId: string,
+	shippingLine: {
+		shippingRateHandle: string;
+		priceWithCurrency?: { amount: string; currencyCode: string };
+	},
+): Promise<void> {
+	const data = await shopifyGraphQL<{
+		draftOrderUpdate: {
+			draftOrder: { id: string } | null;
+			userErrors: UserError[];
+		};
+	}>(DRAFT_ORDER_UPDATE, {
+		id: draftId,
+		input: { shippingLine },
+	});
+	throwIfUserErrors(
+		data.draftOrderUpdate.userErrors,
+		"Couldn't set shipping on this replacement",
+	);
+	if (!data.draftOrderUpdate.draftOrder) {
+		throw new Error("Shopify did not update the replacement draft.");
 	}
-	return STANDARD_SHIPPING;
+}
+
+async function completeReplacementDraft(
+	draftId: string,
+): Promise<IssuedReplacement> {
+	// Completing a draft reserves inventory (unlike orderCreate's
+	// DECREMENT_IGNORING_POLICY). Do not pass sourceName — it would
+	// re-attribute the order away from the Draft Orders channel.
+	const data = await shopifyGraphQL<{
+		draftOrderComplete: {
+			draftOrder: {
+				id: string;
+				order: {
+					id: string;
+					name: string;
+					statusPageUrl: string | null;
+				} | null;
+			} | null;
+			userErrors: UserError[];
+		};
+	}>(DRAFT_ORDER_COMPLETE, { id: draftId });
+	throwIfUserErrors(
+		data.draftOrderComplete.userErrors,
+		"Couldn't complete this replacement",
+	);
+	const order = data.draftOrderComplete.draftOrder?.order;
+	if (!order) {
+		throw new Error("Shopify did not return a replacement order.");
+	}
+	return {
+		orderId: order.id,
+		orderName: order.name,
+		statusPageUrl: order.statusPageUrl,
+	};
+}
+
+async function deleteReplacementDraftQuietly(draftId: string): Promise<void> {
+	try {
+		await shopifyGraphQL<{
+			draftOrderDelete: {
+				deletedId: string | null;
+				userErrors: UserError[];
+			};
+		}>(DRAFT_ORDER_DELETE, { input: { id: draftId } });
+	} catch (error) {
+		console.error(
+			"[createReplacementOrder] leftover draft could not be deleted:",
+			draftId,
+			error,
+		);
+	}
 }
 
 function selectedItems(
