@@ -1,4 +1,5 @@
 import type { gmail_v1 } from "googleapis";
+import { omitPreviousMessageTimestamp, stripQuotedHtml } from "./strip-quoted";
 
 export type ParsedInboundEmail = {
 	gmailMessageId: string;
@@ -114,8 +115,8 @@ export function parseGmailMessage(
 		fromName: name,
 		toEmail,
 		subject: getHeader(headers, "Subject") ?? null,
-		bodyText: text,
-		bodyHtml: html,
+		bodyText: text == null ? null : omitPreviousMessageTimestamp(text),
+		bodyHtml: html == null ? null : stripQuotedHtml(html),
 		receivedAt: parseReceivedAt(message),
 	};
 }

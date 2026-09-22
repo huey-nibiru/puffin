@@ -2,6 +2,8 @@
  * Formatting helpers shared by the queue list and detail panel.
  */
 
+import { findPreviousMessageHeader } from "@/lib/gmail/strip-quoted";
+
 /**
  * Compact "waiting since" label used in the queue list and detail header,
  * e.g. "3d", "6h", "30m". Falls back to "now" for anything under a minute.
@@ -142,6 +144,11 @@ export function getLatestMessage(body: string | null | undefined): string {
 		if (match && match.index !== undefined && match.index < cutIndex) {
 			cutIndex = match.index;
 		}
+	}
+
+	const previousHeader = findPreviousMessageHeader(body);
+	if (previousHeader && previousHeader.start < cutIndex) {
+		cutIndex = previousHeader.start;
 	}
 
 	let latest = body.slice(0, cutIndex).trimEnd();

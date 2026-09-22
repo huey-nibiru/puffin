@@ -30,6 +30,7 @@ import {
 	isSyntheticGmailThreadId,
 	SUPPORT_FROM_EMAIL,
 } from "@/lib/gmail/send-reply";
+import { omitPreviousMessageTimestamp, stripQuotedHtml } from "@/lib/gmail/strip-quoted";
 import { syncGmailThread } from "@/lib/gmail/sync-thread";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
@@ -89,10 +90,11 @@ const NOOLY_WROTE_HEADER =
 	/^On .+ Nooly Syrup\s*<hello@drinknooly\.com>\s*wrote:\s*$/im;
 
 function stripQuotedReplyLines(body: string): string {
-	const headerMatch = NOOLY_WROTE_HEADER.exec(body);
+	const withoutTimestamp = omitPreviousMessageTimestamp(body);
+	const headerMatch = NOOLY_WROTE_HEADER.exec(withoutTimestamp);
 	const withoutNoolyQuote = headerMatch
-		? body.slice(0, headerMatch.index)
-		: body;
+		? withoutTimestamp.slice(0, headerMatch.index)
+		: withoutTimestamp;
 	return withoutNoolyQuote
 		.split(/\r?\n/)
 		.filter((line) => !line.trimStart().startsWith(">"))
@@ -1634,14 +1636,6 @@ export const getTicketDetail = cache(async (
 		escalateToUserId,
 	});
 });
-
-function stripQuotedHtml(html: string): string {
-	return html
-		.replace(/<div class="gmail_quote_container"[\s\S]*$/i, "")
-		.replace(/<div class="gmail_quote"[\s\S]*$/i, "")
-		.replace(/<blockquote[\s\S]*$/i, "")
-		.trim();
-}
 
 async function toThreadMessages(
 	inboundEmails: {
