@@ -70,6 +70,14 @@ const SUGGESTED_REFUND = `#graphql
           parentTransaction { id }
         }
       }
+      transactions(first: 50) {
+        id
+        kind
+        status
+        gateway
+        amountSet { shopMoney { amount currencyCode } }
+        parentTransaction { id }
+      }
     }
   }
 `;
@@ -353,7 +361,10 @@ export async function refundSelectedItems(input: {
 	note: string;
 	idempotencyKey: string;
 }): Promise<IssuedRefund> {
-	const items = selectedItems(input.order, input.itemIndexes);
+	const items =
+		input.itemIndexes.length === 0
+			? []
+			: selectedItems(input.order, input.itemIndexes);
 	if (items.some((item) => !item.id)) {
 		throw new Error(
 			"This order is missing line item IDs, so a refund can't be issued.",
@@ -367,7 +378,8 @@ export async function refundSelectedItems(input: {
 			restockType: "NO_RESTOCK",
 		}));
 
-	if (refundLineItems.length === 0) {
+	const moneyOnly = refundLineItems.length === 0;
+	if (moneyOnly && items.length > 0) {
 		throw new Error("None of the selected items can still be refunded.");
 	}
 
@@ -380,8 +392,10 @@ export async function refundSelectedItems(input: {
 	const suggestedTotal = parseAmount(suggested.amountSet?.shopMoney.amount);
 	// Shopify's suggested refund already applies order discounts. When the
 	// agent unselects the discount, refund original item prices (a discrepancy).
+	// Money-only refunds (custom amount, no line items) also need the requested
+	// dollar amount rather than Shopify's $0 suggested total.
 	const targetAmount =
-		input.includeDiscount === false
+		moneyOnly || input.includeDiscount === false
 			? Math.max(0, Math.round(input.amount * 100) / 100)
 			: clampAmount(input.amount, suggestedTotal ?? input.amount);
 	if (targetAmount <= 0) {
@@ -398,7 +412,8 @@ export async function refundSelectedItems(input: {
 		targetAmount,
 	);
 	const hasDiscrepancy =
-		suggestedTotal != null && Math.abs(suggestedTotal - targetAmount) > 0.009;
+		suggestedTotal == null ||
+		Math.abs(suggestedTotal - targetAmount) > 0.009;
 	if (hasDiscrepancy && transactions.length === 0) {
 		throw new Error(
 			"This order has no refundable payment to apply a custom amount to.",
@@ -418,7 +433,7 @@ export async function refundSelectedItems(input: {
 			orderId: input.order.gid,
 			note: input.note,
 			notify: false,
-			refundLineItems,
+			...(refundLineItems.length > 0 ? { refundLineItems } : {}),
 			...(shippingAmount != null && shippingAmount > 0
 				? { shipping: { amount: moneyString(shippingAmount) } }
 				: {}),
@@ -785,6 +800,14 @@ async function suggestedRefund(input: {
 						parentTransaction: { id: string } | null;
 					}> | null;
 				} | null;
+				transactions: Array<{
+					id: string;
+					kind: string | null;
+					status: string | null;
+					gateway: string | null;
+					amountSet: MoneySet | null;
+					parentTransaction: { id: string } | null;
+				}> | null;
 			} | null;
 		}>(SUGGESTED_REFUND, {
 			id: input.orderGid,
@@ -792,13 +815,26 @@ async function suggestedRefund(input: {
 			refundShipping: input.refundShipping,
 		});
 
-		return (
-			data.order?.suggestedRefund ?? {
-				amountSet: null,
-				shipping: null,
-				suggestedTransactions: [],
-			}
-		);
+		const suggested = data.order?.suggestedRefund ?? {
+			amountSet: null,
+			shipping: null,
+			suggestedTransactions: [],
+		};
+		const suggestedTransactions = suggested.suggestedTransactions ?? [];
+		if (
+			suggestedTransactions.some(
+				(txn) => txn.parentTransaction?.id && txn.gateway,
+			)
+		) {
+			return { ...suggested, suggestedTransactions };
+		}
+
+		return {
+			...suggested,
+			suggestedTransactions: refundableParentTransactions(
+				data.order?.transactions ?? [],
+			),
+		};
 	} catch (error) {
 		console.error("[suggestedRefund] lookup failed:", error);
 		return {
@@ -807,6 +843,37 @@ async function suggestedRefund(input: {
 			suggestedTransactions: [],
 		};
 	}
+}
+
+function refundableParentTransactions(
+	transactions: Array<{
+		id: string;
+		kind: string | null;
+		status: string | null;
+		gateway: string | null;
+		amountSet: MoneySet | null;
+		parentTransaction: { id: string } | null;
+	}>,
+): Array<{
+	gateway: string | null;
+	kind: string | null;
+	amountSet: MoneySet | null;
+	parentTransaction: { id: string } | null;
+}> {
+	return transactions
+		.filter(
+			(txn) =>
+				(txn.kind === "SALE" || txn.kind === "CAPTURE") &&
+				txn.status === "SUCCESS" &&
+				Boolean(txn.gateway) &&
+				Boolean(txn.id),
+		)
+		.map((txn) => ({
+			gateway: txn.gateway,
+			kind: "REFUND",
+			amountSet: txn.amountSet,
+			parentTransaction: { id: txn.id },
+		}));
 }
 
 function allocateTransactions(
@@ -854,6 +921,18 @@ function allocateTransactions(
 			amount: moneyString(cents / 100),
 		});
 		remainingCents -= cents;
+	}
+
+	if (allocated.length === 0 && usable.length > 0 && remainingCents > 0) {
+		const txn = usable[0]!;
+		allocated.push({
+			orderId: orderGid,
+			parentId: txn.parentTransaction!.id,
+			kind: "REFUND",
+			gateway: txn.gateway!,
+			amount: moneyString(remainingCents / 100),
+		});
+		remainingCents = 0;
 	}
 
 	if (remainingCents > 0 && allocated.length > 0) {

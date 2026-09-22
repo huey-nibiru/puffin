@@ -1071,7 +1071,9 @@ async function executeShopifyResolution(
 
 	const visibleCount = visibleResolutionItems(order).length;
 	if (actionType === "issue_refund") {
-		const indexes = parseStoredIndexes(payload.refundItemIndexes, visibleCount);
+		const indexes = parseStoredIndexes(payload.refundItemIndexes, visibleCount, {
+			allowEmpty: true,
+		});
 		const amount =
 			typeof payload.refundAmount === "number"
 				? payload.refundAmount
@@ -1223,7 +1225,11 @@ async function resolveTicketCustomerEmail(
 	);
 }
 
-function parseStoredIndexes(raw: unknown, itemCount: number): number[] {
+function parseStoredIndexes(
+	raw: unknown,
+	itemCount: number,
+	options?: { allowEmpty?: boolean },
+): number[] {
 	if (!Array.isArray(raw)) {
 		return Array.from({ length: itemCount }, (_, index) => index);
 	}
@@ -1238,7 +1244,7 @@ function parseStoredIndexes(raw: unknown, itemCount: number): number[] {
 			),
 		),
 	].sort((a, b) => a - b);
-	if (indexes.length === 0) {
+	if (indexes.length === 0 && !options?.allowEmpty) {
 		throw new Error("Select at least one item.");
 	}
 	return indexes;

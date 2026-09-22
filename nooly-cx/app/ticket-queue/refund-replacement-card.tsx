@@ -39,6 +39,7 @@ type RefundReplacementCardProps = {
 	ticketId: string;
 	actionId: string | null;
 	selectedActionType: ActionType | null;
+	refundAmount: number | null;
 	refundItemIndexes: number[] | null;
 	replacementItemIndexes: number[] | null;
 	orderId: string | null;
@@ -54,6 +55,7 @@ export function RefundReplacementCard({
 	ticketId,
 	actionId,
 	selectedActionType,
+	refundAmount: storedRefundAmount,
 	refundItemIndexes,
 	replacementItemIndexes,
 	orderId,
@@ -160,11 +162,43 @@ export function RefundReplacementCard({
 	]);
 
 	useEffect(() => {
-		setCustomAmountOpen(false);
 		setMenuOpen(false);
 		setStatus("idle");
 		setStatusMessage(null);
-	}, [ticketId, actionId, mode]);
+		if (mode !== "refund" || storedRefundAmount == null) {
+			setCustomAmountOpen(false);
+			setCustomAmountText("");
+			return;
+		}
+		const stored =
+			indexesFromStored(
+				refundItemIndexes,
+				refundableItems.map(({ index }) => index),
+			);
+		const items = stored.reduce((sum, index) => {
+			const item = lineItems[index];
+			return item ? sum + (lineItemTotal(item) ?? 0) : sum;
+		}, 0);
+		const shipping =
+			storedIncludeShipping !== false && hasShipping
+				? (shippingAmount ?? 0)
+				: 0;
+		const computed = roundToCents(items + shipping);
+		const isCustom = Math.abs(storedRefundAmount - computed) > 0.009;
+		setCustomAmountOpen(isCustom);
+		setCustomAmountText(isCustom ? storedRefundAmount.toFixed(2) : "");
+	}, [
+		ticketId,
+		actionId,
+		mode,
+		storedRefundAmount,
+		refundItemIndexes,
+		refundableItems,
+		lineItems,
+		storedIncludeShipping,
+		hasShipping,
+		shippingAmount,
+	]);
 
 	useEffect(() => {
 		setIncludeShipping(storedIncludeShipping !== false);
@@ -197,8 +231,7 @@ export function RefundReplacementCard({
 		Boolean(orderId) &&
 		Boolean(order) &&
 		!isPending &&
-		selectedIndexes.length > 0 &&
-		(mode === "replace" || refundTotal > 0);
+		(mode === "replace" ? selectedIndexes.length > 0 : refundTotal > 0);
 
 	function switchMode(next: Mode) {
 		if (mode === next) return;
@@ -215,6 +248,7 @@ export function RefundReplacementCard({
 	function persistSelection(
 		nextIndexes: number[],
 		nextIncludeShipping = includeShipping,
+		options?: { keepCustom?: boolean },
 	) {
 		if (!actionId || !canEdit) return;
 		const needed = mode === "refund" ? "issue_refund" : "issue_replacement";
@@ -230,10 +264,14 @@ export function RefundReplacementCard({
 			}, 0);
 			const shipping =
 				nextIncludeShipping && hasShipping ? (shippingAmount ?? 0) : 0;
+			const keepCustom = options?.keepCustom ?? customAmountOpen;
+			const parsedCustom = keepCustom
+				? parseAmountText(customAmountText)
+				: null;
 			await updateRefundItems(ticketId, actionId, nextIndexes, {
 				includeShipping: nextIncludeShipping,
 				includeDiscount: true,
-				amount: roundToCents(items + shipping),
+				amount: parsedCustom ?? roundToCents(items + shipping),
 			});
 		});
 	}
@@ -244,7 +282,6 @@ export function RefundReplacementCard({
 			? selectedIndexes.filter((value) => value !== index)
 			: [...selectedIndexes, index].sort((a, b) => a - b);
 		setSelectedIndexes(next);
-		setCustomAmountOpen(false);
 		persistSelection(next);
 	}
 
@@ -252,7 +289,6 @@ export function RefundReplacementCard({
 		if (!canEdit || !hasShipping) return;
 		const next = !includeShipping;
 		setIncludeShipping(next);
-		setCustomAmountOpen(false);
 		persistSelection(selectedIndexes, next);
 	}
 
@@ -348,9 +384,11 @@ export function RefundReplacementCard({
 					</p>
 					<p className="mt-0.5 text-[13px] leading-snug text-zinc-500">
 						{mode === "refund"
-							? hasDiscount
-								? `Refund the checked items to ${firstName}'s original payment method, including ${discountLabel}.`
-								: `Refund the checked items to ${firstName}'s original payment method.`
+							? customAmountOpen && selectedIndexes.length === 0
+								? `Refund a custom amount to ${firstName}'s original payment method.`
+								: hasDiscount
+									? `Refund the checked items to ${firstName}'s original payment method, including ${discountLabel}.`
+									: `Refund the checked items to ${firstName}'s original payment method.`
 							: `Send replacements of the checked items to ${firstName}.`}
 					</p>
 				</div>
@@ -457,11 +495,13 @@ export function RefundReplacementCard({
 							<div className="flex items-center justify-between gap-3 text-[13px]">
 								<span className="text-zinc-500">
 									{mode === "refund"
-										? refundSummaryLabel(
-												selectedIndexes.length,
-												includeShipping && hasShipping,
-												hasDiscount ? discountLabel : null,
-											)
+										? customAmountOpen
+											? "Custom amount"
+											: refundSummaryLabel(
+													selectedIndexes.length,
+													includeShipping && hasShipping,
+													hasDiscount ? discountLabel : null,
+												)
 										: replaceSummaryLabel(selectedIndexes.length)}
 								</span>
 								{mode === "refund" && (
@@ -582,7 +622,11 @@ export function RefundReplacementCard({
 												visibleItems.map(({ index }) => index),
 											);
 											setCustomAmountOpen(false);
-											persistSelection(visibleItems.map(({ index }) => index));
+											persistSelection(
+												visibleItems.map(({ index }) => index),
+												includeShipping,
+												{ keepCustom: false },
+											);
 											setMenuOpen(false);
 										}}>
 										Select all
@@ -594,7 +638,9 @@ export function RefundReplacementCard({
 										onClick={() => {
 											setSelectedIndexes([]);
 											setCustomAmountOpen(false);
-											persistSelection([]);
+											persistSelection([], includeShipping, {
+												keepCustom: false,
+											});
 											setMenuOpen(false);
 										}}>
 										Deselect all

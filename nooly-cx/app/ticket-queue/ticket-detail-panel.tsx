@@ -119,6 +119,7 @@ export function TicketDetailPanel({
 							ticketId={ticket.id}
 							actionId={ticket.actionId}
 							selectedActionType={ticket.selectedActionType}
+							refundAmount={ticket.refundAmount}
 							refundItemIndexes={ticket.refundItemIndexes}
 							replacementItemIndexes={ticket.replacementItemIndexes}
 							includeShipping={ticket.includeShipping}
