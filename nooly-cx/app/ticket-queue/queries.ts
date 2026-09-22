@@ -30,6 +30,7 @@ import {
 	isSyntheticGmailThreadId,
 	SUPPORT_FROM_EMAIL,
 } from "@/lib/gmail/send-reply";
+import { syncGmailThread } from "@/lib/gmail/sync-thread";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
@@ -1391,6 +1392,25 @@ const loadTicketRecord = cache(async (ticketId: string) => {
 type TicketRecord = NonNullable<Awaited<ReturnType<typeof loadTicketRecord>>>;
 
 const loadTicketThreadData = cache(async (ticketId: string) => {
+	const [meta] = await db
+		.select({
+			gmailThreadId: tickets.gmailThreadId,
+			status: tickets.status,
+		})
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	if (!meta) return null;
+
+	if (
+		meta.gmailThreadId &&
+		!isSyntheticGmailThreadId(meta.gmailThreadId) &&
+		meta.status !== "spam" &&
+		meta.status !== "trash"
+	) {
+		await syncGmailThread(meta.gmailThreadId, { force: true });
+	}
+
 	const ticket = await loadTicketRecord(ticketId);
 	if (!ticket) return null;
 
@@ -1538,7 +1558,7 @@ async function assembleTicketDetail(
 	};
 }
 
-/** DB + attachments only — safe to stream the conversation pane immediately. */
+/** Syncs the Gmail thread, then returns the full agent/customer conversation. */
 export const getTicketThread = cache(async (
 	ticketId: string,
 ): Promise<TicketDetail | null> => {

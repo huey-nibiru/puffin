@@ -19,16 +19,21 @@ export type SyncGmailThreadResult = {
  */
 export async function syncGmailThread(
 	threadId: string,
+	options?: { force?: boolean },
 ): Promise<SyncGmailThreadResult> {
 	if (!threadId || isSyntheticGmailThreadId(threadId)) {
 		return { ingested: 0, errors: [] };
 	}
 
-	if (threadSyncCache.peek(threadId)) {
+	if (!options?.force && threadSyncCache.peek(threadId)) {
 		return { ingested: 0, errors: [] };
 	}
 
-	return threadSyncCache.get(threadId, () => syncGmailThreadNow(threadId));
+	return threadSyncCache.get(
+		threadId,
+		() => syncGmailThreadNow(threadId),
+		options?.force ? { bust: true } : undefined,
+	);
 }
 
 async function syncGmailThreadNow(
