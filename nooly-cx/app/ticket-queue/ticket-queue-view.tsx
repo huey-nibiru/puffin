@@ -15,6 +15,7 @@ type TicketQueueViewProps = {
 	selectedTicketId?: string;
 	view?: QueueView;
 	sort?: QueueSort;
+	search?: string;
 };
 
 /**
@@ -24,6 +25,7 @@ export function TicketQueueView({
 	selectedTicketId,
 	view = "open",
 	sort = "newest",
+	search = "",
 }: TicketQueueViewProps) {
 	return (
 		<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -34,6 +36,7 @@ export function TicketQueueView({
 						selectedTicketId={selectedTicketId}
 						view={view}
 						sort={sort}
+						search={search}
 					/>
 				</Suspense>
 				{selectedTicketId ? (
@@ -42,6 +45,7 @@ export function TicketQueueView({
 							ticketId={selectedTicketId}
 							view={view}
 							sort={sort}
+							search={search}
 						/>
 					</Suspense>
 				) : (
@@ -92,9 +96,13 @@ function DetailPanelFallback() {
 	);
 }
 
-function queueHref(view: QueueView, sort: QueueSort) {
+function queueHref(view: QueueView, sort: QueueSort, search?: string) {
 	const params = new URLSearchParams();
-	params.set("view", view);
+	if (search) {
+		params.set("q", search);
+	} else {
+		params.set("view", view);
+	}
 	if (sort !== "newest") params.set("sort", sort);
 	return `?${params.toString()}`;
 }
@@ -103,10 +111,12 @@ async function SelectedTicketPanes({
 	ticketId,
 	view,
 	sort,
+	search,
 }: {
 	ticketId: string;
 	view: QueueView;
 	sort: QueueSort;
+	search?: string;
 }) {
 	const [ticket, staff, session] = await Promise.all([
 		getTicketThread(ticketId),
@@ -118,7 +128,7 @@ async function SelectedTicketPanes({
 		return (
 			<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-sm text-zinc-400">
 				<p>This ticket couldn't be found.</p>
-				<Link href={queueHref(view, sort)} className="text-accent hover:underline">
+				<Link href={queueHref(view, sort, search)} className="text-accent hover:underline">
 					Back to queue
 				</Link>
 			</div>
@@ -156,7 +166,7 @@ async function SelectedTicketPanes({
 				shopifyOrderId={ticket.shopifyOrderId}
 				shopifyCustomerEmail={ticket.shopifyCustomerEmail}
 				recentOrders={ticket.customerProfile.recentOrders}
-				backHref={queueHref(view, sort)}
+				backHref={queueHref(view, sort, search)}
 			/>
 			<Suspense fallback={<DetailPanelFallback />}>
 				<TicketShopifyDetail ticketId={ticketId} canEdit={canEditContents} />

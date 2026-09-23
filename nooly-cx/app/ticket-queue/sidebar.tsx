@@ -4,7 +4,7 @@ import { SidebarClient, type SidebarView } from "./sidebar-client";
 export { MobileMenuButton } from "./sidebar-client";
 
 type SidebarProps = {
-	activeView?: SidebarView;
+	activeView?: SidebarView | null;
 };
 
 export async function Sidebar({ activeView = "open" }: SidebarProps) {

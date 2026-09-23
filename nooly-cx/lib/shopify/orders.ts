@@ -168,6 +168,19 @@ const ORDER_SUMMARIES_BY_IDS = `#graphql
   }
 `;
 
+const ORDER_IDS_BY_NAME = `#graphql
+  query OrderIdsByName($query: String!) {
+    orders(first: 10, query: $query) {
+      edges {
+        node {
+          id
+          name
+        }
+      }
+    }
+  }
+`;
+
 export type ShopifyLineItemAttribute = {
 	key: string;
 	value: string;
@@ -544,6 +557,33 @@ export async function findOrdersByEmail(
 			return order;
 		});
 	});
+}
+
+/**
+ * Shopify order ids whose customer-facing name is exactly this number
+ * (`#1042` or `1042`). Cancelled and archived orders are included.
+ */
+export async function findOrderIdsByNumber(
+	orderNumber: string,
+): Promise<string[]> {
+	const normalized = orderNumber.trim().replace(/^#/, "").replace(/\s+/g, "");
+	if (!/^\d+$/.test(normalized)) return [];
+
+	const escaped = escapeSearchValue(normalized);
+	const data = await shopifyGraphQL<{
+		orders: { edges: { node: { id: string; name: string } }[] } | null;
+	}>(ORDER_IDS_BY_NAME, {
+		query: `(name:"#${escaped}" OR name:"${escaped}") status:any`,
+	});
+
+	const ids = new Set<string>();
+	for (const edge of data.orders?.edges ?? []) {
+		const name = edge.node.name.replace(/^#/, "").trim();
+		if (name !== normalized) continue;
+		const id = edge.node.id.split("/").pop();
+		if (id) ids.add(id);
+	}
+	return [...ids];
 }
 
 export async function getOrderById(

@@ -59,6 +59,8 @@ export type TicketAlertSnapshot = {
 export type QueueTicketItem = {
 	id: string;
 	ticketNumber: string;
+	/** Lifecycle status. Search results can span more than one queue. */
+	ticketStatus: TicketView;
 	customerName: string | null;
 	customerEmail: string;
 	receivedAt: string;

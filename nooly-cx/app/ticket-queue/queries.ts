@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, max, or, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
 import { actions, emails, tickets, users, type Action } from "@/db/schema";
@@ -9,6 +9,7 @@ import {
 	type ShopifyMailingAddress,
 } from "@/lib/shopify/customers";
 import {
+	findOrderIdsByNumber,
 	findOrdersByEmail,
 	getOrderById,
 	getOrderSummariesByIds,
@@ -474,14 +475,75 @@ function toIsoTimestamp(value: Date | string | null | undefined): string | null 
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+const TICKET_UUID_RE =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const COMPLETE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type TicketSearch =
+	| { kind: "email"; email: string; exact: boolean }
+	| {
+			kind: "lookup";
+			ticketExact: string | null;
+			ticketPrefix: string | null;
+			orderNumber: string | null;
+	  };
+
+function escapeLike(value: string): string {
+	return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/** Ticket id (UUID or NOOLY-CX prefix), email, or Shopify order number. */
+function parseTicketSearch(raw: string): TicketSearch | null {
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	const lower = trimmed.toLowerCase();
+
+	if (lower.includes("@")) {
+		if (lower.replace(/@/g, "").length < 2) return null;
+		return {
+			kind: "email",
+			email: lower,
+			exact: COMPLETE_EMAIL_RE.test(lower),
+		};
+	}
+
+	const withoutLabel = lower.replace(/^nooly-cx-/, "");
+	const ticketExact = TICKET_UUID_RE.test(withoutLabel) ? withoutLabel : null;
+	const ticketPrefix =
+		!ticketExact && /^[0-9a-f]{4,8}$/.test(withoutLabel) ? withoutLabel : null;
+	const orderBody = withoutLabel.replace(/^#/, "").replace(/\s+/g, "");
+	const orderNumber = /^\d+$/.test(orderBody) ? orderBody : null;
+
+	if (!ticketExact && !ticketPrefix && !orderNumber) return null;
+	return { kind: "lookup", ticketExact, ticketPrefix, orderNumber };
+}
+
 export const getQueueTickets = cache(async (
 	view: QueueView = "open",
 	sort: QueueSort = "newest",
+	search?: string,
 ): Promise<QueueTicketItem[]> => {
+	const parsed = search ? parseTicketSearch(search) : null;
 	const currentUserId =
-		view === "mine" ? (await auth())?.user?.id : undefined;
-	if (view === "mine" && !currentUserId) {
+		!parsed && view === "mine" ? (await auth())?.user?.id : undefined;
+	if (!parsed && view === "mine" && !currentUserId) {
 		return [];
+	}
+	if (search?.trim() && !parsed) {
+		return [];
+	}
+
+	let shopifyOrderIds: string[] = [];
+	if (
+		parsed?.kind === "lookup" &&
+		parsed.orderNumber &&
+		parsed.orderNumber.length <= 8
+	) {
+		try {
+			shopifyOrderIds = await findOrderIdsByNumber(parsed.orderNumber);
+		} catch (err) {
+			console.error("[getQueueTickets] Shopify order number lookup failed:", err);
+		}
 	}
 
 	const rows = await db.query.tickets.findMany({
@@ -498,6 +560,36 @@ export const getQueueTickets = cache(async (
 			message: true,
 		},
 		where: (tickets, { and, eq, isNull }) => {
+			if (parsed?.kind === "email") {
+				const pattern = `%${escapeLike(parsed.email)}%`;
+				return parsed.exact
+					? or(
+							sql`lower(${tickets.customerEmail}) = ${parsed.email}`,
+							sql`lower(${tickets.shopifyCustomerEmail}) = ${parsed.email}`,
+						)
+					: or(
+							ilike(tickets.customerEmail, pattern),
+							ilike(tickets.shopifyCustomerEmail, pattern),
+						);
+			}
+			if (parsed?.kind === "lookup") {
+				const conditions = [];
+				if (parsed.ticketExact) {
+					conditions.push(eq(tickets.id, parsed.ticketExact));
+				}
+				if (parsed.ticketPrefix) {
+					conditions.push(
+						sql`cast(${tickets.id} as text) ilike ${`${parsed.ticketPrefix}%`}`,
+					);
+				}
+				if (parsed.orderNumber) {
+					const ids = [
+						...new Set([parsed.orderNumber, ...shopifyOrderIds]),
+					];
+					conditions.push(inArray(tickets.orderId, ids));
+				}
+				return conditions.length === 0 ? sql`false` : or(...conditions);
+			}
 			if (view === "mine") {
 				return eq(tickets.assignedTo, currentUserId as string);
 			}
@@ -544,6 +636,7 @@ export const getQueueTickets = cache(async (
 		return {
 			id: ticket.id,
 			ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
+			ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
 			customerName: ticket.customerName,
 			customerEmail: ticket.customerEmail,
 			receivedAt: ticket.openedAt.toISOString(),

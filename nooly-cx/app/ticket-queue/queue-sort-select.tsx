@@ -12,18 +12,24 @@ type QueueSortSelectProps = {
 	sort: QueueSort;
 	view: QueueView;
 	selectedTicketId?: string;
+	search?: string;
 };
 
 export function QueueSortSelect({
 	sort,
 	view,
 	selectedTicketId,
+	search = "",
 }: QueueSortSelectProps) {
 	const router = useRouter();
 
 	function onChange(next: QueueSort) {
 		const params = new URLSearchParams();
-		params.set("view", view);
+		if (search) {
+			params.set("q", search);
+		} else {
+			params.set("view", view);
+		}
 		if (next !== "newest") params.set("sort", next);
 		if (selectedTicketId) params.set("ticket", selectedTicketId);
 		router.replace(`?${params.toString()}`);

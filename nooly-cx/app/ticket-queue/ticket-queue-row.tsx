@@ -23,6 +23,7 @@ type TicketQueueRowProps = {
 	isSelected: boolean;
 	view: QueueView;
 	sort?: QueueSort;
+	search?: string;
 };
 
 export const TicketQueueRow = memo(function TicketQueueRow({
@@ -30,11 +31,16 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 	isSelected,
 	view,
 	sort = "newest",
+	search = "",
 }: TicketQueueRowProps) {
 	const { isUnread, markTicketRead } = useTicketAlerts();
 	const unread = view === "mine" && isUnread(ticket.id);
 	const params = new URLSearchParams();
-	params.set("view", view);
+	if (search) {
+		params.set("q", search);
+	} else {
+		params.set("view", view);
+	}
 	if (sort !== "newest") params.set("sort", sort);
 	params.set("ticket", ticket.id);
 
@@ -77,6 +83,11 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 									no order match
 								</span>
 							)}
+							{search ? (
+								<span className="shrink-0 text-[11px] capitalize text-zinc-400">
+									· {ticket.ticketStatus}
+								</span>
+							) : null}
 						</div>
 					</div>
 

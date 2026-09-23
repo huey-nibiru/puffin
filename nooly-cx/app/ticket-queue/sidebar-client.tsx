@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { CloseIcon, MenuIcon } from "./icons";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { CloseIcon, MenuIcon, SearchIcon } from "./icons";
 import type { QueueView } from "./queue-types";
 import { SidebarFeedback } from "./sidebar-feedback";
 import { ThemeToggle } from "./theme-toggle";
@@ -404,9 +405,116 @@ const STORE_VIEWS = new Set(
 );
 
 type SidebarProps = {
-	activeView?: SidebarView;
+	activeView?: SidebarView | null;
 	openTicketCount?: number;
 };
+
+function TicketSearchFallback({ collapsed }: { collapsed: boolean }) {
+	if (collapsed) return <div className="h-9" />;
+	return <div className="mb-1.5 h-8 rounded-lg border border-zinc-200 bg-surface" />;
+}
+
+function TicketSearch({
+	collapsed,
+	onExpand,
+	onNavigate,
+}: {
+	collapsed: boolean;
+	onExpand: () => void;
+	onNavigate?: () => void;
+}) {
+	const router = useRouter();
+	const searchParams = useSearchParams();
+	const query = searchParams.get("q") ?? "";
+	const [value, setValue] = useState(query);
+	const [focusOnExpand, setFocusOnExpand] = useState(false);
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		setValue(query);
+	}, [query]);
+
+	useEffect(() => {
+		if (!collapsed && focusOnExpand) {
+			inputRef.current?.focus();
+			setFocusOnExpand(false);
+		}
+	}, [collapsed, focusOnExpand]);
+
+	function goToSearch(next: string) {
+		onNavigate?.();
+		if (!next) {
+			if (query) router.push("/main");
+			return;
+		}
+		if (next === query) return;
+		const params = new URLSearchParams();
+		params.set("q", next);
+		router.push(`/main?${params.toString()}`);
+	}
+
+	if (collapsed) {
+		return (
+			<button
+				type="button"
+				title={query ? `Search tickets (${query})` : "Search tickets"}
+				aria-label={query ? `Search tickets, ${query}` : "Search tickets"}
+				onClick={() => {
+					onExpand();
+					setFocusOnExpand(true);
+				}}
+				className={`flex w-full items-center justify-center rounded-lg py-2 transition-colors ${
+					query
+						? "bg-surface text-foreground"
+						: "text-foreground hover:bg-surface/60"
+				}`}>
+				<SearchIcon className="h-4 w-4" />
+			</button>
+		);
+	}
+
+	return (
+		<form
+			className="mb-1.5"
+			onSubmit={(event) => {
+				event.preventDefault();
+				goToSearch(value.trim());
+			}}>
+			<label className="relative block">
+				<span className="sr-only">
+					Search tickets by id, email, or Shopify order number
+				</span>
+				<SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+				<input
+					ref={inputRef}
+					type="search"
+					value={value}
+					onChange={(event) => setValue(event.target.value)}
+					placeholder="ID, email, or order"
+					autoComplete="off"
+					spellCheck={false}
+					enterKeyHint="search"
+					title="Search by ticket ID, email, or Shopify order number"
+					className={`w-full rounded-lg border border-zinc-200 bg-surface py-1.5 pl-8 text-[13px] text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400 [&::-webkit-search-cancel-button]:hidden ${
+						value ? "pr-7" : "pr-2.5"
+					}`}
+				/>
+				{value ? (
+					<button
+						type="button"
+						aria-label="Clear ticket search"
+						onClick={() => {
+							setValue("");
+							goToSearch("");
+						}}
+						className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-zinc-400 hover:text-foreground">
+						<CloseIcon className="h-3 w-3" />
+					</button>
+				) : null}
+			</label>
+		</form>
+	);
+}
 
 export function SidebarClient({
 	activeView = "open",
@@ -414,8 +522,8 @@ export function SidebarClient({
 }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
-	const queueActive = TICKET_QUEUE_VIEWS.has(activeView);
-	const storeActive = STORE_VIEWS.has(activeView);
+	const queueActive = activeView != null && TICKET_QUEUE_VIEWS.has(activeView);
+	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
 	const [queueOpen, setQueueOpen] = useState(queueActive);
 	const [storeOpen, setStoreOpen] = useState(storeActive);
 	const { unreadCount } = useTicketAlerts();
@@ -470,6 +578,15 @@ export function SidebarClient({
 			// Ignore storage access errors (private browsing, etc).
 		}
 	}, [queueActive, storeActive]);
+
+	function expandSidebar() {
+		setCollapsed(false);
+		try {
+			localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "false");
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+	}
 
 	function toggleCollapsed() {
 		setCollapsed((prev) => {
@@ -560,6 +677,13 @@ export function SidebarClient({
 			</div>
 
 			<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
+				<Suspense fallback={<TicketSearchFallback collapsed={compact} />}>
+					<TicketSearch
+						collapsed={compact}
+						onExpand={expandSidebar}
+						onNavigate={closeMobile}
+					/>
+				</Suspense>
 				{TOP_NAV_ITEMS.map((item) => (
 					<NavLink
 						key={item.label}
@@ -732,7 +856,7 @@ function NavLink({
 	onNavigate,
 }: {
 	item: NavItem;
-	activeView: SidebarView;
+	activeView: SidebarView | null;
 	collapsed: boolean;
 	nested?: boolean;
 	badge?: number;
