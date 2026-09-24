@@ -16,6 +16,10 @@ export interface OrderLineItem {
 	image: { url: string } | null;
 	originalUnitPriceSet: MoneySet | null;
 	discountedTotalSet: MoneySet | null;
+	/** Merchandise left on the line after every discount, including codes. Excludes tax. */
+	amountAfterDiscounts: string | null;
+	/** Tax charged on the line, including tax on units that were already refunded. */
+	taxAmount: string | null;
 	customAttributes: Array<{ key: string; value: string }>;
 }
 
@@ -115,6 +119,8 @@ export function toOrder(order: ShopifyOrder): Order {
 								},
 							}
 						: null,
+					amountAfterDiscounts: item.amountAfterDiscounts,
+					taxAmount: item.taxAmount,
 					customAttributes: item.customAttributes,
 				},
 			})),
@@ -236,6 +242,77 @@ export function lineItemDiscountAmount(item: OrderLineItem): number {
 	const discounted = lineItemTotal(item);
 	if (original == null || discounted == null) return 0;
 	return Math.max(0, Math.round((original - discounted) * 100) / 100);
+}
+
+function roundMoney(value: number): number {
+	return Math.round(value * 100) / 100;
+}
+
+/**
+ * What the customer paid for the units that can still be refunded.
+ * `discountedTotalSet` leaves out order-level and code discounts, so a refund
+ * built from it returns the pre-discount price.
+ */
+export function lineItemRefundAmount(
+	order: Order | null,
+	item: OrderLineItem,
+	allItems: OrderLineItem[],
+): number {
+	const qty = item.quantity > 0 ? item.quantity : 1;
+	const refundable =
+		typeof item.refundableQuantity === "number" && item.refundableQuantity >= 0
+			? item.refundableQuantity
+			: qty;
+	const remainingShare = Math.min(1, refundable / qty);
+	const catalog = lineItemTotal(item);
+	const after = parseMoneyAmount(item.amountAfterDiscounts);
+	const merchandise =
+		after != null
+			? after
+			: catalog != null
+				? roundMoney(catalog * remainingShare)
+				: 0;
+	const tax = roundMoney((parseMoneyAmount(item.taxAmount) ?? 0) * remainingShare);
+	const extra = order ? unexplainedDiscountShare(order, item, allItems) : 0;
+	return Math.max(0, roundMoney(merchandise + tax - extra));
+}
+
+function unexplainedDiscountShare(
+	order: Order,
+	item: OrderLineItem,
+	allItems: OrderLineItem[],
+): number {
+	const orderDiscount = orderDiscountAmount(order) ?? 0;
+	if (orderDiscount <= 0 || allItems.length === 0) return 0;
+
+	let embeddedCents = 0;
+	let weightCents = 0;
+	let itemWeightCents = 0;
+	for (const candidate of allItems) {
+		const catalog = lineItemTotal(candidate) ?? 0;
+		const after = parseMoneyAmount(candidate.amountAfterDiscounts);
+		const known =
+			after != null
+				? Math.max(0, catalog - after)
+				: lineItemDiscountAmount(candidate);
+		embeddedCents += Math.round(known * 100);
+		const weight = Math.round((lineItemOriginalTotal(candidate) ?? catalog) * 100);
+		weightCents += weight;
+		if (candidate === item) itemWeightCents = weight;
+	}
+
+	const shippingDiscount = Math.max(
+		0,
+		(originalShippingAmount(order) ?? 0) - (shippingAmount(order) ?? 0),
+	);
+	const unexplainedCents = Math.max(
+		0,
+		Math.round(orderDiscount * 100) -
+			embeddedCents -
+			Math.round(shippingDiscount * 100),
+	);
+	if (unexplainedCents <= 0 || weightCents <= 0 || itemWeightCents <= 0) return 0;
+	return roundMoney((unexplainedCents * itemWeightCents) / weightCents / 100);
 }
 
 export function shippingAmount(order: Order): number | null {

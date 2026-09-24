@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+	confirmedActionError,
 	issueSummaryLabel,
 	isCardConfirmAction,
 	type ActionType,
@@ -55,7 +56,12 @@ export function DetectedReasonCard({
 		setError(null);
 		startTransition(async () => {
 			try {
-				await confirmTicketAction(ticketId, actionId);
+				const result = await confirmTicketAction(ticketId, actionId);
+				const actionError = confirmedActionError(result);
+				if (actionError) {
+					setError(actionError);
+					return;
+				}
 				window.dispatchEvent(new Event("nooly:focus-reply"));
 				router.refresh();
 			} catch (err) {

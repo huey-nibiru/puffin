@@ -186,9 +186,27 @@ export async function updateRefundAmount(
 
 function lineItemTotal(item: {
 	quantity: number;
+	refundableQuantity?: number;
 	price: string | null;
 	discountedTotal: string | null;
+	amountAfterDiscounts?: string | null;
+	taxAmount?: string | null;
 }): number {
+	const after = Number(item.amountAfterDiscounts);
+	if (
+		item.amountAfterDiscounts != null &&
+		item.amountAfterDiscounts !== "" &&
+		Number.isFinite(after)
+	) {
+		const qty = item.quantity > 0 ? item.quantity : 1;
+		const refundable =
+			typeof item.refundableQuantity === "number" && item.refundableQuantity >= 0
+				? item.refundableQuantity
+				: qty;
+		const tax = Number(item.taxAmount);
+		const taxAmount = Number.isFinite(tax) ? tax * Math.min(1, refundable / qty) : 0;
+		return roundToCents(after + taxAmount);
+	}
 	if (item.discountedTotal != null && item.discountedTotal !== "") {
 		const discounted = Number(item.discountedTotal);
 		if (Number.isFinite(discounted)) return roundToCents(discounted);
@@ -484,7 +502,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 					updatedAt: now,
 				})
 				.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)));
-			throw error;
+			return { error: message };
 		}
 	}
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2, Pause, Repeat, TriangleAlert } from "lucide-react";
 import { cn } from "./cn";
 import { formatCurrency, formatLongDate, formatShopifyStatus } from "./format";
+import { confirmedActionError } from "./action-types";
 import {
 	confirmTicketAction,
 	updateSubscriptionAction,
@@ -125,6 +126,12 @@ export function ManageSubscriptionCard({
 					pauseMonths: selectedMonths,
 				});
 				const result = await confirmTicketAction(ticketId, actionId);
+				const actionError = confirmedActionError(result);
+				if (actionError) {
+					setStatus("error");
+					setStatusMessage(actionError);
+					return;
+				}
 				setStatus("success");
 				const plan =
 					typeof result.planName === "string" && result.planName.trim()

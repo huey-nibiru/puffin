@@ -7,6 +7,7 @@ import {
 	auditLog,
 	type Ticket,
 } from "@/db/schema";
+import { markGmailMessageRead } from "@/lib/gmail/mark-read";
 
 interface PromoteOptions {
 	category?: string | null;
@@ -31,7 +32,7 @@ export async function promoteEmailToTicket(
 	emailId: string,
 	options: PromoteOptions = {},
 ): Promise<Ticket> {
-	return db.transaction(async (tx) => {
+	const promoted = await db.transaction(async (tx) => {
 		const [email] = await tx
 			.select()
 			.from(emails)
@@ -47,7 +48,13 @@ export async function promoteEmailToTicket(
 				.from(tickets)
 				.where(eq(tickets.id, email.ticketId))
 				.limit(1);
-			if (existing) return existing; // already promoted — no-op
+			if (existing) {
+				return {
+					ticket: existing,
+					gmailMessageId: email.gmailMessageId,
+					gmailThreadId: email.gmailThreadId,
+				};
+			}
 		}
 
 		// Thread continuation: a ticket already owns this Gmail thread (or
@@ -133,6 +140,13 @@ export async function promoteEmailToTicket(
 			.set({ ticketId: ticket.id })
 			.where(eq(attachments.emailId, emailId));
 
-		return ticket;
+		return {
+			ticket,
+			gmailMessageId: email.gmailMessageId,
+			gmailThreadId: email.gmailThreadId,
+		};
 	});
+
+	await markGmailMessageRead(promoted.gmailMessageId, promoted.gmailThreadId);
+	return promoted.ticket;
 }

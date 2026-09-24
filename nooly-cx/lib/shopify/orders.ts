@@ -62,6 +62,8 @@ const ORDER_FIELDS = `#graphql
         image { url }
         originalUnitPriceSet { shopMoney { amount currencyCode } }
         discountedTotalSet { shopMoney { amount currencyCode } }
+        priceAfterAllDiscountsBeforeTaxesSet { shopMoney { amount currencyCode } }
+        taxLines(first: 10) { priceSet { shopMoney { amount } } }
         customAttributes { key value }
       }
     }
@@ -195,6 +197,10 @@ export type ShopifyLineItem = {
 	refundableQuantity: number;
 	price: string | null;
 	discountedTotal: string | null;
+	/** Merchandise total after every discount, including discount codes. Excludes tax and already-refunded units. */
+	amountAfterDiscounts: string | null;
+	/** Tax charged on the line, including tax on already-refunded units. */
+	taxAmount: string | null;
 	imageUrl: string | null;
 	currencyCode: string | null;
 	customAttributes: ShopifyLineItemAttribute[];
@@ -355,6 +361,8 @@ interface ShopifyOrderNode {
 				image?: { url: string } | null;
 				originalUnitPriceSet: ShopifyMoneySet | null;
 				discountedTotalSet?: ShopifyMoneySet | null;
+				priceAfterAllDiscountsBeforeTaxesSet?: ShopifyMoneySet | null;
+				taxLines?: { priceSet?: ShopifyMoneySet | null }[] | null;
 				customAttributes?: { key: string; value: string }[] | null;
 			};
 		}[];
@@ -424,6 +432,21 @@ function mapDiscountCodes(node: {
 	return [...byCode.values()];
 }
 
+function sumTaxAmounts(
+	lines: { priceSet?: ShopifyMoneySet | null }[] | null | undefined,
+): string | null {
+	if (!lines || lines.length === 0) return null;
+	let cents = 0;
+	let saw = false;
+	for (const line of lines) {
+		const amount = Number(line.priceSet?.shopMoney.amount);
+		if (!Number.isFinite(amount)) continue;
+		saw = true;
+		cents += Math.round(amount * 100);
+	}
+	return saw ? (cents / 100).toFixed(2) : null;
+}
+
 function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 	return {
 		shopifyOrderId: node.id.split("/").pop()!,
@@ -467,6 +490,9 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 					: e.node.quantity,
 			price: e.node.originalUnitPriceSet?.shopMoney.amount ?? null,
 			discountedTotal: e.node.discountedTotalSet?.shopMoney.amount ?? null,
+			amountAfterDiscounts:
+				e.node.priceAfterAllDiscountsBeforeTaxesSet?.shopMoney.amount ?? null,
+			taxAmount: sumTaxAmounts(e.node.taxLines),
 			imageUrl: e.node.image?.url ?? null,
 			currencyCode:
 				e.node.originalUnitPriceSet?.shopMoney.currencyCode ??

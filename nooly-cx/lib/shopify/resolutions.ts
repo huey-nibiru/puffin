@@ -125,7 +125,12 @@ const DRAFT_ORDER_CALCULATE = `#graphql
 const DRAFT_ORDER_UPDATE = `#graphql
   mutation UpdateReplacementDraft($id: ID!, $input: DraftOrderInput!) {
     draftOrderUpdate(id: $id, input: $input) {
-      draftOrder { id }
+      draftOrder {
+        id
+        shippingLine {
+          discountedPriceSet { shopMoney { amount } }
+        }
+      }
       userErrors { field message }
     }
   }
@@ -143,6 +148,14 @@ const DRAFT_ORDER_COMPLETE = `#graphql
         }
       }
       userErrors { field message }
+    }
+  }
+`;
+
+const DRAFT_ORDER_READY = `#graphql
+  query ReplacementDraftReady($id: ID!) {
+    draftOrder(id: $id) {
+      ready
     }
   }
 `;
@@ -463,14 +476,13 @@ export async function refundSelectedItems(input: {
 	});
 
 	const suggestedTotal = parseAmount(suggested.amountSet?.shopMoney.amount);
-	// Shopify's suggested refund already applies order discounts. When the
-	// agent unselects the discount, refund original item prices (a discrepancy).
-	// Money-only refunds (custom amount, no line items) also need the requested
-	// dollar amount rather than Shopify's $0 suggested total.
+	// Suggested refund is what the customer paid for these items after discounts
+	// and tax. Never refund the pre-discount price, which can exceed that.
+	const requested = Math.max(0, Math.round(input.amount * 100) / 100);
 	const targetAmount =
-		moneyOnly || input.includeDiscount === false
-			? Math.max(0, Math.round(input.amount * 100) / 100)
-			: clampAmount(input.amount, suggestedTotal ?? input.amount);
+		moneyOnly || suggestedTotal == null
+			? requested
+			: clampAmount(requested, suggestedTotal);
 	if (targetAmount <= 0) {
 		throw new Error("Refund amount must be greater than $0.00.");
 	}
@@ -601,12 +613,19 @@ export async function createReplacementOrder(input: {
 	let draftId: string | null = null;
 	try {
 		draftId = await createReplacementDraft(draftInput);
-		const rates = await calculateReplacementShippingRates(draftInput);
+		// Taxes and shipping keep calculating after create and after the
+		// shipping update. Completing during that window fails with
+		// "This order has not finished calculating".
+		const deadline = Date.now() + 15_000;
+		await waitForReplacementDraftReady(draftId, deadline - 8_000);
+		const rates = await calculateReplacementShippingRates(draftInput, deadline);
 		await updateReplacementDraftShipping(
 			draftId,
-			shippingLineFromRates(rates, input.order.currencyCode),
+			freeReplacementShippingLine(rates, input.order.currencyCode),
+			deadline,
 		);
-		return await completeReplacementDraft(draftId);
+		await waitForReplacementDraftReady(draftId, deadline - 4_000);
+		return await completeReplacementDraft(draftId, deadline);
 	} catch (error) {
 		if (draftId) {
 			await deleteReplacementDraftQuietly(draftId);
@@ -745,10 +764,20 @@ async function createReplacementDraft(
 
 async function calculateReplacementShippingRates(
 	input: DraftOrderInputPayload,
+	deadline: number,
 ): Promise<ShippingRateOption[]> {
-	const withDiscount = await requestAvailableShippingRates(input, true);
-	if (withDiscount.length > 0) return withDiscount;
-	return requestAvailableShippingRates(input, false);
+	let delay = 400;
+	while (true) {
+		try {
+			const withDiscount = await requestAvailableShippingRates(input, true);
+			if (withDiscount.length > 0) return withDiscount;
+			return await requestAvailableShippingRates(input, false);
+		} catch (error) {
+			if (!isStillCalculatingError(error) || Date.now() >= deadline) throw error;
+			await sleep(Math.min(delay, Math.max(50, deadline - Date.now())));
+			delay = Math.min(Math.round(delay * 1.5), 1500);
+		}
+	}
 }
 
 async function requestAvailableShippingRates(
@@ -784,88 +813,139 @@ async function requestAvailableShippingRates(
 	return data.draftOrderCalculate.calculatedDraftOrder?.availableShippingRates ?? [];
 }
 
-function shippingLineFromRates(
+function freeReplacementShippingLine(
 	rates: ShippingRateOption[],
 	currencyCode: string,
-): { shippingRateHandle: string; priceWithCurrency?: { amount: string; currencyCode: string } } {
-	if (rates.length === 0) {
-		throw new Error(
-			"Shopify didn't return shipping rates for this replacement. The draft needs a shipping address and line items.",
-		);
-	}
-
+): { title: string; priceWithCurrency: { amount: string; currencyCode: string } } {
 	const chosen =
 		rates.find(
 			(rate) => rate.title.trim() === PREFERRED_REPLACEMENT_SHIPPING_TITLE,
-		) ?? rates[0]!;
-
-	const price = parseAmount(chosen.price.amount) ?? 0;
-	if (price > 0) {
-		return {
-			shippingRateHandle: chosen.handle,
-			priceWithCurrency: { amount: "0.00", currencyCode },
-		};
-	}
-	return { shippingRateHandle: chosen.handle };
+		) ?? rates[0];
+	// A shippingRateHandle bills the configured rate and ignores a $0 price.
+	// Complimentary replacements use a custom line at $0 with the same title.
+	return {
+		title: chosen?.title.trim() || PREFERRED_REPLACEMENT_SHIPPING_TITLE,
+		priceWithCurrency: { amount: "0.00", currencyCode },
+	};
 }
 
 async function updateReplacementDraftShipping(
 	draftId: string,
 	shippingLine: {
-		shippingRateHandle: string;
-		priceWithCurrency?: { amount: string; currencyCode: string };
+		title: string;
+		priceWithCurrency: { amount: string; currencyCode: string };
 	},
+	deadline: number,
 ): Promise<void> {
-	const data = await shopifyGraphQL<{
-		draftOrderUpdate: {
-			draftOrder: { id: string } | null;
-			userErrors: UserError[];
-		};
-	}>(DRAFT_ORDER_UPDATE, {
-		id: draftId,
-		input: { shippingLine },
-	});
-	throwIfUserErrors(
-		data.draftOrderUpdate.userErrors,
-		"Couldn't set shipping on this replacement",
-	);
-	if (!data.draftOrderUpdate.draftOrder) {
-		throw new Error("Shopify did not update the replacement draft.");
+	let delay = 400;
+	while (true) {
+		const data = await shopifyGraphQL<{
+			draftOrderUpdate: {
+				draftOrder: {
+					id: string;
+					shippingLine: {
+						discountedPriceSet: { shopMoney: { amount: string } } | null;
+					} | null;
+				} | null;
+				userErrors: UserError[];
+			};
+		}>(DRAFT_ORDER_UPDATE, {
+			id: draftId,
+			input: { shippingLine },
+		});
+		if (
+			isStillCalculating(data.draftOrderUpdate.userErrors) &&
+			Date.now() < deadline
+		) {
+			await sleep(Math.min(delay, Math.max(50, deadline - Date.now())));
+			delay = Math.min(Math.round(delay * 1.5), 1500);
+			continue;
+		}
+		throwIfUserErrors(
+			data.draftOrderUpdate.userErrors,
+			"Couldn't set shipping on this replacement",
+		);
+		const draft = data.draftOrderUpdate.draftOrder;
+		const charged =
+			parseAmount(
+				draft?.shippingLine?.discountedPriceSet?.shopMoney.amount,
+			) ?? null;
+		if (!draft || charged == null || charged > 0) {
+			throw new Error(
+				"Couldn't set free shipping on this replacement, so it was not completed.",
+			);
+		}
+		return;
+	}
+}
+
+async function waitForReplacementDraftReady(
+	draftId: string,
+	deadline: number,
+): Promise<void> {
+	let delay = 300;
+	while (Date.now() + 200 < deadline) {
+		const data = await shopifyGraphQL<{
+			draftOrder: { ready: boolean } | null;
+		}>(DRAFT_ORDER_READY, { id: draftId });
+		if (!data.draftOrder) {
+			throw new Error("Shopify could not load the replacement draft.");
+		}
+		if (data.draftOrder.ready) return;
+		await sleep(Math.min(delay, Math.max(50, deadline - Date.now())));
+		delay = Math.min(Math.round(delay * 1.5), 1200);
 	}
 }
 
 async function completeReplacementDraft(
 	draftId: string,
+	deadline: number,
 ): Promise<IssuedReplacement> {
 	// Completing a draft reserves inventory (unlike orderCreate's
 	// DECREMENT_IGNORING_POLICY). Do not pass sourceName — it would
 	// re-attribute the order away from the Draft Orders channel.
-	const data = await shopifyGraphQL<{
-		draftOrderComplete: {
-			draftOrder: {
-				id: string;
-				order: {
+	let delay = 400;
+	while (true) {
+		const data = await shopifyGraphQL<{
+			draftOrderComplete: {
+				draftOrder: {
 					id: string;
-					name: string;
-					statusPageUrl: string | null;
+					order: {
+						id: string;
+						name: string;
+						statusPageUrl: string | null;
+					} | null;
 				} | null;
-			} | null;
-			userErrors: UserError[];
+				userErrors: UserError[];
+			};
+		}>(DRAFT_ORDER_COMPLETE, { id: draftId });
+		if (
+			isStillCalculating(data.draftOrderComplete.userErrors) &&
+			Date.now() < deadline
+		) {
+			await sleep(Math.min(delay, Math.max(50, deadline - Date.now())));
+			delay = Math.min(Math.round(delay * 1.5), 1500);
+			continue;
+		}
+		if (isStillCalculating(data.draftOrderComplete.userErrors)) {
+			throw new Error(
+				"Shopify is still calculating this replacement. Wait a moment and try again.",
+			);
+		}
+		throwIfUserErrors(
+			data.draftOrderComplete.userErrors,
+			"Couldn't complete this replacement",
+		);
+		const order = data.draftOrderComplete.draftOrder?.order;
+		if (!order) {
+			throw new Error("Shopify did not return a replacement order.");
+		}
+		return {
+			orderId: order.id,
+			orderName: order.name,
+			statusPageUrl: order.statusPageUrl,
 		};
-	}>(DRAFT_ORDER_COMPLETE, { id: draftId });
-	throwIfUserErrors(
-		data.draftOrderComplete.userErrors,
-		"Couldn't complete this replacement",
-	);
-	const order = data.draftOrderComplete.draftOrder?.order;
-	if (!order) {
-		throw new Error("Shopify did not return a replacement order.");
 	}
-	return {
-		orderId: order.id,
-		orderName: order.name,
-		statusPageUrl: order.statusPageUrl,
-	};
 }
 
 async function deleteReplacementDraftQuietly(draftId: string): Promise<void> {
@@ -1048,19 +1128,20 @@ function allocateTransactions(
 
 	if (allocated.length === 0 && usable.length > 0 && remainingCents > 0) {
 		const txn = usable[0]!;
-		allocated.push({
-			orderId: orderGid,
-			parentId: txn.parentTransaction!.id,
-			kind: "REFUND",
-			gateway: txn.gateway!,
-			amount: moneyString(remainingCents / 100),
-		});
-		remainingCents = 0;
-	}
-
-	if (remainingCents > 0 && allocated.length > 0) {
-		const last = allocated[allocated.length - 1]!;
-		last.amount = moneyString(Number(last.amount) + remainingCents / 100);
+		const capCents = Math.round(
+			(parseAmount(txn.amountSet?.shopMoney.amount) ?? 0) * 100,
+		);
+		const cents = Math.min(remainingCents, Math.max(0, capCents));
+		if (cents > 0) {
+			allocated.push({
+				orderId: orderGid,
+				parentId: txn.parentTransaction!.id,
+				kind: "REFUND",
+				gateway: txn.gateway!,
+				amount: moneyString(cents / 100),
+			});
+			remainingCents -= cents;
+		}
 	}
 
 	return allocated;
@@ -1085,6 +1166,21 @@ function mailingAddressInput(address: ResolutionShippingAddress | null) {
 function throwIfUserErrors(errors: UserError[] | null | undefined, fallback: string) {
 	if (!errors?.length) return;
 	throw new Error(errors.map((error) => error.message).join("; ") || fallback);
+}
+
+function isStillCalculating(errors: UserError[] | null | undefined): boolean {
+	return Boolean(
+		errors?.some((error) =>
+			error.message.toLowerCase().includes("has not finished calculating"),
+		),
+	);
+}
+
+function isStillCalculatingError(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		error.message.toLowerCase().includes("has not finished calculating")
+	);
 }
 
 function idempotencyKey(value: string): string {

@@ -16,6 +16,7 @@ import { cn } from "./cn";
 import { formatCurrency } from "./format";
 import {
 	lineItemDiscountAmount,
+	lineItemRefundAmount,
 	lineItemTotal,
 	orderDiscountAmount,
 	orderDiscountLabel,
@@ -30,7 +31,7 @@ import {
 	updateRefundItems,
 	updateReplacementItems,
 } from "./select-action";
-import type { ActionType } from "./action-types";
+import { confirmedActionError, type ActionType } from "./action-types";
 import { useShopifyOrder } from "./use-shopify-order";
 
 type Mode = "refund" | "replace";
@@ -121,10 +122,10 @@ export function RefundReplacementCard({
 			roundToCents(
 				selectedIndexes.reduce((sum, index) => {
 					const item = lineItems[index];
-					return item ? sum + (lineItemTotal(item) ?? 0) : sum;
+					return item ? sum + lineItemRefundAmount(order, item, lineItems) : sum;
 				}, 0),
 			),
-		[lineItems, selectedIndexes],
+		[order, lineItems, selectedIndexes],
 	);
 
 	const shippingIncluded =
@@ -177,7 +178,7 @@ export function RefundReplacementCard({
 			);
 		const items = stored.reduce((sum, index) => {
 			const item = lineItems[index];
-			return item ? sum + (lineItemTotal(item) ?? 0) : sum;
+			return item ? sum + lineItemRefundAmount(order, item, lineItems) : sum;
 		}, 0);
 		const shipping =
 			storedIncludeShipping !== false && hasShipping
@@ -198,6 +199,7 @@ export function RefundReplacementCard({
 		storedIncludeShipping,
 		hasShipping,
 		shippingAmount,
+		order,
 	]);
 
 	useEffect(() => {
@@ -260,7 +262,7 @@ export function RefundReplacementCard({
 			}
 			const items = nextIndexes.reduce((sum, index) => {
 				const item = lineItems[index];
-				return item ? sum + (lineItemTotal(item) ?? 0) : sum;
+				return item ? sum + lineItemRefundAmount(order, item, lineItems) : sum;
 			}, 0);
 			const shipping =
 				nextIncludeShipping && hasShipping ? (shippingAmount ?? 0) : 0;
@@ -325,6 +327,12 @@ export function RefundReplacementCard({
 					});
 				}
 				const result = await confirmTicketAction(ticketId, actionId);
+				const actionError = confirmedActionError(result);
+				if (actionError) {
+					setStatus("error");
+					setStatusMessage(actionError);
+					return;
+				}
 				setStatus("success");
 				const replacementName =
 					result && typeof result.replacementOrderName === "string"
@@ -420,7 +428,10 @@ export function RefundReplacementCard({
 									const title =
 										item.title?.trim() || item.name?.trim() || "Untitled item";
 									const qty = refundableQuantity(item);
-									const total = lineItemTotal(item);
+									const total =
+										mode === "refund"
+											? lineItemRefundAmount(order, item, lineItems)
+											: lineItemTotal(item);
 									return (
 										<li key={item.id ?? `${title}-${index}`}>
 											<label

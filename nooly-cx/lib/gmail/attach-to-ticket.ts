@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { attachments, emails, tickets, type Ticket } from "@/db/schema";
 import { incrementOpenClaimed } from "@/lib/agent-kpis";
+import { markGmailMessageRead } from "./mark-read";
 import { isSyntheticGmailThreadId } from "./send-reply";
 
 /**
@@ -107,5 +108,6 @@ export async function attachInboundEmailToExistingTicket(
 		await incrementOpenClaimed(ticket.assignedTo);
 	}
 
+	await markGmailMessageRead(email.gmailMessageId, email.gmailThreadId);
 	return ticket;
 }

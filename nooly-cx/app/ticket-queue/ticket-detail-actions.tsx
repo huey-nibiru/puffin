@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { ActionType } from "./action-types";
+import { confirmedActionError, type ActionType } from "./action-types";
 import { CheckIcon } from "./icons";
 import {
 	confirmTicketAction,
@@ -32,11 +32,18 @@ export function TicketDetailActions({
 	const [mode, setMode] = useState<Mode>("idle");
 	const [draft, setDraft] = useState(replyDraft ?? "");
 	const [isPending, startTransition] = useTransition();
+	const [actionError, setActionError] = useState<string | null>(null);
 
 	function handleHandleYourself() {
 		if (!actionId) return;
+		setActionError(null);
 		startTransition(async () => {
-			await confirmTicketAction(ticketId, actionId);
+			const result = await confirmTicketAction(ticketId, actionId);
+			const message = confirmedActionError(result);
+			if (message) {
+				setActionError(message);
+				return;
+			}
 			window.dispatchEvent(new Event("nooly:focus-reply"));
 			router.refresh();
 		});
@@ -92,6 +99,11 @@ export function TicketDetailActions({
 
 	return (
 		<div className="sticky bottom-0 border-t border-zinc-200 bg-surface">
+			{actionError ? (
+				<p className="border-b border-red-100 bg-red-50 px-5 py-2 text-[13px] text-red-700">
+					{actionError}
+				</p>
+			) : null}
 			{mode === "editing_reply" && (
 				<div className="border-b border-zinc-200 bg-zinc-50 px-5 py-4">
 					<textarea

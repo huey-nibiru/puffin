@@ -9,6 +9,7 @@ import {
 	orderDiscountLabel,
 	parseMoneyAmount,
 } from "./shopify-order";
+import { confirmedActionError } from "./action-types";
 import { confirmTicketAction } from "./select-action";
 import { useShopifyOrder } from "./use-shopify-order";
 
@@ -54,6 +55,12 @@ export function CancelOrderCard({
 		startTransition(async () => {
 			try {
 				const result = await confirmTicketAction(ticketId, actionId);
+				const actionError = confirmedActionError(result);
+				if (actionError) {
+					setStatus("error");
+					setStatusMessage(actionError);
+					return;
+				}
 				setStatus("success");
 				const orderName =
 					result && typeof result.cancelledOrderName === "string"

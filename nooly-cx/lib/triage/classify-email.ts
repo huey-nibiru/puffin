@@ -52,8 +52,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 					"duplicate",
 					"other",
 				],
-				description:
-					"Set when is_support_request is false. Omit when true.",
+				description: "Set when is_support_request is false. Omit when true.",
 			},
 			category: {
 				type: "string",
@@ -65,8 +64,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 					"general_inquiry",
 					"other",
 				],
-				description:
-					"Set when is_support_request is true. Omit when false.",
+				description: "Set when is_support_request is true. Omit when false.",
 			},
 			priority: {
 				type: "string",
@@ -310,7 +308,7 @@ async function runClassifier(
 					"Use manage_subscription when they want to pause or cancel a Recharge subscription.",
 				"reply_draft must follow the Nooly Support Response Style & Action Playbook below. " +
 					"It is the source of truth for voice, structure, signature, verification, and what to say by issue type. " +
-					"This inbox is email, so use the email channel rules (2-3 short paragraphs, signed Rachid & Johnny, no emoji).",
+					"This inbox is email, so use the email channel rules (2-3 short paragraphs, signed by the ticket's assigned agent, no emoji).",
 				"Look up the matched candidate order before drafting. Name real flavors, order numbers, and dates from that order. " +
 					"Never invent facts. Never ask for an order number the system already has. " +
 					"If no candidate fits, say you'll look it up rather than guessing.",

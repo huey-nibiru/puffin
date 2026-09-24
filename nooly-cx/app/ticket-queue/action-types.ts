@@ -11,6 +11,15 @@ export const ACTION_TYPES = [
 
 export type ActionType = (typeof ACTION_TYPES)[number];
 
+/** Expected confirm failures are returned, because production strips thrown server-action messages. */
+export function confirmedActionError(
+	result: Record<string, unknown> | null | undefined,
+): string | null {
+	if (!result || typeof result.error !== "string") return null;
+	const message = result.error.trim();
+	return message || null;
+}
+
 export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
 	issue_refund: "Issue refund",
 	issue_replacement: "Issue replacement",
