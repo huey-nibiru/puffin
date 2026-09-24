@@ -22,6 +22,29 @@ function encodeHeader(value: string): string {
 	return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
 }
 
+const MAILBOX_SPECIALS = /[()<>[\]:;@\\,."]/;
+
+/**
+ * Build a single RFC 5322 mailbox. A comma or period in an unquoted display
+ * name (for example "Mr. John Doe, Ph.D.") makes Gmail reject the
+ * message with "Invalid To header".
+ */
+export function formatMailbox(email: string, name?: string | null): string {
+	const address = email.trim();
+	const displayName = name?.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim() ?? "";
+	if (!displayName || displayName.toLowerCase() === address.toLowerCase()) {
+		return address;
+	}
+	if (/[^\x20-\x7E]/.test(displayName)) {
+		return `${encodeHeader(displayName)} <${address}>`;
+	}
+	if (MAILBOX_SPECIALS.test(displayName)) {
+		const escaped = displayName.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+		return `"${escaped}" <${address}>`;
+	}
+	return `${displayName} <${address}>`;
+}
+
 function toBase64Url(raw: string): string {
 	return Buffer.from(raw, "utf8")
 		.toString("base64")
@@ -124,11 +147,7 @@ export async function sendGmailThreadReply(options: {
 		subject = `Re: ${subject}`;
 	}
 
-	const displayName = options.toName?.trim();
-	const to =
-		displayName && displayName.toLowerCase() !== options.toEmail.toLowerCase()
-			? `${encodeHeader(displayName)} <${options.toEmail}>`
-			: options.toEmail;
+	const to = formatMailbox(options.toEmail, options.toName);
 
 	const mime = buildMimeBody({
 		bodyText: options.bodyText,

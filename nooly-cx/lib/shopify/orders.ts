@@ -1,5 +1,6 @@
 import { createTtlCache } from "@/lib/ttl-cache";
 import { shopifyGraphQL } from "./client";
+import { orderDisplayTotal } from "./order-display-total";
 
 const ORDER_FIELDS = `#graphql
   id
@@ -174,6 +175,7 @@ const ORDER_SUMMARIES_BY_IDS = `#graphql
       ... on Order {
         id
         totalPriceSet { shopMoney { amount } }
+        currentTotalPriceSet { shopMoney { amount } }
         currentSubtotalLineItemsQuantity
       }
     }
@@ -297,6 +299,8 @@ export type OrderListSummary = {
 	total: number | null;
 	itemCount: number;
 };
+
+export { orderDisplayTotal } from "./order-display-total";
 
 interface ShopifyTrackingInfoNode {
 	company: string | null;
@@ -576,9 +580,8 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 }
 
 function rememberOrderSummary(order: ShopifyOrder) {
-	const parsedTotal = order.total == null ? NaN : Number(order.total);
 	orderSummaryCache.set(order.shopifyOrderId, {
-		total: Number.isFinite(parsedTotal) ? parsedTotal : null,
+		total: orderDisplayTotal(order.currentTotal, order.total),
 		itemCount: order.lineItems.reduce(
 			(sum, item) => sum + (item.quantity ?? 0),
 			0,
@@ -715,6 +718,7 @@ export async function getOrderSummariesByIds(
 				nodes: Array<{
 					id?: string;
 					totalPriceSet?: { shopMoney: { amount: string } } | null;
+					currentTotalPriceSet?: { shopMoney: { amount: string } } | null;
 					currentSubtotalLineItemsQuantity?: number | null;
 				} | null>;
 			}>(ORDER_SUMMARIES_BY_IDS, {
@@ -726,12 +730,11 @@ export async function getOrderSummariesByIds(
 				if (!node?.id) continue;
 				const id = node.id.split("/").pop();
 				if (!id) continue;
-				const parsedTotal =
-					node.totalPriceSet?.shopMoney.amount == null
-						? NaN
-						: Number(node.totalPriceSet.shopMoney.amount);
 				const summary: OrderListSummary = {
-					total: Number.isFinite(parsedTotal) ? parsedTotal : null,
+					total: orderDisplayTotal(
+						node.currentTotalPriceSet?.shopMoney.amount,
+						node.totalPriceSet?.shopMoney.amount,
+					),
 					itemCount: node.currentSubtotalLineItemsQuantity ?? 0,
 				};
 				found.add(id);

@@ -1,4 +1,5 @@
 import type { ShopifyOrder } from "@/lib/shopify/orders";
+import { orderDisplayTotal } from "@/lib/shopify/order-display-total";
 
 export interface MoneySet {
 	shopMoney: {
@@ -438,9 +439,9 @@ export function orderDiscountAmount(order: Order): number | null {
 
 /** Order total after edits and removals. Falls back to the original total. */
 export function orderCardTotal(order: Order): number | null {
-	return parseMoneyAmount(
-		order.currentTotalPriceSet?.shopMoney.amount ??
-			order.totalPriceSet?.shopMoney.amount,
+	return orderDisplayTotal(
+		order.currentTotalPriceSet?.shopMoney.amount,
+		order.totalPriceSet?.shopMoney.amount,
 	);
 }
 
