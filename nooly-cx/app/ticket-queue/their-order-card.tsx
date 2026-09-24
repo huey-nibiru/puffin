@@ -11,10 +11,11 @@ import {
 	lineItemOriginalTotal,
 	lineItemTotal,
 	lineItemUnitPrice,
-	orderDiscountAmount,
+	orderCardDiscountAmount,
+	orderCardLineItems,
+	orderCardTotal,
 	orderDiscountLabel,
 	originalShippingAmount,
-	parseMoneyAmount,
 	primaryFulfillment,
 	primaryTracking,
 	shippingAmount as orderShippingAmount,
@@ -79,10 +80,7 @@ function OrderCardBody({
 	order: Order;
 	adminUrl: string | null;
 }) {
-	const lineItems = useMemo(
-		() => order.lineItems.edges.map((edge) => edge.node),
-		[order.lineItems.edges],
-	);
+	const lineItems = useMemo(() => orderCardLineItems(order), [order]);
 	const [selected, setSelected] = useState<Set<number>>(
 		() => new Set(lineItems.map((_, index) => index)),
 	);
@@ -95,7 +93,10 @@ function OrderCardBody({
 	const destination = formatShippingDestination(order.shippingAddress);
 	const fulfillmentStatus = order.displayFulfillmentStatus;
 	const currency =
-		order.totalPriceSet?.shopMoney.currencyCode ?? order.currencyCode ?? "USD";
+		order.currentTotalPriceSet?.shopMoney.currencyCode ??
+		order.totalPriceSet?.shopMoney.currencyCode ??
+		order.currencyCode ??
+		"USD";
 	const shippingTitle = order.shippingLine?.title?.trim() || null;
 	const shippingCost = orderShippingAmount(order);
 	const originalShippingCost = originalShippingAmount(order);
@@ -103,9 +104,10 @@ function OrderCardBody({
 		originalShippingCost != null &&
 		shippingCost != null &&
 		originalShippingCost - shippingCost > 0.009;
-	const discountLabel = orderDiscountLabel(order);
-	const discountAmount = orderDiscountAmount(order);
-	const total = parseMoneyAmount(order.totalPriceSet?.shopMoney.amount);
+	const discountAmount = orderCardDiscountAmount(order);
+	const discountLabel =
+		discountAmount != null ? (orderDiscountLabel(order) ?? "Discount") : null;
+	const total = orderCardTotal(order);
 	const fulfillment = primaryFulfillment(order);
 	const tracking = primaryTracking(fulfillment);
 	const deliveryLabel = formatDeliveryLabel(fulfillment);

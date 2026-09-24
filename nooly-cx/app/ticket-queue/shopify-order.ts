@@ -11,6 +11,10 @@ export interface OrderLineItem {
 	id: string | null;
 	quantity: number;
 	refundableQuantity: number;
+	/** Units still ordered, excluding refunded and removed units. */
+	currentQuantity: number;
+	/** Units refunded without being canceled off the order. */
+	refundedQuantity: number;
 	title: string | null;
 	name: string;
 	image: { url: string } | null;
@@ -65,7 +69,9 @@ export interface Order {
 	} | null;
 	discountCodes: OrderDiscountCode[];
 	totalDiscountsSet: MoneySet | null;
+	currentTotalDiscountsSet: MoneySet | null;
 	totalPriceSet: MoneySet | null;
+	currentTotalPriceSet: MoneySet | null;
 	fulfillments: OrderFulfillment[];
 	currencyCode: string;
 	cancelledAt: string | null;
@@ -100,6 +106,8 @@ export function toOrder(order: ShopifyOrder): Order {
 					id: item.id,
 					quantity: item.quantity,
 					refundableQuantity: item.refundableQuantity,
+					currentQuantity: item.currentQuantity,
+					refundedQuantity: item.refundedQuantity,
 					title: item.title,
 					name: item.name,
 					image: item.imageUrl ? { url: item.imageUrl } : null,
@@ -140,7 +148,9 @@ export function toOrder(order: ShopifyOrder): Order {
 			: null,
 		discountCodes: order.discountCodes ?? [],
 		totalDiscountsSet: moneySet(order.totalDiscounts, order.currencyCode),
+		currentTotalDiscountsSet: moneySet(order.currentTotalDiscounts, order.currencyCode),
 		totalPriceSet: moneySet(order.total, order.currencyCode),
+		currentTotalPriceSet: moneySet(order.currentTotal, order.currencyCode),
 		fulfillments: order.fulfillments.map((fulfillment) => ({
 			deliveredAt: fulfillment.deliveredAt
 				? fulfillment.deliveredAt.toISOString()
@@ -222,6 +232,97 @@ export function lineItemUnitPrice(item: OrderLineItem): number | null {
 	return parseMoneyAmount(item.originalUnitPriceSet?.shopMoney.amount);
 }
 
+/**
+ * Lines to show on Their Order. Shopify leaves a removed item on the order
+ * and keeps `quantity` at the original count; `currentQuantity` drops to 0.
+ * Refunded units stay on the card.
+ */
+export function orderCardLineItems(order: Order): OrderLineItem[] {
+	return indexedOrderLineItems(order).map(({ item }) => item);
+}
+
+/** Named lines still on the order, with indexes that match the stored refund selection. */
+export function indexedOrderLineItems(
+	order: Order,
+): Array<{ item: OrderLineItem; index: number }> {
+	return order.lineItems.edges
+		.map((edge) => edge.node)
+		.filter((item) => Boolean(item.name?.trim() || item.title?.trim()))
+		.flatMap((node, index) => {
+			const item = presentLineItem(node);
+			return item ? [{ item, index }] : [];
+		});
+}
+
+/** Units that can still be refunded, excluding lines removed from the order. */
+export function indexedRefundLineItems(
+	order: Order,
+): Array<{ item: OrderLineItem; index: number }> {
+	return indexedOrderLineItems(order).flatMap(({ item, index }) => {
+		const refundable = Math.min(
+			typeof item.refundableQuantity === "number"
+				? item.refundableQuantity
+				: item.quantity,
+			item.quantity,
+		);
+		if (refundable <= 0) return [];
+		if (refundable === item.quantity) {
+			return [{ item: { ...item, refundableQuantity: refundable }, index }];
+		}
+		const share = refundable / item.quantity;
+		return [
+			{
+				index,
+				item: {
+					...item,
+					quantity: refundable,
+					refundableQuantity: refundable,
+					discountedTotalSet: scaleMoneySet(item.discountedTotalSet, share),
+					amountAfterDiscounts: scaleAmount(item.amountAfterDiscounts, share),
+					taxAmount: scaleAmount(item.taxAmount, share),
+				},
+			},
+		];
+	});
+}
+
+function presentLineItem(item: OrderLineItem): OrderLineItem | null {
+	const original = item.quantity;
+	if (original <= 0) return null;
+	const current =
+		typeof item.currentQuantity === "number" ? item.currentQuantity : original;
+	const refunded = Math.max(0, item.refundedQuantity ?? 0);
+	const visible = Math.min(original, Math.max(0, current) + refunded);
+	if (visible <= 0) return null;
+	if (visible === original) return item;
+	const share = visible / original;
+	return {
+		...item,
+		quantity: visible,
+		discountedTotalSet: scaleMoneySet(item.discountedTotalSet, share),
+		amountAfterDiscounts: scaleAmount(item.amountAfterDiscounts, share),
+		taxAmount: scaleAmount(item.taxAmount, share),
+	};
+}
+
+function scaleMoneySet(set: MoneySet | null, share: number): MoneySet | null {
+	if (!set) return null;
+	const amount = parseMoneyAmount(set.shopMoney.amount);
+	if (amount == null) return set;
+	return {
+		shopMoney: {
+			amount: (Math.round(amount * share * 100) / 100).toFixed(2),
+			currencyCode: set.shopMoney.currencyCode,
+		},
+	};
+}
+
+function scaleAmount(value: string | null, share: number): string | null {
+	const amount = parseMoneyAmount(value);
+	if (amount == null) return value;
+	return (Math.round(amount * share * 100) / 100).toFixed(2);
+}
+
 export function lineItemTotal(item: OrderLineItem): number | null {
 	const discounted = parseMoneyAmount(item.discountedTotalSet?.shopMoney.amount);
 	if (discounted != null) return discounted;
@@ -282,7 +383,10 @@ function unexplainedDiscountShare(
 	item: OrderLineItem,
 	allItems: OrderLineItem[],
 ): number {
-	const orderDiscount = orderDiscountAmount(order) ?? 0;
+	const orderDiscount =
+		parseMoneyAmount(order.currentTotalDiscountsSet?.shopMoney.amount) ??
+		orderDiscountAmount(order) ??
+		0;
 	if (orderDiscount <= 0 || allItems.length === 0) return 0;
 
 	let embeddedCents = 0;
@@ -330,6 +434,21 @@ export function orderDiscountAmount(order: Order): number | null {
 	const amount = parseMoneyAmount(order.totalDiscountsSet?.shopMoney.amount);
 	if (amount == null || amount <= 0) return null;
 	return amount;
+}
+
+/** Order total after edits and removals. Falls back to the original total. */
+export function orderCardTotal(order: Order): number | null {
+	return parseMoneyAmount(
+		order.currentTotalPriceSet?.shopMoney.amount ??
+			order.totalPriceSet?.shopMoney.amount,
+	);
+}
+
+/** Discount still applied after edits and removals. */
+export function orderCardDiscountAmount(order: Order): number | null {
+	const current = parseMoneyAmount(order.currentTotalDiscountsSet?.shopMoney.amount);
+	if (current != null) return current > 0 ? current : null;
+	return orderDiscountAmount(order);
 }
 
 export function orderDiscountCodes(order: Order): string[] {

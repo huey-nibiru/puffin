@@ -1723,8 +1723,9 @@ export const getTicketDetail = cache(async (
 				.then((rows) => rows[0] ?? null)
 		: Promise.resolve(null);
 
+	// Bypass the short-lived order cache so a refresh shows the live Shopify order.
 	const shopifyOrder = ticket.orderId
-		? await getOrderById(ticket.orderId).catch((err) => {
+		? await getOrderById(ticket.orderId, { bust: true }).catch((err) => {
 				console.error("[getTicketDetail] Shopify order lookup failed:", err);
 				return null;
 			})

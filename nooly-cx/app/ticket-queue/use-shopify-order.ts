@@ -6,6 +6,8 @@ import type { Order } from "./shopify-order";
 import { createTtlCache } from "@/lib/ttl-cache";
 
 const orderCache = createTtlCache<ShopifyOrderPayload | null>(20_000);
+/** Last server snapshot applied per order, so a client re-render does not clobber a newer fetch. */
+const seededOrders = new Map<string, Order>();
 
 export function seedShopifyOrderCache(
 	orderId: string | null | undefined,
@@ -13,6 +15,8 @@ export function seedShopifyOrderCache(
 ) {
 	const id = orderId?.trim();
 	if (!id || !payload) return;
+	if (seededOrders.get(id) === payload.order) return;
+	seededOrders.set(id, payload.order);
 	orderCache.set(id, payload);
 }
 
@@ -31,7 +35,16 @@ export function useShopifyOrder(
 	const [adminUrl, setAdminUrl] = useState<string | null>(cached?.adminUrl ?? null);
 	const [isLoading, setIsLoading] = useState(Boolean(id) && !cached);
 	const [error, setError] = useState<string | null>(null);
+	const [seenOrder, setSeenOrder] = useState<Order | null>(cached?.order ?? null);
 	const lastRefreshKey = useRef(refreshKey);
+
+	if (cached?.order && cached.order !== seenOrder) {
+		setSeenOrder(cached.order);
+		setOrder(cached.order);
+		setAdminUrl(cached.adminUrl);
+		setError(null);
+		setIsLoading(false);
+	}
 
 	useEffect(() => {
 		if (!id) {

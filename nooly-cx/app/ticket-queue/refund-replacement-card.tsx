@@ -15,10 +15,12 @@ import {
 import { cn } from "./cn";
 import { formatCurrency } from "./format";
 import {
+	indexedOrderLineItems,
+	indexedRefundLineItems,
 	lineItemDiscountAmount,
 	lineItemRefundAmount,
 	lineItemTotal,
-	orderDiscountAmount,
+	orderCardDiscountAmount,
 	orderDiscountLabel,
 	shippingAmount as orderShippingAmount,
 	type Order,
@@ -56,7 +58,7 @@ export function RefundReplacementCard({
 	ticketId,
 	actionId,
 	selectedActionType,
-	refundAmount: storedRefundAmount,
+	refundAmount: _storedRefundAmount,
 	refundItemIndexes,
 	replacementItemIndexes,
 	orderId,
@@ -81,52 +83,60 @@ export function RefundReplacementCard({
 	const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
 	const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-	const lineItems = useMemo(() => namedLineItems(order), [order]);
-	const refundableItems = useMemo(
-		() =>
-			lineItems
-				.map((item, index) => ({ item, index }))
-				.filter(({ item }) => refundableQuantity(item) > 0),
-		[lineItems],
+	const currentItems = useMemo(
+		() => (order ? indexedOrderLineItems(order) : []),
+		[order],
 	);
-	const visibleItems =
-		mode === "refund"
-			? refundableItems
-			: lineItems.map((item, index) => ({ item, index }));
+	const refundableItems = useMemo(
+		() => (order ? indexedRefundLineItems(order) : []),
+		[order],
+	);
+	const visibleItems = mode === "refund" ? refundableItems : currentItems;
+	const pricedItems = useMemo(
+		() => visibleItems.map(({ item }) => item),
+		[visibleItems],
+	);
+
+	function itemAt(index: number): OrderLineItem | undefined {
+		return visibleItems.find((entry) => entry.index === index)?.item;
+	}
 
 	const shippingTitle = order?.shippingLine?.title?.trim() || null;
 	const shippingAmount = order ? orderShippingAmount(order) : null;
 	const hasShipping = Boolean(shippingTitle) && (shippingAmount ?? 0) > 0;
 	const discountLabel = order ? orderDiscountLabel(order) : null;
-	const orderDiscount = order ? orderDiscountAmount(order) : null;
-	const selectedDiscount = useMemo(
-		() =>
-			roundToCents(
-				selectedIndexes.reduce((sum, index) => {
-					const item = lineItems[index];
-					return item ? sum + lineItemDiscountAmount(item) : sum;
-				}, 0),
-			),
-		[lineItems, selectedIndexes],
+	const selectedDiscount = roundToCents(
+		selectedIndexes.reduce((sum, index) => {
+			const item = itemAt(index);
+			return item ? sum + lineItemDiscountAmount(item) : sum;
+		}, 0),
 	);
+	const allItemsSelected =
+		visibleItems.length > 0 &&
+		visibleItems.every(({ index }) => selectedIndexes.includes(index));
+	const orderDiscount = order ? orderCardDiscountAmount(order) : null;
 	const discountAmount =
-		selectedDiscount > 0 ? selectedDiscount : (orderDiscount ?? 0);
+		selectedDiscount > 0
+			? selectedDiscount
+			: allItemsSelected
+				? (orderDiscount ?? 0)
+				: 0;
 	const hasDiscount = Boolean(discountLabel) && discountAmount > 0;
 	const currency =
 		order?.totalPriceSet?.shopMoney.currencyCode ??
 		order?.currencyCode ??
 		"USD";
 
-	const itemsTotal = useMemo(
-		() =>
-			roundToCents(
-				selectedIndexes.reduce((sum, index) => {
-					const item = lineItems[index];
-					return item ? sum + lineItemRefundAmount(order, item, lineItems) : sum;
-				}, 0),
-			),
-		[order, lineItems, selectedIndexes],
-	);
+	function refundAmountFor(indexes: number[]) {
+		return roundToCents(
+			indexes.reduce((sum, index) => {
+				const item = visibleItems.find((entry) => entry.index === index)?.item;
+				return item ? sum + lineItemRefundAmount(order, item, pricedItems) : sum;
+			}, 0),
+		);
+	}
+
+	const itemsTotal = refundAmountFor(selectedIndexes);
 
 	const shippingIncluded =
 		mode === "refund" && includeShipping && hasShipping
@@ -146,11 +156,7 @@ export function RefundReplacementCard({
 	useEffect(() => {
 		const stored =
 			mode === "replace" ? replacementItemIndexes : refundItemIndexes;
-		const eligible = (
-			mode === "refund"
-				? refundableItems
-				: lineItems.map((item, index) => ({ item, index }))
-		).map(({ index }) => index);
+		const eligible = visibleItems.map(({ index }) => index);
 		setSelectedIndexes(indexesFromStored(stored, eligible));
 	}, [
 		ticketId,
@@ -158,49 +164,16 @@ export function RefundReplacementCard({
 		mode,
 		refundItemIndexes,
 		replacementItemIndexes,
-		lineItems,
-		refundableItems,
+		visibleItems,
 	]);
 
 	useEffect(() => {
 		setMenuOpen(false);
 		setStatus("idle");
 		setStatusMessage(null);
-		if (mode !== "refund" || storedRefundAmount == null) {
-			setCustomAmountOpen(false);
-			setCustomAmountText("");
-			return;
-		}
-		const stored =
-			indexesFromStored(
-				refundItemIndexes,
-				refundableItems.map(({ index }) => index),
-			);
-		const items = stored.reduce((sum, index) => {
-			const item = lineItems[index];
-			return item ? sum + lineItemRefundAmount(order, item, lineItems) : sum;
-		}, 0);
-		const shipping =
-			storedIncludeShipping !== false && hasShipping
-				? (shippingAmount ?? 0)
-				: 0;
-		const computed = roundToCents(items + shipping);
-		const isCustom = Math.abs(storedRefundAmount - computed) > 0.009;
-		setCustomAmountOpen(isCustom);
-		setCustomAmountText(isCustom ? storedRefundAmount.toFixed(2) : "");
-	}, [
-		ticketId,
-		actionId,
-		mode,
-		storedRefundAmount,
-		refundItemIndexes,
-		refundableItems,
-		lineItems,
-		storedIncludeShipping,
-		hasShipping,
-		shippingAmount,
-		order,
-	]);
+		setCustomAmountOpen(false);
+		setCustomAmountText("");
+	}, [ticketId, actionId, mode]);
 
 	useEffect(() => {
 		setIncludeShipping(storedIncludeShipping !== false);
@@ -260,10 +233,7 @@ export function RefundReplacementCard({
 				await updateReplacementItems(ticketId, actionId, nextIndexes);
 				return;
 			}
-			const items = nextIndexes.reduce((sum, index) => {
-				const item = lineItems[index];
-				return item ? sum + lineItemRefundAmount(order, item, lineItems) : sum;
-			}, 0);
+			const items = refundAmountFor(nextIndexes);
 			const shipping =
 				nextIncludeShipping && hasShipping ? (shippingAmount ?? 0) : 0;
 			const keepCustom = options?.keepCustom ?? customAmountOpen;
@@ -284,14 +254,18 @@ export function RefundReplacementCard({
 			? selectedIndexes.filter((value) => value !== index)
 			: [...selectedIndexes, index].sort((a, b) => a - b);
 		setSelectedIndexes(next);
-		persistSelection(next);
+		setCustomAmountOpen(false);
+		setCustomAmountText("");
+		persistSelection(next, includeShipping, { keepCustom: false });
 	}
 
 	function toggleShipping() {
 		if (!canEdit || !hasShipping) return;
 		const next = !includeShipping;
 		setIncludeShipping(next);
-		persistSelection(selectedIndexes, next);
+		setCustomAmountOpen(false);
+		setCustomAmountText("");
+		persistSelection(selectedIndexes, next, { keepCustom: false });
 	}
 
 	function persistCustomAmount() {
@@ -430,7 +404,7 @@ export function RefundReplacementCard({
 									const qty = refundableQuantity(item);
 									const total =
 										mode === "refund"
-											? lineItemRefundAmount(order, item, lineItems)
+											? lineItemRefundAmount(order, item, pricedItems)
 											: lineItemTotal(item);
 									return (
 										<li key={item.id ?? `${title}-${index}`}>
@@ -786,13 +760,6 @@ function CardSkeleton() {
 			<div className="h-9 rounded-lg bg-zinc-100" />
 		</div>
 	);
-}
-
-function namedLineItems(order: Order | null): OrderLineItem[] {
-	if (!order) return [];
-	return order.lineItems.edges
-		.map((edge) => edge.node)
-		.filter((item) => Boolean(item.name?.trim() || item.title?.trim()));
 }
 
 function refundableQuantity(item: OrderLineItem): number {

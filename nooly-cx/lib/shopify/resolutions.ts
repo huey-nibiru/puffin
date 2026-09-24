@@ -37,6 +37,7 @@ const RESOLUTION_ORDER = `#graphql
             name
             sku
             quantity
+            currentQuantity
             refundableQuantity
             variant { id }
             originalUnitPriceSet { shopMoney { amount currencyCode } }
@@ -359,6 +360,7 @@ type ResolutionOrderNode = {
 				name: string;
 				sku: string | null;
 				quantity: number;
+				currentQuantity?: number | null;
 				refundableQuantity?: number | null;
 				variant: { id: string } | null;
 				originalUnitPriceSet: MoneySet | null;
@@ -376,6 +378,20 @@ function namedLineItems(order: ResolutionOrder): ResolutionLineItem[] {
 
 export function visibleResolutionItems(order: ResolutionOrder): ResolutionLineItem[] {
 	return namedLineItems(order);
+}
+
+function refundableUnits(node: {
+	quantity: number;
+	currentQuantity?: number | null;
+	refundableQuantity?: number | null;
+}): number {
+	const current =
+		typeof node.currentQuantity === "number" ? node.currentQuantity : node.quantity;
+	const refundable =
+		typeof node.refundableQuantity === "number"
+			? node.refundableQuantity
+			: node.quantity;
+	return Math.max(0, Math.min(refundable, current));
 }
 
 export async function getOrderForResolution(
@@ -423,10 +439,7 @@ export async function getOrderForResolution(
 			name: edge.node.name,
 			sku: edge.node.sku,
 			quantity: edge.node.quantity,
-			refundableQuantity:
-				typeof edge.node.refundableQuantity === "number"
-					? edge.node.refundableQuantity
-					: edge.node.quantity,
+			refundableQuantity: refundableUnits(edge.node),
 			variantId: edge.node.variant?.id ?? null,
 			price: edge.node.originalUnitPriceSet?.shopMoney.amount ?? null,
 			discountedTotal: edge.node.discountedTotalSet?.shopMoney.amount ?? null,

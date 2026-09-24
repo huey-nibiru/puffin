@@ -11,10 +11,18 @@ const ORDER_FIELDS = `#graphql
   createdAt
   cancelledAt
   totalPriceSet { shopMoney { amount currencyCode } }
+  currentTotalPriceSet { shopMoney { amount currencyCode } }
   totalRefundedSet { shopMoney { amount } }
   refunds(first: 20) {
     createdAt
     totalRefundedSet { shopMoney { amount } }
+    refundLineItems(first: 50) {
+      nodes {
+        quantity
+        restockType
+        lineItem { id }
+      }
+    }
   }
   tags
   risk {
@@ -29,6 +37,7 @@ const ORDER_FIELDS = `#graphql
   }
   discountCodes
   totalDiscountsSet { shopMoney { amount currencyCode } }
+  currentTotalDiscountsSet { shopMoney { amount currencyCode } }
   discountApplications(first: 10) {
     edges {
       node {
@@ -58,6 +67,7 @@ const ORDER_FIELDS = `#graphql
         name
         sku
         quantity
+        currentQuantity
         refundableQuantity
         image { url }
         originalUnitPriceSet { shopMoney { amount currencyCode } }
@@ -194,6 +204,10 @@ export type ShopifyLineItem = {
 	name: string;
 	sku: string | null;
 	quantity: number;
+	/** Units still ordered, excluding refunded and removed units. */
+	currentQuantity: number;
+	/** Units refunded without being canceled off the order. */
+	refundedQuantity: number;
 	refundableQuantity: number;
 	price: string | null;
 	discountedTotal: string | null;
@@ -261,7 +275,9 @@ export type ShopifyOrder = {
 	shippingLine: ShopifyShippingLine | null;
 	discountCodes: ShopifyDiscountCode[];
 	totalDiscounts: string | null;
+	currentTotalDiscounts: string | null;
 	total: string | null;
+	currentTotal: string | null;
 	refundedAmount: string | null;
 	refunds: ShopifyRefund[];
 	tags: string[];
@@ -323,9 +339,11 @@ interface ShopifyOrderNode {
 	createdAt: string;
 	cancelledAt: string | null;
 	totalPriceSet: ShopifyMoneySet | null;
+	currentTotalPriceSet?: ShopifyMoneySet | null;
 	totalRefundedSet: { shopMoney: { amount: string } } | null;
 	discountCodes?: string[] | null;
 	totalDiscountsSet?: ShopifyMoneySet | null;
+	currentTotalDiscountsSet?: ShopifyMoneySet | null;
 	discountApplications?: {
 		edges?: {
 			node?: ShopifyDiscountApplicationNode | null;
@@ -334,6 +352,13 @@ interface ShopifyOrderNode {
 	refunds?: {
 		createdAt: string | null;
 		totalRefundedSet: { shopMoney: { amount: string } } | null;
+		refundLineItems?: {
+			nodes: {
+				quantity: number;
+				restockType?: string | null;
+				lineItem?: { id: string } | null;
+			}[];
+		} | null;
 	}[] | null;
 	tags: string[];
 	risk?: { recommendation: string | null } | null;
@@ -357,6 +382,7 @@ interface ShopifyOrderNode {
 				name: string;
 				sku: string | null;
 				quantity: number;
+				currentQuantity?: number | null;
 				refundableQuantity?: number | null;
 				image?: { url: string } | null;
 				originalUnitPriceSet: ShopifyMoneySet | null;
@@ -447,7 +473,21 @@ function sumTaxAmounts(
 	return saw ? (cents / 100).toFixed(2) : null;
 }
 
+function refundedQuantityByLineId(node: ShopifyOrderNode): Map<string, number> {
+	const totals = new Map<string, number>();
+	for (const refund of node.refunds ?? []) {
+		for (const line of refund.refundLineItems?.nodes ?? []) {
+			if (line.restockType?.toUpperCase() === "CANCEL") continue;
+			const id = line.lineItem?.id;
+			if (!id || line.quantity <= 0) continue;
+			totals.set(id, (totals.get(id) ?? 0) + line.quantity);
+		}
+	}
+	return totals;
+}
+
 function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
+	const refundedByLineId = refundedQuantityByLineId(node);
 	return {
 		shopifyOrderId: node.id.split("/").pop()!,
 		orderName: node.name,
@@ -469,7 +509,9 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 		shippingLine: mapShippingLine(node.shippingLine),
 		discountCodes: mapDiscountCodes(node),
 		totalDiscounts: node.totalDiscountsSet?.shopMoney.amount ?? null,
+		currentTotalDiscounts: node.currentTotalDiscountsSet?.shopMoney.amount ?? null,
 		total: node.totalPriceSet?.shopMoney.amount ?? null,
+		currentTotal: node.currentTotalPriceSet?.shopMoney.amount ?? null,
 		refundedAmount: node.totalRefundedSet?.shopMoney.amount ?? null,
 		refunds: (node.refunds ?? [])
 			.filter((refund) => refund.createdAt)
@@ -484,6 +526,13 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 			name: e.node.name,
 			sku: e.node.sku,
 			quantity: e.node.quantity,
+			currentQuantity:
+				typeof e.node.currentQuantity === "number"
+					? e.node.currentQuantity
+					: e.node.quantity,
+			refundedQuantity: e.node.id
+				? (refundedByLineId.get(e.node.id) ?? 0)
+				: 0,
 			refundableQuantity:
 				typeof e.node.refundableQuantity === "number"
 					? e.node.refundableQuantity
