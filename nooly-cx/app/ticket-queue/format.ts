@@ -2,7 +2,10 @@
  * Formatting helpers shared by the queue list and detail panel.
  */
 
-import { findPreviousMessageHeader } from "@/lib/gmail/strip-quoted";
+import {
+	findPreviousMessageHeader,
+	omitPreviousMessageTimestamp,
+} from "@/lib/gmail/strip-quoted";
 
 /**
  * Compact "waiting since" label used in the queue list and detail header,
@@ -127,19 +130,17 @@ export function formatCurrency(amount: number, currency = "USD"): string {
 	}).format(amount);
 }
 
-/** Latest customer-written body, with quoted thread history stripped. */
-export function getLatestMessage(body: string | null | undefined): string {
-	if (!body) return "";
+const QUOTE_START_PATTERNS = [
+	/^[ \t]*>.*$/m,
+	/^[ \t]*On .{0,150} wrote:[ \t]*$/m,
+	/^[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}/im,
+	/^[ \t]*From:[ \t].+\n(?:[ \t]*Sent|[ \t]*Date):/im,
+];
 
-	const quoteStartPatterns = [
-		/^[ \t]*>.*$/m,
-		/^[ \t]*On .{0,150} wrote:[ \t]*$/m,
-		/^[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}/im,
-		/^[ \t]*From:[ \t].+\n(?:[ \t]*Sent|[ \t]*Date):/im,
-	];
-
+/** Index where quoted earlier-message history begins, or `body.length`. */
+function quoteCutIndex(body: string): number {
 	let cutIndex = body.length;
-	for (const pattern of quoteStartPatterns) {
+	for (const pattern of QUOTE_START_PATTERNS) {
 		const match = body.match(pattern);
 		if (match && match.index !== undefined && match.index < cutIndex) {
 			cutIndex = match.index;
@@ -151,13 +152,71 @@ export function getLatestMessage(body: string | null | undefined): string {
 		cutIndex = previousHeader.start;
 	}
 
-	let latest = body.slice(0, cutIndex).trimEnd();
+	return cutIndex;
+}
+
+/** Latest written body, with quoted thread history stripped. */
+export function getLatestMessage(body: string | null | undefined): string {
+	if (!body) return "";
+
+	let latest = body.slice(0, quoteCutIndex(body)).trimEnd();
 	latest = latest.replace(
 		/\n?[ \t]*Sent from my (iPhone|iPad|Android|Galaxy|Samsung)[^\n]*$/i,
 		"",
 	);
 
 	return latest.trim();
+}
+
+function stripQuoteAttribution(block: string): string {
+	let current = omitPreviousMessageTimestamp(block).trim();
+	current = current.replace(
+		/^-{2,}[ \t]*Original Message[ \t]*-{2,}\s*/i,
+		"",
+	);
+	current = current.replace(
+		/^_{5,}\s*/,
+		"",
+	);
+	current = current.replace(
+		/^From:[ \t][^\n]*\n(?:[ \t]*(?:Sent|Date|To|Subject|Cc):[^\n]*\n){1,6}\s*/i,
+		"",
+	);
+	return current.trim();
+}
+
+function unquoteOneLevel(block: string): string {
+	const lines = block.split(/\r?\n/);
+	const substantive = lines.filter((line) => line.trim().length > 0);
+	if (substantive.length === 0) return block.trim();
+
+	const quoted = substantive.filter((line) => /^[ \t]*>/.test(line)).length;
+	if (quoted / substantive.length < 0.6) return block.trim();
+
+	return lines
+		.map((line) => line.replace(/^[ \t]*> ?/, ""))
+		.join("\n")
+		.trim();
+}
+
+/**
+ * The email this body is replying to, taken from the quoted history.
+ * Nested quotes inside that earlier email are left out, matching how the
+ * latest message itself is shown.
+ */
+export function getQuotedPreviousMessage(
+	body: string | null | undefined,
+): string | null {
+	if (!body) return null;
+
+	const cut = quoteCutIndex(body);
+	if (cut >= body.length) return null;
+
+	const previous = getLatestMessage(
+		unquoteOneLevel(stripQuoteAttribution(body.slice(cut))),
+	);
+	if (previous.replace(/\s/g, "").length < 2) return null;
+	return previous;
 }
 
 /** Prefer the teammate's name; fall back to email when none is set. */

@@ -51,6 +51,7 @@ import {
 	formatRelativeDaysAgo,
 	formatShopifyStatus,
 	getLatestMessage,
+	getQuotedPreviousMessage,
 } from "./format";
 import { parseTicketRemarks } from "./remarks";
 import { shopifyAdminOrderUrl, toOrder, type Order } from "./shopify-order";
@@ -89,6 +90,26 @@ import {
 
 const NOOLY_WROTE_HEADER =
 	/^On .+ Nooly Syrup\s*<hello@drinknooly\.com>\s*wrote:\s*$/im;
+
+function normalizeMessageText(value: string): string {
+	return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** True when two bodies are the same email, allowing small quote/format differences. */
+function textsOverlap(a: string, b: string): boolean {
+	const left = normalizeMessageText(a);
+	const right = normalizeMessageText(b);
+	if (!left || !right) return false;
+	if (left === right) return true;
+
+	const [shorter, longer] =
+		left.length <= right.length ? [left, right] : [right, left];
+	// Shared closings (the support signature) are not enough to call them the same email.
+	if (shorter.length < 40) {
+		return longer.includes(shorter) && shorter.length / longer.length > 0.6;
+	}
+	return longer.includes(shorter.slice(0, 80));
+}
 
 function stripQuotedReplyLines(body: string): string {
 	const withoutTimestamp = omitPreviousMessageTimestamp(body);
@@ -1470,6 +1491,7 @@ const loadTicketRecord = cache(async (ticketId: string) => {
 					id: true,
 					status: true,
 					gmailMessageId: true,
+					fromEmail: true,
 					bodyText: true,
 					bodyHtml: true,
 					sentAt: true,
@@ -1750,6 +1772,7 @@ async function toThreadMessages(
 		id: string;
 		status: string;
 		gmailMessageId?: string | null;
+		fromEmail?: string | null;
 		bodyText: string | null;
 		bodyHtml: string | null;
 		sentAt: Date | null;
@@ -1859,6 +1882,45 @@ async function toThreadMessages(
 			html: html || null,
 			sentAt: sentAt.toISOString(),
 			attachments: fileAttachments,
+		});
+	}
+
+	const quoteSources: {
+		id: string;
+		fromEmail: string | null;
+		bodyText: string | null;
+		sentAt: Date;
+	}[] = [];
+
+	for (const email of inboundEmails) {
+		if (email.gmailMessageId && replyGmailIds.has(email.gmailMessageId)) continue;
+		quoteSources.push({
+			id: email.id,
+			fromEmail: email.fromEmail ?? null,
+			bodyText: email.bodyText,
+			sentAt: email.receivedAt,
+		});
+	}
+	for (const reply of sentReplies) {
+		quoteSources.push({
+			id: reply.id,
+			fromEmail: reply.fromEmail ?? null,
+			bodyText: reply.bodyText,
+			sentAt: reply.sentAt ?? reply.createdAt,
+		});
+	}
+	quoteSources.sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
+
+	for (const source of quoteSources) {
+		const previous = getQuotedPreviousMessage(source.bodyText);
+		if (!previous || messages.some((message) => textsOverlap(message.body, previous))) {
+			continue;
+		}
+		messages.push({
+			id: `${source.id}:previous`,
+			role: isSupportFromEmail(source.fromEmail) ? "customer" : "support",
+			body: previous,
+			sentAt: new Date(source.sentAt.getTime() - 1000).toISOString(),
 		});
 	}
 
