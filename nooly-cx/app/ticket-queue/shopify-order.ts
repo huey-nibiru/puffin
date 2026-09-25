@@ -255,38 +255,6 @@ export function indexedOrderLineItems(
 		});
 }
 
-/** Units that can still be refunded, excluding lines removed from the order. */
-export function indexedRefundLineItems(
-	order: Order,
-): Array<{ item: OrderLineItem; index: number }> {
-	return indexedOrderLineItems(order).flatMap(({ item, index }) => {
-		const refundable = Math.min(
-			typeof item.refundableQuantity === "number"
-				? item.refundableQuantity
-				: item.quantity,
-			item.quantity,
-		);
-		if (refundable <= 0) return [];
-		if (refundable === item.quantity) {
-			return [{ item: { ...item, refundableQuantity: refundable }, index }];
-		}
-		const share = refundable / item.quantity;
-		return [
-			{
-				index,
-				item: {
-					...item,
-					quantity: refundable,
-					refundableQuantity: refundable,
-					discountedTotalSet: scaleMoneySet(item.discountedTotalSet, share),
-					amountAfterDiscounts: scaleAmount(item.amountAfterDiscounts, share),
-					taxAmount: scaleAmount(item.taxAmount, share),
-				},
-			},
-		];
-	});
-}
-
 function presentLineItem(item: OrderLineItem): OrderLineItem | null {
 	const original = item.quantity;
 	if (original <= 0) return null;
@@ -336,88 +304,6 @@ export function lineItemOriginalTotal(item: OrderLineItem): number | null {
 	const unit = lineItemUnitPrice(item);
 	if (unit == null) return null;
 	return Math.round(unit * item.quantity * 100) / 100;
-}
-
-/** Discount allocated to a line item (original minus what the customer paid). */
-export function lineItemDiscountAmount(item: OrderLineItem): number {
-	const original = lineItemOriginalTotal(item);
-	const discounted = lineItemTotal(item);
-	if (original == null || discounted == null) return 0;
-	return Math.max(0, Math.round((original - discounted) * 100) / 100);
-}
-
-function roundMoney(value: number): number {
-	return Math.round(value * 100) / 100;
-}
-
-/**
- * What the customer paid for the units that can still be refunded.
- * `discountedTotalSet` leaves out order-level and code discounts, so a refund
- * built from it returns the pre-discount price.
- */
-export function lineItemRefundAmount(
-	order: Order | null,
-	item: OrderLineItem,
-	allItems: OrderLineItem[],
-): number {
-	const qty = item.quantity > 0 ? item.quantity : 1;
-	const refundable =
-		typeof item.refundableQuantity === "number" && item.refundableQuantity >= 0
-			? item.refundableQuantity
-			: qty;
-	const remainingShare = Math.min(1, refundable / qty);
-	const catalog = lineItemTotal(item);
-	const after = parseMoneyAmount(item.amountAfterDiscounts);
-	const merchandise =
-		after != null
-			? after
-			: catalog != null
-				? roundMoney(catalog * remainingShare)
-				: 0;
-	const tax = roundMoney((parseMoneyAmount(item.taxAmount) ?? 0) * remainingShare);
-	const extra = order ? unexplainedDiscountShare(order, item, allItems) : 0;
-	return Math.max(0, roundMoney(merchandise + tax - extra));
-}
-
-function unexplainedDiscountShare(
-	order: Order,
-	item: OrderLineItem,
-	allItems: OrderLineItem[],
-): number {
-	const orderDiscount =
-		parseMoneyAmount(order.currentTotalDiscountsSet?.shopMoney.amount) ??
-		orderDiscountAmount(order) ??
-		0;
-	if (orderDiscount <= 0 || allItems.length === 0) return 0;
-
-	let embeddedCents = 0;
-	let weightCents = 0;
-	let itemWeightCents = 0;
-	for (const candidate of allItems) {
-		const catalog = lineItemTotal(candidate) ?? 0;
-		const after = parseMoneyAmount(candidate.amountAfterDiscounts);
-		const known =
-			after != null
-				? Math.max(0, catalog - after)
-				: lineItemDiscountAmount(candidate);
-		embeddedCents += Math.round(known * 100);
-		const weight = Math.round((lineItemOriginalTotal(candidate) ?? catalog) * 100);
-		weightCents += weight;
-		if (candidate === item) itemWeightCents = weight;
-	}
-
-	const shippingDiscount = Math.max(
-		0,
-		(originalShippingAmount(order) ?? 0) - (shippingAmount(order) ?? 0),
-	);
-	const unexplainedCents = Math.max(
-		0,
-		Math.round(orderDiscount * 100) -
-			embeddedCents -
-			Math.round(shippingDiscount * 100),
-	);
-	if (unexplainedCents <= 0 || weightCents <= 0 || itemWeightCents <= 0) return 0;
-	return roundMoney((unexplainedCents * itemWeightCents) / weightCents / 100);
 }
 
 export function shippingAmount(order: Order): number | null {
