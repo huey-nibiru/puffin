@@ -28,16 +28,26 @@ type RechargeErrorBody = {
 	errors?: unknown;
 };
 
+type RechargeRequestOptions = {
+	method?: "GET" | "POST" | "PUT";
+	query?: Record<string, string | number | undefined>;
+	body?: Record<string, unknown>;
+};
+
 export async function rechargeRequest<T>(
 	path: string,
-	options: {
-		method?: "GET" | "POST" | "PUT";
-		query?: Record<string, string | number | undefined>;
-		body?: Record<string, unknown>;
-	} = {},
-	retriesLeft = 4,
+	options: RechargeRequestOptions = {},
+): Promise<T> {
+	return rechargeRequestAttempt<T>(path, options, { rateLimit: 0, gateway: 0 });
+}
+
+async function rechargeRequestAttempt<T>(
+	path: string,
+	options: RechargeRequestOptions,
+	attempt: { rateLimit: number; gateway: number },
 ): Promise<T> {
 	const token = requireApiToken();
+	const method = options.method ?? "GET";
 	const url = new URL(path, RECHARGE_API_BASE);
 	if (options.query) {
 		for (const [key, value] of Object.entries(options.query)) {
@@ -47,7 +57,7 @@ export async function rechargeRequest<T>(
 	}
 
 	const res = await fetch(url, {
-		method: options.method ?? "GET",
+		method,
 		headers: {
 			Accept: "application/json",
 			"Content-Type": "application/json",
@@ -58,13 +68,27 @@ export async function rechargeRequest<T>(
 		signal: AbortSignal.timeout(12_000),
 	});
 
-	if (res.status === 429 && retriesLeft > 0) {
-		await sleep(retryDelayMs(res, retriesLeft));
-		return rechargeRequest<T>(path, options, retriesLeft - 1);
+	// Reads stay on one short retry so a ticket page does not stall while
+	// Recharge's gateway is overloaded. Writes get a few more attempts.
+	const gatewayRetries = method === "GET" ? 1 : 3;
+	if (res.status === 429 && attempt.rateLimit < 4) {
+		await sleep(retryDelayMs(res, attempt.rateLimit));
+		return rechargeRequestAttempt<T>(path, options, {
+			...attempt,
+			rateLimit: attempt.rateLimit + 1,
+		});
+	}
+	if (isGatewayOverload(res.status) && attempt.gateway < gatewayRetries) {
+		await sleep(retryDelayMs(res, attempt.gateway));
+		return rechargeRequestAttempt<T>(path, options, {
+			...attempt,
+			gateway: attempt.gateway + 1,
+		});
 	}
 
 	if (!res.ok) {
 		const message = await readErrorMessage(res);
+		console.error(`[recharge] ${method} ${path} failed (${res.status}): ${message}`);
 		throw new Error(message);
 	}
 
@@ -75,16 +99,38 @@ export async function rechargeRequest<T>(
 	return (await res.json()) as T;
 }
 
+function isGatewayOverload(status: number): boolean {
+	return status === 502 || status === 503 || status === 504;
+}
+
 async function readErrorMessage(res: Response): Promise<string> {
 	const fallback = `Recharge request failed (${res.status})`;
+	const text = await res.text();
+	const trimmed = text.trim();
+	if (!trimmed) {
+		return overloadMessage(res.status) ?? fallback;
+	}
+
 	try {
-		const json = (await res.json()) as RechargeErrorBody;
+		const json = JSON.parse(trimmed) as RechargeErrorBody;
 		const fromErrors = flattenErrors(json.errors);
 		const fromError = json.error?.trim();
-		return fromErrors || fromError || fallback;
+		return fromErrors || fromError || overloadMessage(res.status) || fallback;
 	} catch {
-		return fallback;
+		const plain = trimmed.replace(/\s+/g, " ").slice(0, 180);
+		if (plain.startsWith("<")) {
+			return overloadMessage(res.status) ?? fallback;
+		}
+		if (isGatewayOverload(res.status) || /overloaded|overflow/i.test(plain)) {
+			return "Recharge is temporarily unavailable. Try again in a moment.";
+		}
+		return `${fallback}: ${plain}`;
 	}
+}
+
+function overloadMessage(status: number): string | null {
+	if (!isGatewayOverload(status)) return null;
+	return "Recharge is temporarily unavailable. Try again in a moment.";
 }
 
 function flattenErrors(errors: unknown): string {
@@ -105,12 +151,12 @@ function flattenErrors(errors: unknown): string {
 	return "";
 }
 
-function retryDelayMs(res: Response, retriesLeft: number): number {
+function retryDelayMs(res: Response, attempt: number): number {
 	const retryAfter = Number(res.headers.get("retry-after"));
 	if (Number.isFinite(retryAfter) && retryAfter > 0) {
 		return Math.min(retryAfter * 1000, 5000);
 	}
-	return Math.min(500 * 2 ** (4 - retriesLeft), 4000);
+	return Math.min(400 * 2 ** attempt, 4000);
 }
 
 function sleep(ms: number) {

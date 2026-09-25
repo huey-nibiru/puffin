@@ -6,7 +6,12 @@ import { db } from "@/db";
 import { auditLog, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { findCustomerByEmail } from "@/lib/shopify/customers";
-import { findOrdersByEmail, getOrderById } from "@/lib/shopify/orders";
+import {
+	findOrderIdsByNumber,
+	findOrdersByEmail,
+	getOrderById,
+	type ShopifyOrder,
+} from "@/lib/shopify/orders";
 import { shopifyAdminOrderUrl } from "./shopify-order";
 import { assertTicketEditor } from "./require-ticket-editor";
 import { writeTicketRemark } from "./write-ticket-remark";
@@ -23,7 +28,12 @@ export type SearchedCustomer = {
 };
 
 export type SearchOrdersByEmailResult =
-	| { ok: true; orders: CustomerRecentOrder[]; customer: SearchedCustomer }
+	| {
+			ok: true;
+			orders: CustomerRecentOrder[];
+			customer: SearchedCustomer;
+			matchedBy: "email" | "order";
+	  }
 	| { ok: false; error: string };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,6 +42,27 @@ function normalizeEmail(email: string | null | undefined): string | null {
 	const trimmed = email?.trim().toLowerCase() ?? "";
 	if (!trimmed || !EMAIL_PATTERN.test(trimmed)) return null;
 	return trimmed;
+}
+
+function orderNumberFromQuery(value: string): string | null {
+	const normalized = value.trim().replace(/^#/, "").replace(/\s+/g, "");
+	if (!/^\d+$/.test(normalized)) return null;
+	return normalized;
+}
+
+function toRecentOrder(order: ShopifyOrder): CustomerRecentOrder {
+	const total = Number(order.total ?? 0);
+	return {
+		id: order.shopifyOrderId,
+		name: order.orderName,
+		createdAt: order.shopifyCreatedAt.toISOString(),
+		total: Number.isFinite(total) ? total : 0,
+		fulfillmentStatus: order.fulfillmentStatus,
+		cancelled: Boolean(order.cancelledAt),
+		isCurrent: false,
+		adminUrl: shopifyAdminOrderUrl(order.shopifyOrderId),
+		email: order.email || null,
+	};
 }
 
 export async function searchOrdersByEmail(
@@ -57,6 +88,7 @@ export async function searchOrdersByEmail(
 		]);
 		return {
 			ok: true,
+			matchedBy: "email",
 			customer: {
 				email: trimmed,
 				name:
@@ -67,23 +99,52 @@ export async function searchOrdersByEmail(
 					null,
 				found: Boolean(shopifyCustomer),
 			},
-			orders: orders.map((order) => {
-				const total = Number(order.total ?? 0);
-				return {
-					id: order.shopifyOrderId,
-					name: order.orderName,
-					createdAt: order.shopifyCreatedAt.toISOString(),
-					total: Number.isFinite(total) ? total : 0,
-					fulfillmentStatus: order.fulfillmentStatus,
-					cancelled: Boolean(order.cancelledAt),
-					isCurrent: false,
-					adminUrl: shopifyAdminOrderUrl(order.shopifyOrderId),
-				};
-			}),
+			orders: orders.map(toRecentOrder),
 		};
 	} catch {
 		return { ok: false, error: "Couldn't search Shopify orders." };
 	}
+}
+
+async function searchOrdersByNumber(
+	orderNumber: string,
+): Promise<SearchOrdersByEmailResult> {
+	try {
+		const ids = await findOrderIdsByNumber(orderNumber);
+		const loaded = await Promise.all(
+			ids.map((id) => getOrderById(id).catch(() => null)),
+		);
+		const orders = loaded.filter((order): order is ShopifyOrder =>
+			Boolean(order),
+		);
+		const email = normalizeEmail(orders[0]?.email);
+		return {
+			ok: true,
+			matchedBy: "order",
+			customer: {
+				email: email ?? "",
+				name: null,
+				found: Boolean(email),
+			},
+			orders: orders.map(toRecentOrder),
+		};
+	} catch {
+		return { ok: false, error: "Couldn't search Shopify orders." };
+	}
+}
+
+/** Email finds that customer's orders. A number like 1042 or #1042 finds that order. */
+export async function searchOrdersForLink(
+	query: string,
+): Promise<SearchOrdersByEmailResult> {
+	const session = await auth();
+	if (!session?.hasAccess) {
+		throw new Error("Unauthorized");
+	}
+
+	const orderNumber = orderNumberFromQuery(query);
+	if (orderNumber) return searchOrdersByNumber(orderNumber);
+	return searchOrdersByEmail(query);
 }
 
 export async function linkTicketCustomer(
@@ -166,12 +227,14 @@ export async function linkTicketOrder(
 
 	const nextOrderId = orderId?.trim() || null;
 	let orderEmail: string | null = null;
+	let linkedOrderName: string | null = null;
 	if (nextOrderId) {
 		const order = await getOrderById(nextOrderId).catch(() => null);
 		if (!order) {
 			return { ok: false, error: "That Shopify order couldn't be found." };
 		}
 		orderEmail = normalizeEmail(order.email);
+		linkedOrderName = order.orderName;
 	}
 
 	const [ticket] = await db
@@ -215,7 +278,7 @@ export async function linkTicketOrder(
 			ticketId,
 			access.session.user.id,
 			nextOrderId
-				? `Linked Shopify order ${nextOrderId}.`
+				? `Linked Shopify order ${linkedOrderName ?? nextOrderId}.`
 				: "Removed the linked Shopify order.",
 			now,
 		);

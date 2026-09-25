@@ -15,6 +15,7 @@ import {
 	findTicketForGmailThread,
 } from "@/lib/gmail/attach-to-ticket";
 import type { ShopifyOrder } from "@/lib/shopify/orders";
+import { emailBodyForTriage } from "./email-body";
 import { findCandidateOrders } from "./find-candidate-orders";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
 import { createProposedAction } from "./create-proposed-action";
@@ -184,6 +185,7 @@ export async function classifyEmail(emailId: string): Promise<{
 			fromName: emails.fromName,
 			subject: emails.subject,
 			bodyText: emails.bodyText,
+			bodyHtml: emails.bodyHtml,
 			receivedAt: emails.receivedAt,
 		})
 		.from(emails)
@@ -276,16 +278,19 @@ async function runClassifier(
 		fromName: string | null;
 		subject: string | null;
 		bodyText: string | null;
+		bodyHtml: string | null;
 		receivedAt: Date;
 	}[],
 ): Promise<ClassificationResult> {
 	const threadText = threadEmails
 		.map((message) => {
 			const who = `${message.fromEmail}${message.fromName ? ` (${message.fromName})` : ""}`;
+			const body =
+				emailBodyForTriage(message.bodyText, message.bodyHtml) || "(no body text)";
 			return [
 				`[${message.receivedAt.toISOString()}] From: ${who}`,
 				`Subject: ${message.subject ?? "(no subject)"}`,
-				message.bodyText ?? "(no body text)",
+				body,
 			].join("\n");
 		})
 		.join("\n\n---\n\n");
@@ -326,7 +331,7 @@ async function runClassifier(
 						`From: ${email.fromEmail}${email.fromName ? ` (${email.fromName})` : ""}`,
 						`Subject: ${email.subject ?? "(no subject)"}`,
 						"",
-						email.bodyText ?? "(no body text)",
+						emailBodyForTriage(email.bodyText, email.bodyHtml) || "(no body text)",
 						"",
 						"--- Full Gmail thread (oldest first) ---",
 						threadText || "(no thread messages)",

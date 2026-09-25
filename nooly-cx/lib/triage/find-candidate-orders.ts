@@ -2,6 +2,7 @@ import {
 	findOrdersByEmail,
 	type ShopifyOrder,
 } from "@/lib/shopify/orders";
+import { emailBodyForTriage } from "./email-body";
 
 /**
  * Deterministic (non-AI) pass to find plausible order matches for an email,
@@ -17,12 +18,15 @@ export async function findCandidateOrders(email: {
 	fromEmail: string;
 	subject: string | null;
 	bodyText: string | null;
+	bodyHtml?: string | null;
 }): Promise<ShopifyOrder[]> {
 	const candidates = await findOrdersByEmail(email.fromEmail, { first: 10 });
 	if (candidates.length === 0) return [];
 
 	const mentioned = new Set(
-		extractOrderNumbers(`${email.subject ?? ""} ${email.bodyText ?? ""}`),
+		extractOrderNumbers(
+			`${email.subject ?? ""} ${emailBodyForTriage(email.bodyText, email.bodyHtml)}`,
+		),
 	);
 	if (mentioned.size === 0) return candidates;
 

@@ -195,8 +195,9 @@ export const tickets = pgTable(
 		// sender doesn't match the store account (or no order is linked).
 		shopifyCustomerEmail: varchar("shopify_customer_email", { length: 320 }),
 
-		// Body of the originating email (emails.body_text), copied at
-		// promotion. Not the Gmail subject line — that stays on emails.
+		// Body of the originating email, copied at promotion: plain text,
+		// or text extracted from HTML when the plain part is missing.
+		// Not the Gmail subject line — that stays on emails.
 		message: text("message"),
 
 		category: ticketCategoryEnum("category"),

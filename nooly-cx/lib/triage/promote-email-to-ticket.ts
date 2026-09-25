@@ -8,6 +8,7 @@ import {
 	type Ticket,
 } from "@/db/schema";
 import { markGmailMessageRead } from "@/lib/gmail/mark-read";
+import { emailBodyForTriage } from "./email-body";
 
 interface PromoteOptions {
 	category?: string | null;
@@ -103,7 +104,7 @@ export async function promoteEmailToTicket(
 					gmailThreadId: email.gmailThreadId,
 					customerEmail: email.fromEmail,
 					customerName: email.fromName,
-					message: email.bodyText,
+					message: emailBodyForTriage(email.bodyText, email.bodyHtml) || null,
 					category: (options.category ?? null) as Ticket["category"],
 					priority: options.priority ?? "normal",
 					orderId: email.candidateOrderId,

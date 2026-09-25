@@ -22,7 +22,7 @@ import { ChevronLeftIcon } from "./icons";
 import {
 	linkTicketCustomer,
 	linkTicketOrder,
-	searchOrdersByEmail,
+	searchOrdersForLink,
 	type SearchedCustomer,
 } from "./link-ticket-order";
 import { AssigneeAvatar } from "./ticket-assignment";
@@ -35,6 +35,11 @@ import type {
 } from "./queue-types";
 
 type Panel = "root" | "reassign" | "orders";
+
+function looksLikeOrderNumber(value: string): boolean {
+	const normalized = value.trim().replace(/^#/, "").replace(/\s+/g, "");
+	return /^\d+$/.test(normalized);
+}
 
 type TicketOverflowMenuProps = {
 	ticketId: string;
@@ -81,6 +86,7 @@ export function TicketOverflowMenu({
 	const [foundCustomer, setFoundCustomer] = useState<SearchedCustomer | null>(
 		null,
 	);
+	const [foundBy, setFoundBy] = useState<"email" | "order" | null>(null);
 	const [isPending, startTransition] = useTransition();
 	const ordersToShow = foundOrders ?? recentOrders;
 	const canSearchOrders = !shopifyOrderId;
@@ -89,6 +95,7 @@ export function TicketOverflowMenu({
 	const profileSelected = Boolean(
 		linkedProfileEmail && linkedProfileEmail === searchEmail,
 	);
+	const queryIsOrderNumber = looksLikeOrderNumber(emailQuery);
 
 	const assignedToMe = Boolean(
 		assignedTo && currentUserId && assignedTo.id === currentUserId,
@@ -130,6 +137,7 @@ export function TicketOverflowMenu({
 			setEmailQuery(shopifyCustomerEmail || customerEmail);
 			setFoundOrders(null);
 			setFoundCustomer(null);
+			setFoundBy(null);
 		}
 	}, [open, customerEmail, shopifyCustomerEmail]);
 
@@ -140,7 +148,7 @@ export function TicketOverflowMenu({
 		if (recentOrders.length > 0) return;
 		let cancelled = false;
 		startTransition(async () => {
-			const result = await searchOrdersByEmail(emailQuery);
+			const result = await searchOrdersForLink(emailQuery);
 			if (cancelled) return;
 			if (!result.ok) {
 				setError(result.error);
@@ -148,6 +156,7 @@ export function TicketOverflowMenu({
 			}
 			setFoundOrders(result.orders);
 			setFoundCustomer(result.customer);
+			setFoundBy(result.matchedBy);
 		});
 		return () => {
 			cancelled = true;
@@ -189,16 +198,17 @@ export function TicketOverflowMenu({
 	}
 
 	function handleSearchOrders() {
-		if (!canSearchOrders || isPending) return;
+		if (isPending) return;
 		setError(null);
 		startTransition(async () => {
-			const result = await searchOrdersByEmail(emailQuery);
+			const result = await searchOrdersForLink(emailQuery);
 			if (!result.ok) {
 				setError(result.error);
 				return;
 			}
 			setFoundOrders(result.orders);
 			setFoundCustomer(result.customer);
+			setFoundBy(result.matchedBy);
 		});
 	}
 
@@ -400,30 +410,28 @@ export function TicketOverflowMenu({
 								label="Linked order"
 								onBack={() => setPanel("root")}
 							/>
-							{canSearchOrders && (
-								<form
-									className="mb-1.5 flex items-center gap-1"
-									onSubmit={(event) => {
-										event.preventDefault();
-										handleSearchOrders();
-									}}>
-									<input
-										type="email"
-										value={emailQuery}
-										onChange={(event) => setEmailQuery(event.target.value)}
-										placeholder="Search by email"
-										aria-label="Search orders by email"
-										className="min-w-0 flex-1 rounded-[5px] border border-zinc-200 bg-surface px-2 py-1 text-[12px] text-zinc-700 outline-none placeholder:text-zinc-400 focus:border-zinc-400"
-									/>
-									<button
-										type="submit"
-										disabled={isPending}
-										aria-label="Search orders"
-										className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 disabled:opacity-50">
-										<Search className="h-3.5 w-3.5" />
-									</button>
-								</form>
-							)}
+							<form
+								className="mb-1.5 flex items-center gap-1"
+								onSubmit={(event) => {
+									event.preventDefault();
+									handleSearchOrders();
+								}}>
+								<input
+									type="text"
+									value={emailQuery}
+									onChange={(event) => setEmailQuery(event.target.value)}
+									placeholder="Email or order number"
+									aria-label="Search by email or order number"
+									className="min-w-0 flex-1 rounded-[5px] border border-zinc-200 bg-surface px-2 py-1 text-[12px] text-zinc-700 outline-none placeholder:text-zinc-400 focus:border-zinc-400"
+								/>
+								<button
+									type="submit"
+									disabled={isPending}
+									aria-label="Search orders"
+									className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px] border border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 disabled:opacity-50">
+									<Search className="h-3.5 w-3.5" />
+								</button>
+							</form>
 							<ul className="max-h-64 overflow-y-auto">
 								<li>
 									<NestedChoice
@@ -435,7 +443,7 @@ export function TicketOverflowMenu({
 										</span>
 									</NestedChoice>
 								</li>
-								{canSearchOrders && (
+								{canSearchOrders && !queryIsOrderNumber && (
 									<li>
 										<NestedChoice
 											selected={profileSelected}
@@ -467,6 +475,9 @@ export function TicketOverflowMenu({
 													{order.total
 														? ` · ${formatCurrency(order.total)}`
 														: ""}
+													{foundBy === "order" && order.email
+														? ` · ${order.email}`
+														: ""}
 												</span>
 											</span>
 										</NestedChoice>
@@ -475,11 +486,13 @@ export function TicketOverflowMenu({
 							</ul>
 							{ordersToShow.length === 0 && (
 								<p className="px-2.5 py-2 text-[12px] text-zinc-400">
-									{foundOrders
-										? foundCustomer?.found
-											? "No Shopify orders for that email. You can still link the customer profile."
-											: "No Shopify orders found for that email. Link the profile to use it anyway."
-										: "No Shopify orders found for this customer. Search by email to find one, or link a customer profile."}
+									{foundBy === "order"
+										? "No Shopify order found for that number."
+										: foundOrders
+											? foundCustomer?.found
+												? "No Shopify orders for that email. You can still link the customer profile."
+												: "No Shopify orders found for that email. Link the profile to use it anyway."
+											: "No Shopify orders found for this customer. Search by email or order number."}
 								</p>
 							)}
 							{error && (

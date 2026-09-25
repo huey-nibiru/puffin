@@ -127,6 +127,8 @@ export type CustomerRecentOrder = {
 	cancelled: boolean;
 	isCurrent: boolean;
 	adminUrl: string | null;
+	/** Present on order-number search results so the agent can confirm the buyer. */
+	email?: string | null;
 };
 
 export type CustomerLastResolution = {
