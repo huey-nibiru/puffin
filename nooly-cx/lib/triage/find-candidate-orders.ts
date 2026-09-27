@@ -2,6 +2,7 @@ import {
 	findOrdersByEmail,
 	type ShopifyOrder,
 } from "@/lib/shopify/orders";
+import { customerIdentityForEmail } from "./contact-form";
 import { emailBodyForTriage } from "./email-body";
 
 /**
@@ -10,17 +11,20 @@ import { emailBodyForTriage } from "./email-body";
  * order id — it only ever picks from a short list of real candidates we
  * fetched live from Shopify.
  *
- * Matching is by the sender's email: we ask Shopify for orders placed with
- * that address. If the subject/body also mentions an order number, those
- * candidates are sorted to the front of the list.
+ * Matching is by the customer's email. Contact-form notifications arrive
+ * from Shopify's mailer, so the address is the Email field in the form.
+ * If the subject/body also mentions an order number, those candidates are
+ * sorted to the front of the list.
  */
 export async function findCandidateOrders(email: {
 	fromEmail: string;
+	fromName?: string | null;
 	subject: string | null;
 	bodyText: string | null;
 	bodyHtml?: string | null;
 }): Promise<ShopifyOrder[]> {
-	const candidates = await findOrdersByEmail(email.fromEmail, { first: 10 });
+	const customer = customerIdentityForEmail(email);
+	const candidates = await findOrdersByEmail(customer.email, { first: 10 });
 	if (candidates.length === 0) return [];
 
 	const mentioned = new Set(

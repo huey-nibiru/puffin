@@ -1,13 +1,19 @@
-import { eq, and } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
 	emails,
 	tickets,
 	attachments,
 	auditLog,
+	replies,
 	type Ticket,
 } from "@/db/schema";
 import { markGmailMessageRead } from "@/lib/gmail/mark-read";
+import {
+	customerIdentityForEmail,
+	isNotifierDisplayName,
+	SHOPIFY_CONTACT_FROM,
+} from "./contact-form";
 import { emailBodyForTriage } from "./email-body";
 
 interface PromoteOptions {
@@ -43,6 +49,8 @@ export async function promoteEmailToTicket(
 
 		if (!email) throw new Error(`Email ${emailId} not found`);
 
+		const customer = customerIdentityForEmail(email);
+
 		if (email.ticketId) {
 			const [existing] = await tx
 				.select()
@@ -50,8 +58,9 @@ export async function promoteEmailToTicket(
 				.where(eq(tickets.id, email.ticketId))
 				.limit(1);
 			if (existing) {
+				const ticket = await applyContactFormCustomer(tx, existing, customer);
 				return {
-					ticket: existing,
+					ticket,
 					gmailMessageId: email.gmailMessageId,
 					gmailThreadId: email.gmailThreadId,
 				};
@@ -83,7 +92,7 @@ export async function promoteEmailToTicket(
 		let ticket: Ticket;
 
 		if (ticketByThread) {
-			ticket = ticketByThread;
+			ticket = await applyContactFormCustomer(tx, ticketByThread, customer);
 		} else if (threadMate?.ticketId) {
 			const [existingTicket] = await tx
 				.select()
@@ -96,14 +105,14 @@ export async function promoteEmailToTicket(
 					`Dangling ticket reference ${threadMate.ticketId} for thread ${email.gmailThreadId}`,
 				);
 			}
-			ticket = existingTicket;
+			ticket = await applyContactFormCustomer(tx, existingTicket, customer);
 		} else {
 			[ticket] = await tx
 				.insert(tickets)
 				.values({
 					gmailThreadId: email.gmailThreadId,
-					customerEmail: email.fromEmail,
-					customerName: email.fromName,
+					customerEmail: customer.email,
+					customerName: customer.name,
 					message: emailBodyForTriage(email.bodyText, email.bodyHtml) || null,
 					category: (options.category ?? null) as Ticket["category"],
 					priority: options.priority ?? "normal",
@@ -150,4 +159,46 @@ export async function promoteEmailToTicket(
 
 	await markGmailMessageRead(promoted.gmailMessageId, promoted.gmailThreadId);
 	return promoted.ticket;
+}
+
+/**
+ * Contact-form tickets created before we read the form Email field still
+ * point at Shopify's mailer. Point those at the customer when this message
+ * is the notification itself.
+ */
+async function applyContactFormCustomer(
+	tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+	ticket: Ticket,
+	customer: { email: string; name: string | null },
+): Promise<Ticket> {
+	if (ticket.customerEmail.trim().toLowerCase() !== SHOPIFY_CONTACT_FROM) {
+		return ticket;
+	}
+	if (customer.email === SHOPIFY_CONTACT_FROM) return ticket;
+
+	const now = new Date();
+	const [updated] = await tx
+		.update(tickets)
+		.set({
+			customerEmail: customer.email,
+			customerName: isNotifierDisplayName(ticket.customerName)
+				? customer.name
+				: ticket.customerName,
+			updatedAt: now,
+		})
+		.where(eq(tickets.id, ticket.id))
+		.returning();
+
+	await tx
+		.update(replies)
+		.set({ toEmail: customer.email, updatedAt: now })
+		.where(
+			and(
+				eq(replies.ticketId, ticket.id),
+				eq(replies.status, "draft"),
+				sql`lower(${replies.toEmail}) = ${SHOPIFY_CONTACT_FROM}`,
+			),
+		);
+
+	return updated ?? ticket;
 }

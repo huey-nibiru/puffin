@@ -15,6 +15,7 @@ import {
 	findTicketForGmailThread,
 } from "@/lib/gmail/attach-to-ticket";
 import type { ShopifyOrder } from "@/lib/shopify/orders";
+import { customerIdentityForEmail } from "./contact-form";
 import { emailBodyForTriage } from "./email-body";
 import { findCandidateOrders } from "./find-candidate-orders";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
@@ -192,7 +193,8 @@ export async function classifyEmail(emailId: string): Promise<{
 		.where(eq(emails.gmailThreadId, email.gmailThreadId))
 		.orderBy(asc(emails.receivedAt));
 
-	const result = await runClassifier(email, candidates, threadEmails);
+	const customer = customerIdentityForEmail(email);
+	const result = await runClassifier(email, customer, candidates, threadEmails);
 
 	const autoDecide = result.confidence >= AUTO_DECIDE_THRESHOLD;
 
@@ -242,7 +244,7 @@ export async function classifyEmail(emailId: string): Promise<{
 					replyDraft: result.replyDraft,
 					aiReasoning: result.reasoning,
 					aiConfidence: result.confidence,
-					customerEmail: email.fromEmail,
+					customerEmail: customerIdentityForEmail(email).email,
 					subject: email.subject,
 				});
 			}
@@ -272,6 +274,7 @@ export async function classifyEmail(emailId: string): Promise<{
 
 async function runClassifier(
 	email: Email,
+	customer: { email: string; name: string | null },
 	candidates: Awaited<ReturnType<typeof findCandidateOrders>>,
 	threadEmails: {
 		fromEmail: string;
@@ -328,7 +331,9 @@ async function runClassifier(
 				{
 					role: "user",
 					content: [
-						`From: ${email.fromEmail}${email.fromName ? ` (${email.fromName})` : ""}`,
+						customer.email === email.fromEmail.toLowerCase()
+							? `From: ${email.fromEmail}${email.fromName ? ` (${email.fromName})` : ""}`
+							: `Customer: ${customer.name ? `${customer.name} <${customer.email}>` : customer.email}\nStore notification from: ${email.fromEmail}${email.fromName ? ` (${email.fromName})` : ""}\nReply to the customer email above, not the store notification address.`,
 						`Subject: ${email.subject ?? "(no subject)"}`,
 						"",
 						emailBodyForTriage(email.bodyText, email.bodyHtml) || "(no body text)",
@@ -339,7 +344,7 @@ async function runClassifier(
 						"--- Candidate orders from Shopify (pick one by id, or null if none fit) ---",
 						candidates.length
 							? JSON.stringify(candidates.map(serializeCandidateOrder), null, 2)
-							: "(no candidate orders found for this sender)",
+							: "(no candidate orders found for this customer)",
 					].join("\n"),
 				},
 			],
