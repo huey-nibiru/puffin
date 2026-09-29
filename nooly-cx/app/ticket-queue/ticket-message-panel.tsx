@@ -4,6 +4,7 @@ import {
 	memo,
 	useCallback,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 	type PointerEvent,
@@ -11,6 +12,8 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { MessageBody as IsolatedEmailBody } from "@/app/email/message-body";
+import { sanitizeEmailHtml } from "@/app/email/sanitize-html";
 import { formatAssigneeName, formatInitials, formatReceivedAt } from "./format";
 import { ChevronLeftIcon } from "./icons";
 import { MobileMenuButton } from "./sidebar-client";
@@ -592,18 +595,24 @@ function MessageBody({
 	html?: string | null;
 	body: string;
 }) {
-	const [canRenderHtml, setCanRenderHtml] = useState(false);
+	const sanitized = useMemo(
+		() => (html ? sanitizeEmailHtml(html) : null),
+		[html],
+	);
 
-	useEffect(() => {
-		setCanRenderHtml(true);
-	}, []);
-
-	if (html && canRenderHtml) {
+	// Email HTML stays in a sandboxed frame so its styles and tags cannot
+	// restyle or restructure the ticket page.
+	if (sanitized?.html) {
 		return (
-			<div
-				className="mt-1.5 text-[14px] leading-6 text-zinc-700 [&_a]:text-blue-600 [&_a]:underline [&_b]:font-bold [&_em]:italic [&_i]:italic [&_strong]:font-bold [&_u]:underline"
-				dangerouslySetInnerHTML={{ __html: html }}
-			/>
+			<div className="mt-1.5 min-w-0">
+				<IsolatedEmailBody
+					text={body}
+					quotedText={null}
+					html={sanitized.html}
+					quotedHtml={null}
+					hasRemoteImages={sanitized.hasRemoteImages}
+				/>
+			</div>
 		);
 	}
 
