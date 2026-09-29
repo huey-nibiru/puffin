@@ -55,9 +55,10 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 								{profile.initials}
 							</span>
 							<div className="min-w-0 flex-1">
-								<p className="truncate text-[15px] font-semibold tracking-tight text-foreground">
-									{profile.name ?? "Unknown customer"}
-								</p>
+								<CustomerName
+									name={profile.name ?? "Unknown customer"}
+									href={profile.shopifyAdminUrl}
+								/>
 								<span
 									className={cn(
 										"mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide",
@@ -217,6 +218,22 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 				)}
 			</div>
 		</div>
+	);
+}
+
+function CustomerName({ name, href }: { name: string; href: string | null }) {
+	const className =
+		"truncate text-[15px] font-semibold tracking-tight text-foreground";
+	if (!href) return <p className={className}>{name}</p>;
+	return (
+		<a
+			href={href}
+			target="_blank"
+			rel="noreferrer"
+			title="Open customer in Shopify"
+			className={cn(className, "block underline-offset-2 hover:underline")}>
+			{name}
+		</a>
 	);
 }
 

@@ -4,6 +4,7 @@ import { shopifyGraphQL } from "./client";
 const CUSTOMER_BY_EMAIL = `#graphql
   query CustomerByEmail($identifier: CustomerIdentifierInput!) {
     customer: customerByIdentifier(identifier: $identifier) {
+      id
       firstName
       lastName
       displayName
@@ -39,6 +40,7 @@ export type ShopifyMailingAddress = {
 };
 
 export type ShopifyCustomer = {
+	id: string;
 	firstName: string | null;
 	lastName: string | null;
 	displayName: string | null;
@@ -58,6 +60,7 @@ export type ShopifyCustomer = {
 };
 
 interface ShopifyCustomerNode {
+	id: string;
 	firstName: string | null;
 	lastName: string | null;
 	displayName: string | null;
@@ -444,6 +447,7 @@ export async function findCustomerByEmail(
 		if (!node) return null;
 
 		return {
+			id: node.id,
 			firstName: node.firstName?.trim() || null,
 			lastName: node.lastName?.trim() || null,
 			displayName: node.displayName?.trim() || null,

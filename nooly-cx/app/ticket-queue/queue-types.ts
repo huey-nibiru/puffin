@@ -161,6 +161,8 @@ export type RechargeSubscriptionSummary = {
 
 export type CustomerProfile = {
 	name: string | null;
+	/** Shopify Admin customer page. Null when the shop has no matching customer. */
+	shopifyAdminUrl: string | null;
 	firstName: string | null;
 	lastName: string | null;
 	initials: string;

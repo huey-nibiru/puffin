@@ -55,7 +55,12 @@ import {
 	getQuotedPreviousMessage,
 } from "./format";
 import { parseTicketRemarks } from "./remarks";
-import { shopifyAdminOrderUrl, toOrder, type Order } from "./shopify-order";
+import {
+	shopifyAdminCustomerUrl,
+	shopifyAdminOrderUrl,
+	toOrder,
+	type Order,
+} from "./shopify-order";
 import {
 	type CustomerLastResolution,
 	type CustomerProfile,
@@ -1219,6 +1224,9 @@ function buildCustomerProfile({
 
 	return {
 		name: identity.name,
+		shopifyAdminUrl: shopifyCustomer?.id
+			? shopifyAdminCustomerUrl(shopifyCustomer.id)
+			: null,
 		firstName: identity.firstName,
 		lastName: identity.lastName,
 		initials: identity.initials,
@@ -1412,6 +1420,7 @@ function emptyCustomerProfile(
 	const identity = splitCustomerName(customerName, null);
 	return {
 		name: identity.name,
+		shopifyAdminUrl: null,
 		firstName: identity.firstName,
 		lastName: identity.lastName,
 		initials: identity.initials,

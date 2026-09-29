@@ -182,6 +182,14 @@ export function shopifyAdminOrderUrl(shopifyOrderId: string): string | null {
 	return `https://${domain}/admin/orders/${id}`;
 }
 
+export function shopifyAdminCustomerUrl(shopifyCustomerId: string): string | null {
+	const domain = process.env.SHOPIFY_SHOP_DOMAIN?.trim();
+	if (!domain) return null;
+	const id = shopifyCustomerId.replace(/^gid:\/\/shopify\/Customer\//, "");
+	if (!id) return null;
+	return `https://${domain}/admin/customers/${id}`;
+}
+
 const DAMAGE_KEYS = new Set([
 	"damaged",
 	"damage",
