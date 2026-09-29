@@ -383,15 +383,36 @@ export function primaryFulfillment(order: Order): OrderFulfillment | null {
 	return withTracking ?? order.fulfillments[0] ?? null;
 }
 
-export function primaryTracking(fulfillment: OrderFulfillment | null): {
+export type OrderTrackingEntry = {
 	number: string | null;
 	company: string | null;
 	url: string | null;
-} | null {
-	if (!fulfillment) return null;
-	return (
-		fulfillment.trackingInfo.find((info) => info.number || info.company) ??
-		fulfillment.trackingInfo[0] ??
-		null
-	);
+	fulfillment: OrderFulfillment;
+};
+
+/** Every package tracking number on the order, across fulfillments. */
+export function orderTrackingEntries(order: Order): OrderTrackingEntry[] {
+	const seen = new Set<string>();
+	const entries: OrderTrackingEntry[] = [];
+
+	for (const fulfillment of order.fulfillments) {
+		for (const info of fulfillment.trackingInfo) {
+			const number = info.number?.trim() || null;
+			const company = info.company?.trim() || null;
+			if (!number && !company) continue;
+			if (number) {
+				const key = number.toLowerCase();
+				if (seen.has(key)) continue;
+				seen.add(key);
+			}
+			entries.push({
+				number,
+				company,
+				url: info.url?.trim() || null,
+				fulfillment,
+			});
+		}
+	}
+
+	return entries;
 }

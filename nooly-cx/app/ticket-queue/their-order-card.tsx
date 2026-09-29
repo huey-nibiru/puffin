@@ -15,12 +15,13 @@ import {
 	orderCardLineItems,
 	orderCardTotal,
 	orderDiscountLabel,
+	orderTrackingEntries,
 	originalShippingAmount,
 	primaryFulfillment,
-	primaryTracking,
 	shippingAmount as orderShippingAmount,
 	type Order,
 	type OrderLineItem,
+	type OrderTrackingEntry,
 } from "./shopify-order";
 import { useShopifyOrder } from "./use-shopify-order";
 
@@ -108,9 +109,11 @@ function OrderCardBody({
 	const discountLabel =
 		discountAmount != null ? (orderDiscountLabel(order) ?? "Discount") : null;
 	const total = orderCardTotal(order);
-	const fulfillment = primaryFulfillment(order);
-	const tracking = primaryTracking(fulfillment);
-	const deliveryLabel = formatDeliveryLabel(fulfillment);
+	const trackingEntries = orderTrackingEntries(order);
+	const deliveryLabel =
+		trackingEntries.length === 0
+			? formatDeliveryLabel(primaryFulfillment(order))
+			: null;
 
 	function toggleItem(index: number) {
 		setSelected((current) => {
@@ -245,33 +248,22 @@ function OrderCardBody({
 				</p>
 			</div>
 
-			{(tracking?.company || tracking?.number || deliveryLabel) && (
-				<div className="mt-3 flex items-center justify-between gap-3">
-					<div className="flex min-w-0 items-center gap-2">
-						{tracking?.company && (
-							<span className="shrink-0 rounded-full bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-								{tracking.company}
-							</span>
-						)}
-						{tracking?.number &&
-							(tracking.url ? (
-								<a
-									href={tracking.url}
-									target="_blank"
-									rel="noreferrer"
-									className="truncate font-mono text-[11px] text-zinc-500 hover:text-zinc-800">
-									{tracking.number}
-								</a>
-							) : (
-								<span className="truncate font-mono text-[11px] text-zinc-500">
-									{tracking.number}
-								</span>
-							))}
-					</div>
-					{deliveryLabel && (
-						<p className="shrink-0 text-[12px] text-zinc-500">{deliveryLabel}</p>
-					)}
+			{trackingEntries.length > 0 ? (
+				<div className="mt-3 space-y-1.5">
+					{trackingEntries.map((entry, index) => (
+						<TrackingLine
+							key={`${entry.number ?? entry.company ?? "tracking"}-${index}`}
+							entry={entry}
+							deliveryLabel={formatDeliveryLabel(entry.fulfillment)}
+						/>
+					))}
 				</div>
+			) : (
+				deliveryLabel && (
+					<div className="mt-3 flex justify-end">
+						<p className="shrink-0 text-[12px] text-zinc-500">{deliveryLabel}</p>
+					</div>
+				)
 			)}
 		</div>
 	);
@@ -363,6 +355,43 @@ function OrderCheckbox({
 			)}>
 			{checked && <CheckIcon className="h-3 w-3" />}
 		</button>
+	);
+}
+
+function TrackingLine({
+	entry,
+	deliveryLabel,
+}: {
+	entry: OrderTrackingEntry;
+	deliveryLabel: string | null;
+}) {
+	return (
+		<div className="flex items-center justify-between gap-3">
+			<div className="flex min-w-0 items-center gap-2">
+				{entry.company && (
+					<span className="shrink-0 rounded-full bg-zinc-900 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+						{entry.company}
+					</span>
+				)}
+				{entry.number &&
+					(entry.url ? (
+						<a
+							href={entry.url}
+							target="_blank"
+							rel="noreferrer"
+							className="truncate font-mono text-[11px] text-zinc-500 hover:text-zinc-800">
+							{entry.number}
+						</a>
+					) : (
+						<span className="truncate font-mono text-[11px] text-zinc-500">
+							{entry.number}
+						</span>
+					))}
+			</div>
+			{deliveryLabel && (
+				<p className="shrink-0 text-[12px] text-zinc-500">{deliveryLabel}</p>
+			)}
+		</div>
 	);
 }
 
