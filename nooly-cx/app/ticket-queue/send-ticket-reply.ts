@@ -4,7 +4,6 @@ import { and, desc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { attachments, emails, replies, tickets } from "@/db/schema";
-import { recordTicketClosed } from "@/lib/agent-kpis";
 import { auth } from "@/lib/auth";
 import {
 	SUPPORT_FROM_EMAIL,
@@ -66,8 +65,6 @@ export async function sendTicketReply(
 		.select({
 			id: tickets.id,
 			status: tickets.status,
-			openedAt: tickets.openedAt,
-			assignedTo: tickets.assignedTo,
 			gmailThreadId: tickets.gmailThreadId,
 			customerEmail: tickets.customerEmail,
 			customerName: tickets.customerName,
@@ -239,18 +236,8 @@ export async function sendTicketReply(
 	}
 
 	if (close && ticket.status !== "closed") {
-		await db
-			.update(tickets)
-			.set({
-				status: "closed",
-				resolvedAt: now,
-				updatedAt: now,
-				assignedTo: null,
-			})
-			.where(eq(tickets.id, ticketId));
-		if (ticket.assignedTo) {
-			await recordTicketClosed(ticket.assignedTo, ticket.openedAt, now);
-		}
+		const closed = await setTicketStatus(ticketId, "closed");
+		if (!closed.ok) return closed;
 	}
 
 	revalidatePath("/main");

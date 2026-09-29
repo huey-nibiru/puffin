@@ -618,7 +618,10 @@ export const getQueueTickets = cache(async (
 				return conditions.length === 0 ? sql`false` : or(...conditions);
 			}
 			if (view === "mine") {
-				return eq(tickets.assignedTo, currentUserId as string);
+				return and(
+					eq(tickets.assignedTo, currentUserId as string),
+					inArray(tickets.status, ["open", "snoozed"]),
+				);
 			}
 			if (view === "open") {
 				return and(eq(tickets.status, "open"), isNull(tickets.assignedTo));

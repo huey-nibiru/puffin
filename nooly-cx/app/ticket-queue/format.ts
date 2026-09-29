@@ -33,6 +33,19 @@ export function formatReceivedAt(isoDate: string) {
 	}).format(new Date(isoDate));
 }
 
+/** e.g. "Sep 28, 2026, 11:39 PM EDT" — used in open/close remarks. */
+export function formatRemarkTimestamp(at: Date): string {
+	return new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+		year: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+		timeZone: "America/New_York",
+		timeZoneName: "short",
+	}).format(at);
+}
+
 /** e.g. "Mar 12, 2024 · 1y 5mo" — first-order date plus elapsed time. */
 export function formatCustomerSince(isoDate: string, now: Date = new Date()): string {
 	const start = new Date(isoDate);
