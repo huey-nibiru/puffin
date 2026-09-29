@@ -25,6 +25,7 @@ import {
 	subscriptionPlanName,
 	type RechargeSubscription,
 } from "@/lib/recharge/subscriptions";
+import { parseItemQuantitySelections } from "@/lib/shopify/line-quantity";
 import { getObjectUrl } from "@/lib/s3/client";
 import {
 	isSupportFromEmail,
@@ -1588,12 +1589,17 @@ async function assembleTicketDetail(
 		pendingAction?.type === "issue_refund"
 			? parseRefundAmount(pendingAction.payload, order?.total ?? null)
 			: null;
+	const itemCount = shopify.order
+		? shopify.order.lineItems.filter((item) =>
+				Boolean(item.name?.trim() || item.title?.trim()),
+			).length
+		: 0;
 	const refundItemIndexes =
 		pendingAction?.type === "issue_refund"
 			? parseItemIndexes(
 					pendingAction.payload,
 					"refundItemIndexes",
-					order?.contents.length ?? 0,
+					itemCount,
 				)
 			: null;
 	const replacementItemIndexes =
@@ -1601,7 +1607,23 @@ async function assembleTicketDetail(
 			? parseItemIndexes(
 					pendingAction.payload,
 					"replacementItemIndexes",
-					order?.contents.length ?? 0,
+					itemCount,
+				)
+			: null;
+	const refundItemQuantities =
+		pendingAction?.type === "issue_refund"
+			? parseItemQuantitySelections(
+					pendingAction.payload,
+					"refundItemQuantities",
+					itemCount,
+				)
+			: null;
+	const replacementItemQuantities =
+		pendingAction?.type === "issue_replacement"
+			? parseItemQuantitySelections(
+					pendingAction.payload,
+					"replacementItemQuantities",
+					itemCount,
 				)
 			: null;
 	const includeShipping =
@@ -1650,7 +1672,9 @@ async function assembleTicketDetail(
 		actionId: pendingAction?.id ?? null,
 		refundAmount,
 		refundItemIndexes,
+		refundItemQuantities,
 		replacementItemIndexes,
+		replacementItemQuantities,
 		includeShipping,
 		includeDiscount,
 		escalateToUserId: shopify.escalateTo?.id ?? shopify.escalateToUserId,

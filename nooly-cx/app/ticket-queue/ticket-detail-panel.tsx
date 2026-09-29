@@ -41,7 +41,7 @@ export function TicketDetailPanel({
 	return (
 		<aside
 			className={cn(
-				"flex h-full min-h-0 w-full shrink-0 flex-col overflow-clip border-l border-zinc-200 bg-surface-muted lg:w-[380px]",
+				"ticket-detail-panel flex h-full min-h-0 w-full shrink-0 flex-col overflow-clip border-l border-zinc-200 bg-surface-muted lg:w-[380px]",
 				"max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:border-l-0 max-lg:transition-transform",
 				detailsOpen
 					? "max-lg:translate-x-0"
@@ -121,7 +121,9 @@ export function TicketDetailPanel({
 							selectedActionType={ticket.selectedActionType}
 							refundAmount={ticket.refundAmount}
 							refundItemIndexes={ticket.refundItemIndexes}
+							refundItemQuantities={ticket.refundItemQuantities}
 							replacementItemIndexes={ticket.replacementItemIndexes}
+							replacementItemQuantities={ticket.replacementItemQuantities}
 							includeShipping={ticket.includeShipping}
 							orderId={ticket.shopifyOrderId}
 							customerName={ticket.customerName ?? ticket.customerProfile.name}

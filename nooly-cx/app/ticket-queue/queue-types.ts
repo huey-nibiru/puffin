@@ -1,3 +1,4 @@
+import type { ItemQuantitySelection } from "@/lib/shopify/line-quantity";
 import type { ActionType } from "./action-types";
 
 /**
@@ -263,8 +264,12 @@ export type TicketDetail = {
 	refundAmount: number | null;
 	/** Line-item indexes included in the refund. Null means every item. */
 	refundItemIndexes: number[] | null;
+	/** Units to refund for each selected line. Null means the full refundable quantity. */
+	refundItemQuantities: ItemQuantitySelection[] | null;
 	/** Line-item indexes included in the replacement. Null means every item. */
 	replacementItemIndexes: number[] | null;
+	/** Units to replace for each selected line. Null means the ordered quantity. */
+	replacementItemQuantities: ItemQuantitySelection[] | null;
 	/** Whether shipping is included in the pending refund. Defaults to true. */
 	includeShipping: boolean | null;
 	/** Whether the order discount is applied to the pending refund. Defaults to true. */

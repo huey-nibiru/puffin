@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import {
 	Check,
 	Loader2,
+	Minus,
 	MoreHorizontal,
+	Plus,
 	Receipt,
 	SquarePlus,
 	Tag,
@@ -33,6 +35,10 @@ import {
 } from "./select-action";
 import { confirmedActionError, type ActionType } from "./action-types";
 import { useShopifyOrder } from "./use-shopify-order";
+import {
+	refundableUnitCount,
+	type ItemQuantitySelection,
+} from "@/lib/shopify/line-quantity";
 
 type Mode = "refund" | "replace";
 
@@ -42,7 +48,9 @@ type RefundReplacementCardProps = {
 	selectedActionType: ActionType | null;
 	refundAmount: number | null;
 	refundItemIndexes: number[] | null;
+	refundItemQuantities: ItemQuantitySelection[] | null;
 	replacementItemIndexes: number[] | null;
+	replacementItemQuantities: ItemQuantitySelection[] | null;
 	orderId: string | null;
 	customerName: string | null;
 	canEdit: boolean;
@@ -58,7 +66,9 @@ export function RefundReplacementCard({
 	selectedActionType,
 	refundAmount: _storedRefundAmount,
 	refundItemIndexes,
+	refundItemQuantities,
 	replacementItemIndexes,
+	replacementItemQuantities,
 	orderId,
 	customerName,
 	canEdit,
@@ -68,10 +78,11 @@ export function RefundReplacementCard({
 	const router = useRouter();
 	const { order, isLoading, error } = useShopifyOrder(orderId, refreshKey);
 	const [isPending, startTransition] = useTransition();
+	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [mode, setMode] = useState<Mode>(() =>
 		selectedActionType === "issue_replacement" ? "replace" : "refund",
 	);
-	const [selectedIndexes, setSelectedIndexes] = useState<number[]>([]);
+	const [quantities, setQuantities] = useState<Record<number, number>>({});
 	const [includeShipping, setIncludeShipping] = useState(
 		storedIncludeShipping !== false,
 	);
@@ -98,10 +109,17 @@ export function RefundReplacementCard({
 	const shippingAmount = order ? orderShippingAmount(order) : null;
 	const hasShipping = Boolean(shippingTitle) && (shippingAmount ?? 0) > 0;
 	const discountLabel = order ? orderDiscountLabel(order) : null;
+	const selectedUnitCount = Object.values(quantities).reduce(
+		(sum, quantity) => sum + quantity,
+		0,
+	);
 	const selectedLineSum = roundToCents(
-		selectedIndexes.reduce((sum, index) => {
-			const item = itemAt(index);
-			return item ? sum + linePrice(item) : sum;
+		orderItems.reduce((sum, entry) => {
+			const units =
+				mode === "refund"
+					? Math.min(capFor(entry.item, mode), unitsOf(quantities, entry.index))
+					: unitsOf(quantities, entry.index);
+			return sum + lineAmountForUnits(entry.item, units);
 		}, 0),
 	);
 	const orderLineSum = roundToCents(
@@ -119,35 +137,51 @@ export function RefundReplacementCard({
 		order?.currencyCode ??
 		"USD";
 
-	function refundAmountFor(indexes: number[], withShipping = includeShipping) {
+	function refundAmountFor(
+		next: Record<number, number>,
+		withShipping = includeShipping,
+	) {
 		if (!order) return 0;
-		const selected = new Set(indexes);
 		const unselectedSum = roundToCents(
-			orderItems
-				.filter((entry) => !selected.has(entry.index))
-				.reduce((sum, entry) => sum + linePrice(entry.item), 0),
+			orderItems.reduce((sum, entry) => {
+				const cap = capFor(entry.item, "refund");
+				const selected = Math.min(cap, unitsOf(next, entry.index));
+				const unselected = Math.max(0, cap - selected);
+				const qty = entry.item.quantity > 0 ? entry.item.quantity : 1;
+				return sum + (linePrice(entry.item) * unselected) / qty;
+			}, 0),
 		);
 		const selectedSum = roundToCents(
-			orderItems
-				.filter((entry) => selected.has(entry.index))
-				.reduce((sum, entry) => sum + linePrice(entry.item), 0),
+			orderItems.reduce((sum, entry) => {
+				const units = Math.min(
+					capFor(entry.item, "refund"),
+					unitsOf(next, entry.index),
+				);
+				return sum + lineAmountForUnits(entry.item, units);
+			}, 0),
 		);
+		const anySelected = selectedSum > 0;
 		const shippingPart = withShipping && hasShipping ? (shippingAmount ?? 0) : 0;
-		if (selected.size === 0) return roundToCents(shippingPart);
+		if (!anySelected) return roundToCents(shippingPart);
 		const cardTotal = orderCardTotal(order);
-		const allSelected =
+		const allRefundableSelected =
 			orderItems.length > 0 &&
-			orderItems.every((entry) => selected.has(entry.index));
+			orderItems.every((entry) => {
+				const cap = capFor(entry.item, "refund");
+				if (cap <= 0) return true;
+				return unitsOf(next, entry.index) >= cap;
+			});
 		if (cardTotal != null && orderItems.length > 0) {
 			const shippingOff = withShipping || !hasShipping ? 0 : (shippingAmount ?? 0);
-			if (allSelected) return roundToCents(Math.max(0, cardTotal - shippingOff));
+			if (allRefundableSelected) {
+				return roundToCents(Math.max(0, cardTotal - shippingOff));
+			}
 			return roundToCents(Math.max(0, cardTotal - unselectedSum - shippingOff));
 		}
 		return roundToCents(selectedSum + shippingPart);
 	}
 
-	const computedTotal =
-		mode === "refund" ? refundAmountFor(selectedIndexes) : 0;
+	const computedTotal = mode === "refund" ? refundAmountFor(quantities) : 0;
 	const customAmount = customAmountOpen
 		? parseAmountText(customAmountText)
 		: null;
@@ -159,16 +193,21 @@ export function RefundReplacementCard({
 	}, [ticketId, actionId, selectedActionType]);
 
 	useEffect(() => {
-		const stored =
+		const storedIndexes =
 			mode === "replace" ? replacementItemIndexes : refundItemIndexes;
-		const eligible = orderItems.map(({ index }) => index);
-		setSelectedIndexes(indexesFromStored(stored, eligible));
+		const storedQuantities =
+			mode === "replace" ? replacementItemQuantities : refundItemQuantities;
+		setQuantities(
+			quantitiesFromStored(storedIndexes, storedQuantities, orderItems, mode),
+		);
 	}, [
 		ticketId,
 		actionId,
 		mode,
 		refundItemIndexes,
+		refundItemQuantities,
 		replacementItemIndexes,
+		replacementItemQuantities,
 		orderItems,
 	]);
 
@@ -199,7 +238,7 @@ export function RefundReplacementCard({
 		canEdit,
 		actionId,
 		mode,
-		selectedIndexes,
+		quantities,
 		includeShipping,
 		refundTotal,
 		customAmountOpen,
@@ -211,7 +250,7 @@ export function RefundReplacementCard({
 		Boolean(orderId) &&
 		Boolean(order) &&
 		!isPending &&
-		(mode === "replace" ? selectedIndexes.length > 0 : refundTotal > 0);
+		(mode === "replace" ? selectedUnitCount > 0 : refundTotal > 0);
 
 	function switchMode(next: Mode) {
 		if (mode === next) return;
@@ -226,37 +265,44 @@ export function RefundReplacementCard({
 	}
 
 	function persistSelection(
-		nextIndexes: number[],
+		next: Record<number, number>,
 		nextIncludeShipping = includeShipping,
 		options?: { keepCustom?: boolean },
 	) {
 		if (!actionId || !canEdit) return;
 		const needed = mode === "refund" ? "issue_refund" : "issue_replacement";
 		if (selectedActionType !== needed) return;
+		const selections = selectionList(next);
+		const indexes = selections.map((entry) => entry.index);
 		startTransition(async () => {
 			if (mode === "replace") {
-				await updateReplacementItems(ticketId, actionId, nextIndexes);
+				await updateReplacementItems(ticketId, actionId, indexes, selections);
 				return;
 			}
-			const items = refundAmountFor(nextIndexes, nextIncludeShipping);
+			const items = refundAmountFor(next, nextIncludeShipping);
 			const keepCustom = options?.keepCustom ?? customAmountOpen;
 			const parsedCustom = keepCustom
 				? parseAmountText(customAmountText)
 				: null;
-			await updateRefundItems(ticketId, actionId, nextIndexes, {
+			await updateRefundItems(ticketId, actionId, indexes, {
 				includeShipping: nextIncludeShipping,
 				includeDiscount: true,
 				amount: parsedCustom ?? items,
+				quantities: selections,
 			});
 		});
 	}
 
-	function toggleItem(index: number) {
+	function setItemQuantity(index: number, quantity: number) {
 		if (!canEdit) return;
-		const next = selectedIndexes.includes(index)
-			? selectedIndexes.filter((value) => value !== index)
-			: [...selectedIndexes, index].sort((a, b) => a - b);
-		setSelectedIndexes(next);
+		const item = itemAt(index);
+		if (!item) return;
+		const max = capFor(item, mode);
+		const clamped = Math.min(max, Math.max(0, Math.round(quantity)));
+		const next = { ...quantities };
+		if (clamped <= 0) delete next[index];
+		else next[index] = clamped;
+		setQuantities(next);
 		setCustomAmountOpen(false);
 		setCustomAmountText("");
 		persistSelection(next, includeShipping, { keepCustom: false });
@@ -268,7 +314,7 @@ export function RefundReplacementCard({
 		setIncludeShipping(next);
 		setCustomAmountOpen(false);
 		setCustomAmountText("");
-		persistSelection(selectedIndexes, next, { keepCustom: false });
+		persistSelection(quantities, next, { keepCustom: false });
 	}
 
 	function persistCustomAmount() {
@@ -288,19 +334,28 @@ export function RefundReplacementCard({
 		if (!canSubmit || !actionId) return;
 		setStatus("idle");
 		setStatusMessage(null);
+		setIsSubmitting(true);
 		startTransition(async () => {
 			try {
 				const needed = mode === "refund" ? "issue_refund" : "issue_replacement";
 				if (selectedActionType !== needed) {
 					await selectTicketAction(ticketId, needed);
 				}
+				const selections = selectionList(quantities);
+				const indexes = selections.map((entry) => entry.index);
 				if (mode === "replace") {
-					await updateReplacementItems(ticketId, actionId, selectedIndexes);
+					await updateReplacementItems(
+						ticketId,
+						actionId,
+						indexes,
+						selections,
+					);
 				} else {
-					await updateRefundItems(ticketId, actionId, selectedIndexes, {
+					await updateRefundItems(ticketId, actionId, indexes, {
 						includeShipping,
 						includeDiscount: true,
 						amount: refundTotal,
+						quantities: selections,
 					});
 				}
 				const result = await confirmTicketAction(ticketId, actionId);
@@ -333,6 +388,8 @@ export function RefundReplacementCard({
 							? "Couldn't issue this refund."
 							: "Couldn't issue this replacement.",
 				);
+			} finally {
+				setIsSubmitting(false);
 			}
 		});
 	}
@@ -369,12 +426,12 @@ export function RefundReplacementCard({
 					</p>
 					<p className="mt-0.5 text-[13px] leading-snug text-zinc-500">
 						{mode === "refund"
-							? customAmountOpen && selectedIndexes.length === 0
+							? customAmountOpen && selectedUnitCount === 0
 								? `Refund a custom amount to ${firstName}'s original payment method.`
 								: hasDiscount
-									? `Refund the checked items to ${firstName}'s original payment method, including ${discountLabel}.`
-									: `Refund the checked items to ${firstName}'s original payment method.`
-							: `Send replacements of the checked items to ${firstName}.`}
+									? `Refund the selected quantities to ${firstName}'s original payment method, including ${discountLabel}.`
+									: `Refund the selected quantities to ${firstName}'s original payment method.`
+							: `Send the selected quantities to ${firstName}.`}
 					</p>
 				</div>
 			</div>
@@ -399,41 +456,58 @@ export function RefundReplacementCard({
 						) : (
 							<ul className="divide-y divide-zinc-100">
 								{orderItems.map(({ item, index }) => {
-									const checked = selectedIndexes.includes(index);
 									const title =
 										item.title?.trim() || item.name?.trim() || "Untitled item";
-									const qty = item.quantity;
-									const total = lineItemTotal(item);
+									const max = capFor(item, mode);
+									const selectedQty = Math.min(max, unitsOf(quantities, index));
+									const refunded = Math.max(0, item.refundedQuantity ?? 0);
+									const rowAmount =
+										selectedQty > 0
+											? lineAmountForUnits(item, selectedQty)
+											: linePrice(item);
+									const verb = mode === "refund" ? "Refund" : "Replace";
 									return (
-										<li key={item.id ?? `${title}-${index}`}>
-											<label
-												className={cn(
-													"flex items-center justify-between gap-3 px-3 py-2 text-[13px]",
-													canEdit ? "cursor-pointer" : "",
-												)}>
-												<span className="flex min-w-0 items-center gap-2">
-													<CardCheckbox
-														checked={checked}
-														disabled={!canEdit || isPending}
-														label={`${mode === "refund" ? "Refund" : "Replace"} ${qty}× ${title}`}
-														onChange={() => toggleItem(index)}
-													/>
+										<li
+											key={item.id ?? `${title}-${index}`}
+											className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]">
+											<span className="flex min-w-0 items-center gap-2">
+												<QuantityStepper
+													value={selectedQty}
+													max={max}
+													disabled={!canEdit || isPending || max <= 0}
+													label={`${verb} quantity for ${title}`}
+													onChange={(next) => setItemQuantity(index, next)}
+												/>
+												<span className="min-w-0">
 													<span
 														className={cn(
-															"truncate",
-															checked ? "text-zinc-800" : "text-zinc-400",
+															"block truncate",
+															selectedQty > 0
+																? "text-zinc-800"
+																: "text-zinc-400",
 														)}>
-														{qty}× {title}
+														{title}
+													</span>
+													<span className="block text-[11px] text-zinc-400">
+														{max <= 0
+															? "Fully refunded"
+															: refunded > 0
+																? `${refunded} already refunded · ${max} left`
+																: `of ${max}`}
 													</span>
 												</span>
-												{mode === "refund" && (
-													<span className="shrink-0 tabular-nums text-zinc-800">
-														{total == null
-															? "—"
-															: formatCurrency(total, currency)}
-													</span>
-												)}
-											</label>
+											</span>
+											{mode === "refund" && (
+												<span
+													className={cn(
+														"shrink-0 tabular-nums",
+														selectedQty > 0
+															? "text-zinc-800"
+															: "text-zinc-400",
+													)}>
+													{formatCurrency(rowAmount, currency)}
+												</span>
+											)}
 										</li>
 									);
 								})}
@@ -443,7 +517,7 @@ export function RefundReplacementCard({
 						{mode === "refund" && hasShipping && (
 							<div
 								className={cn(
-									"flex items-center justify-between gap-3 px-3 py-2 pl-9 text-[13px]",
+									"flex items-center justify-between gap-3 px-3 py-2 text-[13px]",
 									includeShipping ? "text-zinc-600" : "text-zinc-400",
 								)}>
 								<span className="flex min-w-0 items-center gap-1.5">
@@ -461,7 +535,7 @@ export function RefundReplacementCard({
 						)}
 
 						{mode === "refund" && hasDiscount && (
-							<div className="flex items-center justify-between gap-3 px-3 py-2 pl-9 text-[13px] text-zinc-600">
+							<div className="flex items-center justify-between gap-3 px-3 py-2 text-[13px] text-zinc-600">
 								<span className="flex min-w-0 items-center gap-1.5">
 									<Tag className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
 									<span className="truncate">
@@ -481,11 +555,11 @@ export function RefundReplacementCard({
 										? customAmountOpen
 											? "Custom amount"
 											: refundSummaryLabel(
-													selectedIndexes.length,
+													selectedUnitCount,
 													includeShipping && hasShipping,
 													hasDiscount ? discountLabel : null,
 												)
-										: replaceSummaryLabel(selectedIndexes.length)}
+										: replaceSummaryLabel(selectedUnitCount)}
 								</span>
 								{mode === "refund" && (
 									<span className="font-bold tabular-nums text-red-500">
@@ -567,17 +641,17 @@ export function RefundReplacementCard({
 										? "bg-red-500 text-white hover:bg-red-600"
 										: "bg-accent text-white hover:bg-accent-hover",
 								)}>
-								{isPending ? (
+								{isSubmitting ? (
 									<Loader2 className="h-3.5 w-3.5 animate-spin" />
 								) : (
 									<Check className="h-3.5 w-3.5" />
 								)}
-								{isPending
+								{isSubmitting
 									? "Issuing…"
 									: mode === "refund"
 										? "Issue refund"
 										: "Issue replacement"}
-								{!isPending && (
+								{!isSubmitting && (
 									<span className="ml-1 text-[11px] font-normal opacity-80">
 										⌘⏎
 									</span>
@@ -601,15 +675,13 @@ export function RefundReplacementCard({
 										role="menuitem"
 										className="flex w-full px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50"
 										onClick={() => {
-											setSelectedIndexes(
-												orderItems.map(({ index }) => index),
-											);
+											const next = quantitiesAtMax(orderItems, mode);
+											setQuantities(next);
 											setCustomAmountOpen(false);
-											persistSelection(
-												orderItems.map(({ index }) => index),
-												includeShipping,
-												{ keepCustom: false },
-											);
+											setCustomAmountText("");
+											persistSelection(next, includeShipping, {
+												keepCustom: false,
+											});
 											setMenuOpen(false);
 										}}>
 										Select all
@@ -619,9 +691,10 @@ export function RefundReplacementCard({
 										role="menuitem"
 										className="flex w-full px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50"
 										onClick={() => {
-											setSelectedIndexes([]);
+											setQuantities({});
 											setCustomAmountOpen(false);
-											persistSelection([], includeShipping, {
+											setCustomAmountText("");
+											persistSelection({}, includeShipping, {
 												keepCustom: false,
 											});
 											setMenuOpen(false);
@@ -674,7 +747,7 @@ function ModeToggle({
 		<div
 			role="tablist"
 			aria-label="Replace or refund"
-			className="relative isolate grid grid-cols-2 rounded-full bg-zinc-100 p-0.5">
+			className="replace-refund-toggle relative isolate grid grid-cols-2 rounded-full bg-zinc-100 p-0.5">
 			<span
 				aria-hidden
 				className={cn(
@@ -776,28 +849,131 @@ function customerFirstName(
 	return fromTicket || "the customer";
 }
 
-function indexesFromStored(
-	stored: number[] | null,
-	eligible: number[],
-): number[] {
-	if (stored == null) return eligible;
-	const allowed = new Set(eligible);
-	return stored.filter((index) => allowed.has(index));
+function QuantityStepper({
+	value,
+	max,
+	disabled,
+	label,
+	onChange,
+}: {
+	value: number;
+	max: number;
+	disabled?: boolean;
+	label: string;
+	onChange: (next: number) => void;
+}) {
+	return (
+		<span className="inline-flex shrink-0 items-center overflow-hidden rounded-md border border-zinc-200 bg-surface">
+			<button
+				type="button"
+				aria-label={`Decrease ${label}`}
+				disabled={disabled || value <= 0}
+				onClick={() => onChange(value - 1)}
+				className="flex h-6 w-6 items-center justify-center text-zinc-600 hover:bg-zinc-50 disabled:opacity-30">
+				<Minus className="h-3 w-3" />
+			</button>
+			<span className="w-5 text-center text-[12px] font-semibold tabular-nums text-foreground">
+				{value}
+			</span>
+			<button
+				type="button"
+				aria-label={`Increase ${label}`}
+				disabled={disabled || value >= max}
+				onClick={() => onChange(value + 1)}
+				className="flex h-6 w-6 items-center justify-center text-zinc-600 hover:bg-zinc-50 disabled:opacity-30">
+				<Plus className="h-3 w-3" />
+			</button>
+		</span>
+	);
+}
+
+function capFor(item: OrderLineItem, mode: Mode): number {
+	if (mode === "replace") return Math.max(0, item.quantity);
+	return refundableUnitCount(item);
+}
+
+function unitsOf(quantities: Record<number, number>, index: number): number {
+	const quantity = quantities[index] ?? 0;
+	return quantity > 0 ? quantity : 0;
+}
+
+function lineAmountForUnits(item: OrderLineItem, units: number): number {
+	const total = lineItemTotal(item) ?? 0;
+	const qty = item.quantity > 0 ? item.quantity : 1;
+	if (units <= 0) return 0;
+	if (units >= qty) return total;
+	return roundToCents((total * units) / qty);
+}
+
+function selectionList(
+	quantities: Record<number, number>,
+): ItemQuantitySelection[] {
+	return Object.entries(quantities)
+		.map(([index, quantity]) => ({ index: Number(index), quantity }))
+		.filter(
+			(entry) =>
+				Number.isInteger(entry.index) &&
+				entry.index >= 0 &&
+				Number.isInteger(entry.quantity) &&
+				entry.quantity > 0,
+		)
+		.sort((a, b) => a.index - b.index);
+}
+
+function quantitiesFromStored(
+	storedIndexes: number[] | null,
+	storedQuantities: ItemQuantitySelection[] | null,
+	items: Array<{ item: OrderLineItem; index: number }>,
+	mode: Mode,
+): Record<number, number> {
+	const next: Record<number, number> = {};
+	if (storedQuantities) {
+		const explicit = new Map(
+			storedQuantities.map((entry) => [entry.index, entry.quantity]),
+		);
+		for (const { item, index } of items) {
+			const requested = explicit.get(index);
+			if (requested == null || requested <= 0) continue;
+			const quantity = Math.min(capFor(item, mode), requested);
+			if (quantity > 0) next[index] = quantity;
+		}
+		return next;
+	}
+
+	const selected = storedIndexes ? new Set(storedIndexes) : null;
+	for (const { item, index } of items) {
+		if (selected && !selected.has(index)) continue;
+		const max = capFor(item, mode);
+		if (max > 0) next[index] = max;
+	}
+	return next;
+}
+
+function quantitiesAtMax(
+	items: Array<{ item: OrderLineItem; index: number }>,
+	mode: Mode,
+): Record<number, number> {
+	const next: Record<number, number> = {};
+	for (const { item, index } of items) {
+		const max = capFor(item, mode);
+		if (max > 0) next[index] = max;
+	}
+	return next;
 }
 
 function refundSummaryLabel(
-	itemCount: number,
+	unitCount: number,
 	includeShipping: boolean,
 	discountLabel: string | null,
 ): string {
 	const items =
-		itemCount === 0
+		unitCount === 0
 			? "No items"
-			: itemCount === 1
-				? "1 item"
-				: `${itemCount} items`;
+			: unitCount === 1
+				? "1 unit"
+				: `${unitCount} units`;
 	const base = includeShipping
-		? itemCount === 0
+		? unitCount === 0
 			? "Shipping"
 			: `${items} + shipping`
 		: items;
@@ -805,9 +981,9 @@ function refundSummaryLabel(
 	return `${base} · ${discountLabel}`;
 }
 
-function replaceSummaryLabel(itemCount: number): string {
-	if (itemCount === 0) return "No items";
-	return itemCount === 1 ? "1 item" : `${itemCount} items`;
+function replaceSummaryLabel(unitCount: number): string {
+	if (unitCount === 0) return "No items";
+	return unitCount === 1 ? "1 unit" : `${unitCount} units`;
 }
 
 function parseAmountText(raw: string): number | null {

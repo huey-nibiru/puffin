@@ -261,7 +261,7 @@ export function TicketMessagePanel({
 	}
 
 	return (
-		<div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+		<div className="ticket-message-panel flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
 			<div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1 lg:px-6">
 				<div className="flex min-w-0 items-center gap-1.5">
 					<MobileMenuButton />

@@ -17,7 +17,13 @@ import {
 	type RechargeSubscription,
 	type SubscriptionOperation,
 } from "@/lib/recharge/subscriptions";
-import { getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
+import {
+	clampUnitQuantity,
+	parseItemQuantitySelections,
+	refundableUnitCount,
+	type ItemQuantitySelection,
+} from "@/lib/shopify/line-quantity";
+import { getOrderById, type ShopifyLineItem, type ShopifyOrder } from "@/lib/shopify/orders";
 import {
 	cancelShopifyOrder,
 	createReplacementOrder,
@@ -233,7 +239,7 @@ async function getTicketOrderLineItems(ticketId: string) {
 	);
 }
 
-/** Persist which order line items are included in an `issue_refund` action. */
+/** Persist which order line items, and how many units, are included in an `issue_refund` action. */
 export async function updateRefundItems(
 	ticketId: string,
 	actionId: string,
@@ -242,6 +248,7 @@ export async function updateRefundItems(
 		includeShipping?: boolean;
 		includeDiscount?: boolean;
 		amount?: number;
+		quantities?: ItemQuantitySelection[];
 	},
 ) {
 	await requireTicketEditor(ticketId);
@@ -257,22 +264,22 @@ export async function updateRefundItems(
 	}
 
 	const lineItems = await getTicketOrderLineItems(ticketId);
-	const indexes = [
-		...new Set(
-			itemIndexes.filter(
-				(value) =>
-					Number.isInteger(value) && value >= 0 && value < lineItems.length,
-			),
-		),
-	].sort((a, b) => a - b);
-
-	const amount = indexes.reduce(
-		(sum, index) => sum + lineItemTotal(lineItems[index]!),
-		0,
+	const selections = normalizeQuantitySelections(
+		lineItems,
+		options?.quantities ?? fullLineSelections(itemIndexes),
+		"refund",
 	);
+	const indexes = selections.map((entry) => entry.index);
+
+	const amount = selections.reduce((sum, entry) => {
+		const item = lineItems[entry.index];
+		if (!item) return sum;
+		return sum + scaledLineTotal(item, entry.quantity, "refund");
+	}, 0);
 
 	const payload = asPayload(action.payload);
 	payload.refundItemIndexes = indexes;
+	payload.refundItemQuantities = selections;
 	payload.refundAmount = clampRefundAmount(
 		options?.amount != null ? options.amount : amount,
 	);
@@ -292,11 +299,12 @@ export async function updateRefundItems(
 	revalidatePath("/main");
 }
 
-/** Persist which order line items are included in an `issue_replacement` action. */
+/** Persist which order line items, and how many units, are included in an `issue_replacement` action. */
 export async function updateReplacementItems(
 	ticketId: string,
 	actionId: string,
 	itemIndexes: number[],
+	quantities?: ItemQuantitySelection[],
 ) {
 	await requireTicketEditor(ticketId);
 
@@ -313,17 +321,15 @@ export async function updateReplacementItems(
 	}
 
 	const lineItems = await getTicketOrderLineItems(ticketId);
-	const indexes = [
-		...new Set(
-			itemIndexes.filter(
-				(value) =>
-					Number.isInteger(value) && value >= 0 && value < lineItems.length,
-			),
-		),
-	].sort((a, b) => a - b);
+	const selections = normalizeQuantitySelections(
+		lineItems,
+		quantities ?? fullLineSelections(itemIndexes),
+		"replace",
+	);
 
 	const payload = asPayload(action.payload);
-	payload.replacementItemIndexes = indexes;
+	payload.replacementItemIndexes = selections.map((entry) => entry.index);
+	payload.replacementItemQuantities = selections;
 
 	await db
 		.update(actions)
@@ -1089,9 +1095,16 @@ async function executeShopifyResolution(
 
 	const visibleCount = visibleResolutionItems(order).length;
 	if (actionType === "issue_refund") {
-		const indexes = parseStoredIndexes(payload.refundItemIndexes, visibleCount, {
-			allowEmpty: true,
-		});
+		const quantities = parseItemQuantitySelections(
+			payload,
+			"refundItemQuantities",
+			visibleCount,
+		);
+		const indexes = quantities
+			? quantities.map((entry) => entry.index)
+			: parseStoredIndexes(payload.refundItemIndexes, visibleCount, {
+					allowEmpty: true,
+				});
 		const amount =
 			typeof payload.refundAmount === "number"
 				? payload.refundAmount
@@ -1102,6 +1115,7 @@ async function executeShopifyResolution(
 		const result = await refundSelectedItems({
 			order,
 			itemIndexes: indexes,
+			itemQuantities: quantities,
 			amount: clampRefundAmount(amount),
 			includeShipping: payload.includeShipping !== false,
 			includeDiscount: payload.includeDiscount !== false,
@@ -1115,13 +1129,18 @@ async function executeShopifyResolution(
 		};
 	}
 
-	const indexes = parseStoredIndexes(
-		payload.replacementItemIndexes,
+	const quantities = parseItemQuantitySelections(
+		payload,
+		"replacementItemQuantities",
 		visibleCount,
 	);
+	const indexes = quantities
+		? quantities.map((entry) => entry.index)
+		: parseStoredIndexes(payload.replacementItemIndexes, visibleCount);
 	const result = await createReplacementOrder({
 		order,
 		itemIndexes: indexes,
+		itemQuantities: quantities,
 		note: `Complimentary replacement for ${order.name}`,
 	});
 	return {
@@ -1241,6 +1260,53 @@ async function resolveTicketCustomerEmail(
 		ticket.customerEmail.trim().toLowerCase() ||
 		null
 	);
+}
+
+function fullLineSelections(itemIndexes: number[]): ItemQuantitySelection[] {
+	return itemIndexes.map((index) => ({
+		index,
+		quantity: Number.MAX_SAFE_INTEGER,
+	}));
+}
+
+function normalizeQuantitySelections(
+	lineItems: ShopifyLineItem[],
+	selections: ItemQuantitySelection[],
+	mode: "refund" | "replace",
+): ItemQuantitySelection[] {
+	const byIndex = new Map<number, number>();
+	for (const entry of selections) {
+		if (!Number.isInteger(entry.index) || entry.index < 0) continue;
+		if (!Number.isInteger(entry.quantity) || entry.quantity <= 0) continue;
+		byIndex.set(entry.index, entry.quantity);
+	}
+
+	return [...byIndex.entries()]
+		.filter(([index]) => index < lineItems.length)
+		.sort((a, b) => a[0] - b[0])
+		.flatMap(([index, quantity]) => {
+			const item = lineItems[index];
+			if (!item) return [];
+			const max =
+				mode === "refund"
+					? refundableUnitCount(item)
+					: Math.max(0, item.quantity);
+			const clamped = clampUnitQuantity(quantity, max);
+			return clamped > 0 ? [{ index, quantity: clamped }] : [];
+		});
+}
+
+function scaledLineTotal(
+	item: ShopifyLineItem,
+	quantity: number,
+	mode: "refund" | "replace",
+): number {
+	const full = lineItemTotal(item);
+	const max =
+		mode === "refund" ? refundableUnitCount(item) : Math.max(0, item.quantity);
+	if (full <= 0 || max <= 0 || quantity <= 0) return 0;
+	if (quantity >= max) return full;
+	return roundToCents(full * (quantity / max));
 }
 
 function parseStoredIndexes(

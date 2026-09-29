@@ -59,3 +59,50 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Email HTML sets its own dark text colors. Force ticket panels white in dark mode. */
+.dark .ticket-message-panel,
+.dark .ticket-message-panel *,
+.dark .ticket-detail-panel,
+.dark .ticket-detail-panel * {
+  color: #fff !important;
+}
+
+.dark .ticket-message-panel [class~="text-red-500"],
+.dark .ticket-message-panel [class~="text-red-600"] {
+  color: #f87171 !important;
+}
+
+/* Replace / Refund keeps its own selected and idle colors. */
+.dark .ticket-detail-panel .replace-refund-toggle,
+.dark .ticket-detail-panel .replace-refund-toggle * {
+  color: revert-layer !important;
+}
+
+/* Status chips keep their light backgrounds, so their labels stay the original color. */
+.dark .ticket-detail-panel :is(
+  [class~="bg-red-50"],
+  [class~="bg-red-100"],
+  [class~="bg-emerald-50"],
+  [class~="bg-emerald-100"],
+  [class~="bg-amber-50"],
+  [class~="bg-amber-100"],
+  [class~="bg-rose-50"]
+),
+.dark .ticket-detail-panel :is(
+  [class~="bg-red-50"],
+  [class~="bg-red-100"],
+  [class~="bg-emerald-50"],
+  [class~="bg-emerald-100"],
+  [class~="bg-amber-50"],
+  [class~="bg-amber-100"],
+  [class~="bg-rose-50"]
+) * {
+  color: revert-layer !important;
+}
+
+.dark .ticket-message-panel ::placeholder,
+.dark .ticket-detail-panel ::placeholder {
+  color: #fff !important;
+  opacity: 1;
+}

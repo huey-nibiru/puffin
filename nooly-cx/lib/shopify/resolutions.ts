@@ -1,4 +1,9 @@
 import { shopifyGraphQL } from "./client";
+import {
+	clampUnitQuantity,
+	refundableUnitCount,
+	type ItemQuantitySelection,
+} from "./line-quantity";
 import { toOrderGid } from "./orders";
 
 const RESOLUTION_ORDER = `#graphql
@@ -385,13 +390,7 @@ function refundableUnits(node: {
 	currentQuantity?: number | null;
 	refundableQuantity?: number | null;
 }): number {
-	const current =
-		typeof node.currentQuantity === "number" ? node.currentQuantity : node.quantity;
-	const refundable =
-		typeof node.refundableQuantity === "number"
-			? node.refundableQuantity
-			: node.quantity;
-	return Math.max(0, Math.min(refundable, current));
+	return refundableUnitCount(node);
 }
 
 export async function getOrderForResolution(
@@ -454,31 +453,33 @@ export async function getOrderForResolution(
 export async function refundSelectedItems(input: {
 	order: ResolutionOrder;
 	itemIndexes: number[];
+	/** Units to refund for each selected line. Omitted entries use the remaining refundable quantity. */
+	itemQuantities?: ItemQuantitySelection[] | null;
 	amount: number;
 	includeShipping: boolean;
 	includeDiscount?: boolean;
 	note: string;
 	idempotencyKey: string;
 }): Promise<IssuedRefund> {
-	const items =
-		input.itemIndexes.length === 0
-			? []
-			: selectedItems(input.order, input.itemIndexes);
-	if (items.some((item) => !item.id)) {
+	const chosen = selectedQuantities(
+		input.order,
+		input.itemIndexes,
+		input.itemQuantities,
+		"refund",
+	);
+	if (chosen.some(({ item }) => !item.id)) {
 		throw new Error(
 			"This order is missing line item IDs, so a refund can't be issued.",
 		);
 	}
-	const refundLineItems = items
-		.filter((item) => item.refundableQuantity > 0)
-		.map((item) => ({
-			lineItemId: item.id,
-			quantity: item.refundableQuantity,
-			restockType: "NO_RESTOCK",
-		}));
+	const refundLineItems = chosen.map(({ item, quantity }) => ({
+		lineItemId: item.id,
+		quantity,
+		restockType: "NO_RESTOCK",
+	}));
 
 	const moneyOnly = refundLineItems.length === 0;
-	if (moneyOnly && items.length > 0) {
+	if (moneyOnly && input.itemIndexes.length > 0) {
 		throw new Error("None of the selected items can still be refunded.");
 	}
 
@@ -559,10 +560,17 @@ export async function refundSelectedItems(input: {
 export async function createReplacementOrder(input: {
 	order: ResolutionOrder;
 	itemIndexes: number[];
+	/** Units to replace for each selected line. Omitted entries use the ordered quantity. */
+	itemQuantities?: ItemQuantitySelection[] | null;
 	note: string;
 }): Promise<IssuedReplacement> {
-	const items = selectedItems(input.order, input.itemIndexes);
-	if (items.length === 0) {
+	const chosen = selectedQuantities(
+		input.order,
+		input.itemIndexes,
+		input.itemQuantities,
+		"replace",
+	);
+	if (chosen.length === 0) {
 		throw new Error("Select at least one item to replace.");
 	}
 
@@ -573,8 +581,7 @@ export async function createReplacementOrder(input: {
 		);
 	}
 
-	const lineItems = items.map((item) => {
-		const quantity = Math.max(1, item.quantity);
+	const lineItems = chosen.map(({ item, quantity }) => {
 		if (item.variantId) {
 			return { variantId: item.variantId, quantity };
 		}
@@ -978,20 +985,30 @@ async function deleteReplacementDraftQuietly(draftId: string): Promise<void> {
 	}
 }
 
-function selectedItems(
+function selectedQuantities(
 	order: ResolutionOrder,
 	itemIndexes: number[],
-): ResolutionLineItem[] {
+	itemQuantities: ItemQuantitySelection[] | null | undefined,
+	mode: "refund" | "replace",
+): Array<{ item: ResolutionLineItem; quantity: number }> {
 	const visible = namedLineItems(order);
-	const unique = [...new Set(itemIndexes)].sort((a, b) => a - b);
-	const items = unique.flatMap((index) => {
-		const item = visible[index];
-		return item ? [item] : [];
-	});
-	if (items.length === 0) {
-		throw new Error("Select at least one item.");
-	}
-	return items;
+	const explicit = itemQuantities
+		? new Map(itemQuantities.map((entry) => [entry.index, entry.quantity]))
+		: null;
+	return [...new Set(itemIndexes)]
+		.sort((a, b) => a - b)
+		.flatMap((index) => {
+			const item = visible[index];
+			if (!item) return [];
+			const max =
+				mode === "refund"
+					? item.refundableQuantity
+					: Math.max(0, item.quantity);
+			const requested = explicit?.has(index) ? explicit.get(index)! : max;
+			const quantity = clampUnitQuantity(requested, max);
+			if (quantity <= 0) return [];
+			return [{ item, quantity }];
+		});
 }
 
 async function suggestedRefund(input: {

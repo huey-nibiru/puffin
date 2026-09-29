@@ -32,7 +32,8 @@ export type SidebarView =
 	| "docs"
 	| "metrics"
 	| "customers"
-	| "products";
+	| "products"
+	| "email";
 
 type NavItem = {
 	label: string;
@@ -228,6 +229,29 @@ function SettingsIcon({ className }: { className?: string }) {
 	);
 }
 
+function EmailIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="2"
+				y="3.5"
+				width="12"
+				height="9"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M3 5L8 8.5L13 5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
 function CreateOrderIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -385,6 +409,13 @@ const STORE_ITEMS: NavItem[] = [
 	{ label: "Customers", href: "/customers", icon: CustomersIcon, view: "customers" },
 	{ label: "Products", href: "/products", icon: ProductsIcon, view: "products" },
 ];
+
+const EMAIL_NAV_ITEM: NavItem = {
+	label: "Email",
+	href: "/email",
+	icon: EmailIcon,
+	view: "email",
+};
 
 const BOTTOM_NAV_ITEMS: NavItem[] = [
 	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
@@ -821,6 +852,15 @@ export function SidebarClient({
 							))}
 						</div>
 					)}
+				</div>
+
+				<div className="mt-1">
+					<NavLink
+						item={EMAIL_NAV_ITEM}
+						activeView={activeView}
+						collapsed={compact}
+						onNavigate={closeMobile}
+					/>
 				</div>
 
 				<div className="mt-1">
