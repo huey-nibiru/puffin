@@ -126,8 +126,11 @@ export function RefundReplacementCard({
 		orderItems.reduce((sum, entry) => sum + linePrice(entry.item), 0),
 	);
 	const fullDiscount = order ? (orderCardDiscountAmount(order) ?? 0) : 0;
+	// Stock-up / bundle pricing only applies when the whole order is refunded.
+	// A partial selection keeps each line's own price.
+	const bundleDiscountApplies = allRefundableUnitsSelected(orderItems, quantities);
 	const discountAmount =
-		orderLineSum > 0
+		bundleDiscountApplies && orderLineSum > 0
 			? roundToCents(fullDiscount * (selectedLineSum / orderLineSum))
 			: 0;
 	const hasDiscount = Boolean(discountLabel) && discountAmount > 0;
@@ -142,15 +145,6 @@ export function RefundReplacementCard({
 		withShipping = includeShipping,
 	) {
 		if (!order) return 0;
-		const unselectedSum = roundToCents(
-			orderItems.reduce((sum, entry) => {
-				const cap = capFor(entry.item, "refund");
-				const selected = Math.min(cap, unitsOf(next, entry.index));
-				const unselected = Math.max(0, cap - selected);
-				const qty = entry.item.quantity > 0 ? entry.item.quantity : 1;
-				return sum + (linePrice(entry.item) * unselected) / qty;
-			}, 0),
-		);
 		const selectedSum = roundToCents(
 			orderItems.reduce((sum, entry) => {
 				const units = Math.min(
@@ -164,21 +158,25 @@ export function RefundReplacementCard({
 		const shippingPart = withShipping && hasShipping ? (shippingAmount ?? 0) : 0;
 		if (!anySelected) return roundToCents(shippingPart);
 		const cardTotal = orderCardTotal(order);
-		const allRefundableSelected =
-			orderItems.length > 0 &&
-			orderItems.every((entry) => {
-				const cap = capFor(entry.item, "refund");
-				if (cap <= 0) return true;
-				return unitsOf(next, entry.index) >= cap;
-			});
-		if (cardTotal != null && orderItems.length > 0) {
-			const shippingOff = withShipping || !hasShipping ? 0 : (shippingAmount ?? 0);
-			if (allRefundableSelected) {
-				return roundToCents(Math.max(0, cardTotal - shippingOff));
-			}
-			return roundToCents(Math.max(0, cardTotal - unselectedSum - shippingOff));
+		const shippingOff = withShipping || !hasShipping ? 0 : (shippingAmount ?? 0);
+		if (
+			cardTotal != null &&
+			allRefundableUnitsSelected(orderItems, next)
+		) {
+			return roundToCents(Math.max(0, cardTotal - shippingOff));
 		}
-		return roundToCents(selectedSum + shippingPart);
+		const selectedTax = roundToCents(
+			orderItems.reduce((sum, entry) => {
+				const units = Math.min(
+					capFor(entry.item, "refund"),
+					unitsOf(next, entry.index),
+				);
+				return sum + lineTaxForUnits(entry.item, units);
+			}, 0),
+		);
+		const partial = roundToCents(selectedSum + selectedTax + shippingPart);
+		if (cardTotal == null) return partial;
+		return roundToCents(Math.min(partial, Math.max(0, cardTotal - shippingOff)));
 	}
 
 	const computedTotal = mode === "refund" ? refundAmountFor(quantities) : 0;
@@ -264,6 +262,11 @@ export function RefundReplacementCard({
 		});
 	}
 
+	async function ensureActionType(needed: "issue_refund" | "issue_replacement") {
+		if (selectedActionType === needed) return;
+		await selectTicketAction(ticketId, needed);
+	}
+
 	function persistSelection(
 		next: Record<number, number>,
 		nextIncludeShipping = includeShipping,
@@ -271,25 +274,32 @@ export function RefundReplacementCard({
 	) {
 		if (!actionId || !canEdit) return;
 		const needed = mode === "refund" ? "issue_refund" : "issue_replacement";
-		if (selectedActionType !== needed) return;
 		const selections = selectionList(next);
 		const indexes = selections.map((entry) => entry.index);
 		startTransition(async () => {
-			if (mode === "replace") {
-				await updateReplacementItems(ticketId, actionId, indexes, selections);
-				return;
+			try {
+				await ensureActionType(needed);
+				if (mode === "replace") {
+					await updateReplacementItems(ticketId, actionId, indexes, selections);
+					return;
+				}
+				const items = refundAmountFor(next, nextIncludeShipping);
+				const keepCustom = options?.keepCustom ?? customAmountOpen;
+				const parsedCustom = keepCustom
+					? parseAmountText(customAmountText)
+					: null;
+				await updateRefundItems(ticketId, actionId, indexes, {
+					includeShipping: nextIncludeShipping,
+					includeDiscount: allRefundableUnitsSelected(orderItems, next),
+					amount: parsedCustom ?? items,
+					quantities: selections,
+				});
+			} catch (err) {
+				setStatus("error");
+				setStatusMessage(
+					err instanceof Error ? err.message : "Couldn't save this selection.",
+				);
 			}
-			const items = refundAmountFor(next, nextIncludeShipping);
-			const keepCustom = options?.keepCustom ?? customAmountOpen;
-			const parsedCustom = keepCustom
-				? parseAmountText(customAmountText)
-				: null;
-			await updateRefundItems(ticketId, actionId, indexes, {
-				includeShipping: nextIncludeShipping,
-				includeDiscount: true,
-				amount: parsedCustom ?? items,
-				quantities: selections,
-			});
 		});
 	}
 
@@ -326,7 +336,15 @@ export function RefundReplacementCard({
 		}
 		setCustomAmountText(parsed.toFixed(2));
 		startTransition(async () => {
-			await updateRefundAmount(ticketId, actionId, parsed);
+			try {
+				await ensureActionType("issue_refund");
+				await updateRefundAmount(ticketId, actionId, parsed);
+			} catch (err) {
+				setStatus("error");
+				setStatusMessage(
+					err instanceof Error ? err.message : "Couldn't save this refund amount.",
+				);
+			}
 		});
 	}
 
@@ -353,7 +371,7 @@ export function RefundReplacementCard({
 				} else {
 					await updateRefundItems(ticketId, actionId, indexes, {
 						includeShipping,
-						includeDiscount: true,
+						includeDiscount: allRefundableUnitsSelected(orderItems, quantities),
 						amount: refundTotal,
 						quantities: selections,
 					});
@@ -903,6 +921,28 @@ function lineAmountForUnits(item: OrderLineItem, units: number): number {
 	if (units <= 0) return 0;
 	if (units >= qty) return total;
 	return roundToCents((total * units) / qty);
+}
+
+function lineTaxForUnits(item: OrderLineItem, units: number): number {
+	const tax = Number(item.taxAmount);
+	if (!Number.isFinite(tax) || tax <= 0 || units <= 0) return 0;
+	const qty = item.quantity > 0 ? item.quantity : 1;
+	if (units >= qty) return roundToCents(tax);
+	return roundToCents((tax * units) / qty);
+}
+
+function allRefundableUnitsSelected(
+	items: Array<{ item: OrderLineItem; index: number }>,
+	quantities: Record<number, number>,
+): boolean {
+	return (
+		items.length > 0 &&
+		items.every((entry) => {
+			const cap = capFor(entry.item, "refund");
+			if (cap <= 0) return true;
+			return unitsOf(quantities, entry.index) >= cap;
+		})
+	);
 }
 
 function selectionList(

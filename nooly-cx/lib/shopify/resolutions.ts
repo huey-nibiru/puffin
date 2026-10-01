@@ -66,6 +66,7 @@ const SUGGESTED_REFUND = `#graphql
         refundShipping: $refundShipping
       ) {
         amountSet { shopMoney { amount currencyCode } }
+        maximumRefundableSet { shopMoney { amount currencyCode } }
         shipping {
           amountSet { shopMoney { amount currencyCode } }
         }
@@ -73,6 +74,7 @@ const SUGGESTED_REFUND = `#graphql
           gateway
           kind
           amountSet { shopMoney { amount currencyCode } }
+          maximumRefundableSet { shopMoney { amount currencyCode } }
           parentTransaction { id }
         }
       }
@@ -490,13 +492,14 @@ export async function refundSelectedItems(input: {
 	});
 
 	const suggestedTotal = parseAmount(suggested.amountSet?.shopMoney.amount);
-	// Suggested refund is what the customer paid for these items after discounts
-	// and tax. Never refund the pre-discount price, which can exceed that.
+	// Partial refunds skip the bundle discount, so they can exceed Shopify's
+	// discounted suggestion. Cap at the payment still left on the order.
+	const paymentCap = parseAmount(suggested.maximumRefundableSet?.shopMoney.amount);
+	const ceiling =
+		paymentCap != null && paymentCap > 0 ? paymentCap : suggestedTotal;
 	const requested = Math.max(0, Math.round(input.amount * 100) / 100);
 	const targetAmount =
-		moneyOnly || suggestedTotal == null
-			? requested
-			: clampAmount(requested, suggestedTotal);
+		moneyOnly || ceiling == null ? requested : clampAmount(requested, ceiling);
 	if (targetAmount <= 0) {
 		throw new Error("Refund amount must be greater than $0.00.");
 	}
@@ -1025,11 +1028,13 @@ async function suggestedRefund(input: {
 			order: {
 				suggestedRefund: {
 					amountSet: MoneySet | null;
+					maximumRefundableSet: MoneySet | null;
 					shipping: { amountSet: MoneySet | null } | null;
 					suggestedTransactions: Array<{
 						gateway: string | null;
 						kind: string | null;
 						amountSet: MoneySet | null;
+						maximumRefundableSet: MoneySet | null;
 						parentTransaction: { id: string } | null;
 					}> | null;
 				} | null;
@@ -1050,6 +1055,7 @@ async function suggestedRefund(input: {
 
 		const suggested = data.order?.suggestedRefund ?? {
 			amountSet: null,
+			maximumRefundableSet: null,
 			shipping: null,
 			suggestedTransactions: [],
 		};
@@ -1072,6 +1078,7 @@ async function suggestedRefund(input: {
 		console.error("[suggestedRefund] lookup failed:", error);
 		return {
 			amountSet: null,
+			maximumRefundableSet: null,
 			shipping: null,
 			suggestedTransactions: [],
 		};
@@ -1109,11 +1116,23 @@ function refundableParentTransactions(
 		}));
 }
 
+function transactionRefundCap(txn: {
+	amountSet: MoneySet | null;
+	maximumRefundableSet?: MoneySet | null;
+}): number {
+	return (
+		parseAmount(txn.maximumRefundableSet?.shopMoney.amount) ??
+		parseAmount(txn.amountSet?.shopMoney.amount) ??
+		0
+	);
+}
+
 function allocateTransactions(
 	suggested: Array<{
 		gateway: string | null;
 		kind: string | null;
 		amountSet: MoneySet | null;
+		maximumRefundableSet?: MoneySet | null;
 		parentTransaction: { id: string } | null;
 	}>,
 	orderGid: string,
@@ -1141,10 +1160,8 @@ function allocateTransactions(
 
 	for (const txn of usable) {
 		if (remainingCents <= 0) break;
-		const suggestedCents = Math.round(
-			(parseAmount(txn.amountSet?.shopMoney.amount) ?? 0) * 100,
-		);
-		const cents = Math.min(remainingCents, Math.max(0, suggestedCents));
+		const capCents = Math.round(transactionRefundCap(txn) * 100);
+		const cents = Math.min(remainingCents, Math.max(0, capCents));
 		if (cents <= 0) continue;
 		allocated.push({
 			orderId: orderGid,
@@ -1158,9 +1175,7 @@ function allocateTransactions(
 
 	if (allocated.length === 0 && usable.length > 0 && remainingCents > 0) {
 		const txn = usable[0]!;
-		const capCents = Math.round(
-			(parseAmount(txn.amountSet?.shopMoney.amount) ?? 0) * 100,
-		);
+		const capCents = Math.round(transactionRefundCap(txn) * 100);
 		const cents = Math.min(remainingCents, Math.max(0, capCents));
 		if (cents > 0) {
 			allocated.push({
