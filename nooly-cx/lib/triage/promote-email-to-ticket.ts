@@ -59,6 +59,15 @@ export async function promoteEmailToTicket(
 				.limit(1);
 			if (existing) {
 				const ticket = await applyContactFormCustomer(tx, existing, customer);
+				if (email.classificationStatus !== "linked_to_ticket") {
+					await tx
+						.update(emails)
+						.set({
+							classificationStatus: "linked_to_ticket",
+							updatedAt: new Date(),
+						})
+						.where(eq(emails.id, emailId));
+				}
 				return {
 					ticket,
 					gmailMessageId: email.gmailMessageId,

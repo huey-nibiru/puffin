@@ -28,8 +28,8 @@ const RESPONSE_PLAYBOOK = readFileSync(
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
 
-// Below this confidence, don't auto-decide — park it in needs_review for a
-// human to confirm. Tune these once you've seen real triage volume.
+// Below this confidence, don't auto-ignore. Still open a ticket so a human
+// reviews it in the queue. Tune this once you've seen real triage volume.
 const AUTO_DECIDE_THRESHOLD = 0.75;
 
 const CLASSIFY_TOOL: Anthropic.Tool = {
@@ -124,8 +124,9 @@ export interface ClassificationResult {
 
 /**
  * Classifies a single email and writes the result back to the emails row.
- * If the model is confident, auto-decides (ignored / linked_to_ticket via
- * promotion). If not, leaves it in needs_review for a human to confirm.
+ * A confident non-support message is ignored. A confident support request,
+ * and anything below the auto-decide threshold (needs_review), is promoted
+ * into the ticket queue.
  */
 export async function classifyEmail(emailId: string): Promise<{
 	email: Email;
@@ -196,13 +197,11 @@ export async function classifyEmail(emailId: string): Promise<{
 	const customer = customerIdentityForEmail(email);
 	const result = await runClassifier(email, customer, candidates, threadEmails);
 
-	const autoDecide = result.confidence >= AUTO_DECIDE_THRESHOLD;
-
-	const nextStatus = !autoDecide
-		? "needs_review"
-		: result.isSupportRequest
-			? "linked_to_ticket"
-			: "ignored";
+	const confident = result.confidence >= AUTO_DECIDE_THRESHOLD;
+	// Low confidence used to stop at needs_review with no ticket. Those
+	// emails belong in the queue too — only a confident non-support call
+	// is safe to ignore.
+	const ignore = confident && !result.isSupportRequest;
 
 	await db
 		.update(emails)
@@ -212,11 +211,10 @@ export async function classifyEmail(emailId: string): Promise<{
 			// set it here and promotion then fails, the email is stuck
 			// permanently "done" with no ticket and never retried, since
 			// runTriage only picks up rows still in "unclassified".
-			classificationStatus:
-				nextStatus === "linked_to_ticket" ? "processing" : nextStatus,
-			ignoreReason: result.isSupportRequest
-				? null
-				: (result.ignoreReason as Email["ignoreReason"]),
+			classificationStatus: ignore ? "ignored" : "processing",
+			ignoreReason: ignore
+				? (result.ignoreReason as Email["ignoreReason"])
+				: null,
 			aiClassificationReasoning: result.reasoning,
 			aiClassificationConfidence: result.confidence.toFixed(3),
 			candidateOrderId: result.matchedOrderId,
@@ -225,11 +223,7 @@ export async function classifyEmail(emailId: string): Promise<{
 		})
 		.where(eq(emails.id, emailId));
 
-	// Auto-promote only on a confident, positive classification. Anything
-	// uncertain sits in needs_review and gets promoted manually/by a
-	// reviewer action instead — this is the human-in-the-loop line for
-	// triage, mirroring how actions.status gates on approval.
-	if (nextStatus === "linked_to_ticket") {
+	if (!ignore) {
 		try {
 			const ticket = await promoteEmailToTicket(emailId, {
 				category: result.category as any,

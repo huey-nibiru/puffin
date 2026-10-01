@@ -174,9 +174,9 @@ export const users = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/*  TICKETS  (business object — created only once triage confirms an email   */
-/*  is a genuine support issue; this is what flows through the approval      */
-/*  pipeline)                                                                 */
+/*  TICKETS  (business object — created when triage treats an email as a     */
+/*  support issue, or isn't confident enough to ignore it. This is what      */
+/*  flows through the approval pipeline)                                      */
 /* -------------------------------------------------------------------------- */
 
 export const tickets = pgTable(
@@ -278,8 +278,10 @@ export const emails = pgTable(
 
 		receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
 
-		// Triage state. Starts unclassified on ingestion; the classifier moves
-		// it to ignored / needs_review / linked_to_ticket.
+		// Triage state. Starts unclassified on ingestion. A confident
+		// non-support message becomes ignored; support requests and
+		// low-confidence (needs_review) messages are promoted and become
+		// linked_to_ticket.
 		classificationStatus: emailClassificationStatusEnum("classification_status")
 			.notNull()
 			.default("unclassified"),
