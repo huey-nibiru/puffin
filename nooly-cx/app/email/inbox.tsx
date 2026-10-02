@@ -4,6 +4,7 @@ import { CustomerPanelView } from "./customer-panel";
 import { FilterBar } from "./filter-bar";
 import { MessageList } from "./message-list";
 import { ThreadMessages } from "./thread-messages";
+import { InboxListPane } from "./inbox-list-pane";
 import { ViewNav } from "./view-nav";
 import { inboxHref } from "./params";
 import type { CustomerPanel, EmailThread, InboxPage, InboxParams } from "./types";
@@ -23,25 +24,15 @@ export function EmailInbox({
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1">
-			<aside className="hidden w-52 shrink-0 flex-col border-r border-zinc-200 bg-canvas lg:flex">
-				<div className="px-4 py-3">
-					<h1 className="text-sm font-semibold text-foreground">Email</h1>
-				</div>
-				<ViewNav params={params} counts={inbox.counts} layout="stack" />
-			</aside>
-
-			<section
-				className={`min-h-0 w-full min-w-0 flex-col border-r border-zinc-200 bg-surface lg:flex lg:w-[22rem] lg:shrink-0 ${
-					threadOpen ? "hidden" : "flex"
-				}`}>
+			<InboxListPane threadOpen={threadOpen}>
 				<div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2.5 lg:hidden">
 					<MobileMenuButton />
 					<h1 className="text-sm font-semibold text-foreground">Email</h1>
 				</div>
-				<ViewNav params={params} counts={inbox.counts} layout="chips" />
+				<ViewNav params={params} counts={inbox.counts} />
 				<FilterBar params={params} />
 				<MessageList params={params} inbox={inbox} />
-			</section>
+			</InboxListPane>
 
 			<section
 				className={`min-h-0 min-w-0 flex-1 flex-col bg-canvas ${

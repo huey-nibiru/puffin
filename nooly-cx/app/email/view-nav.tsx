@@ -12,44 +12,12 @@ const VIEWS: { id: InboxView; label: string; countKey: keyof InboxCounts }[] = [
 export function ViewNav({
 	params,
 	counts,
-	layout,
 }: {
 	params: InboxParams;
 	counts: InboxCounts;
-	layout: "stack" | "chips";
 }) {
-	if (layout === "chips") {
-		return (
-			<div className="flex gap-1.5 overflow-x-auto px-3 py-2 lg:hidden">
-				{VIEWS.map((view) => {
-					const active = params.view === view.id;
-					return (
-						<Link
-							key={view.id}
-							href={inboxHref(params, { view: view.id, page: 1 })}
-							title={
-								view.id === "today"
-									? "Messages since 00:00 UTC"
-									: view.id === "week"
-										? "Messages from the last 7 days"
-										: undefined
-							}
-							className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium ${
-								active
-									? "bg-surface text-foreground"
-									: "text-zinc-600 hover:bg-surface/80"
-							}`}>
-							{view.label}
-							<span className="ml-1 text-zinc-400">{counts[view.countKey]}</span>
-						</Link>
-					);
-				})}
-			</div>
-		);
-	}
-
 	return (
-		<nav aria-label="Email views" className="flex flex-col gap-0.5 p-2">
+		<div className="flex gap-1.5 overflow-x-auto px-3 py-2">
 			{VIEWS.map((view) => {
 				const active = params.view === view.id;
 				return (
@@ -63,18 +31,16 @@ export function ViewNav({
 									? "Messages from the last 7 days"
 									: undefined
 						}
-						className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium ${
+						className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium ${
 							active
-								? "bg-surface text-foreground"
-								: "text-foreground hover:bg-surface/60"
+								? "bg-zinc-200 text-foreground dark:bg-zinc-700"
+								: "text-zinc-600 hover:bg-surface/80"
 						}`}>
-						<span className="truncate">{view.label}</span>
-						<span className="shrink-0 text-[12px] font-medium text-zinc-400">
-							{counts[view.countKey]}
-						</span>
+						{view.label}
+						<span className="ml-1 text-zinc-400">{counts[view.countKey]}</span>
 					</Link>
 				);
 			})}
-		</nav>
+		</div>
 	);
 }

@@ -385,7 +385,7 @@ export function SidebarViews({
 				return {
 					...item,
 					count,
-					showCount: item.id === "snoozed" ? count > 0 : true,
+					showCount: true,
 					active: !activeSavedViewId && activeView === item.id,
 				};
 			}
@@ -418,7 +418,7 @@ export function SidebarViews({
 								label={view.label}
 								icon={view.icon}
 								count={view.count}
-								showCount={view.count > 0}
+								showCount
 								active={view.id === activeSavedViewId}
 								collapsed
 								onNavigate={onNavigate}
@@ -545,7 +545,6 @@ function ViewLink({
 	onEdit?: () => void;
 	onDelete?: () => void;
 }) {
-	const [menuOpen, setMenuOpen] = useState(false);
 	const badge = showCount ? (count > 999 ? "999+" : String(count)) : null;
 	const showMenu = !collapsed && onEdit && onDelete;
 
@@ -561,21 +560,7 @@ function ViewLink({
 					</span>
 				)}
 			</span>
-			{!collapsed && (
-				<>
-					<span className="min-w-0 flex-1 truncate">{label}</span>
-					{badge && (
-						<span
-							className={`transition-opacity ${
-								menuOpen
-									? "opacity-0"
-									: "group-hover/row:opacity-0 group-focus-within/row:opacity-0"
-							}`}>
-							<CountPill value={badge} />
-						</span>
-					)}
-				</>
-			)}
+			{!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
 		</>
 	);
 
@@ -597,6 +582,7 @@ function ViewLink({
 						: "text-foreground/90 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
 				}`}>
 				{content}
+				{!collapsed && badge && <CountPill value={badge} />}
 			</Link>
 		);
 	}
@@ -614,15 +600,22 @@ function ViewLink({
 				title={label}
 				aria-current={active ? "page" : undefined}
 				aria-label={badge ? `${label}, ${badge}` : undefined}
-				className="flex min-w-0 flex-1 items-center gap-2 py-[5px] pl-[22px] pr-2">
+				className="flex min-w-0 flex-1 items-center gap-2 py-[5px] pl-[22px]">
 				{content}
 			</Link>
-			<ViewRowMenu
-				label={label}
-				onEdit={onEdit}
-				onDelete={onDelete}
-				onOpenChange={setMenuOpen}
-			/>
+			<span className="flex shrink-0 items-center gap-0.5 pr-2">
+				<ViewRowMenu label={label} onEdit={onEdit} onDelete={onDelete} />
+				{badge && (
+					<Link
+						href={href}
+						onClick={onNavigate}
+						tabIndex={-1}
+						aria-hidden
+						className="flex">
+						<CountPill value={badge} />
+					</Link>
+				)}
+			</span>
 		</div>
 	);
 }
@@ -631,12 +624,10 @@ function ViewRowMenu({
 	label,
 	onEdit,
 	onDelete,
-	onOpenChange,
 }: {
 	label: string;
 	onEdit: () => void;
 	onDelete: () => void;
-	onOpenChange: (open: boolean) => void;
 }) {
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
@@ -645,7 +636,6 @@ function ViewRowMenu({
 
 	function setMenuOpen(next: boolean) {
 		setOpen(next);
-		onOpenChange(next);
 	}
 
 	function toggle(event: MouseEvent<HTMLButtonElement>) {
@@ -676,7 +666,6 @@ function ViewRowMenu({
 		if (!open) return;
 		function close() {
 			setOpen(false);
-			onOpenChange(false);
 		}
 		function onPointer(event: PointerEvent) {
 			const target = event.target as Node;
@@ -692,7 +681,7 @@ function ViewRowMenu({
 			document.removeEventListener("pointerdown", onPointer);
 			document.removeEventListener("keydown", onKey);
 		};
-	}, [open, onOpenChange]);
+	}, [open]);
 
 	return (
 		<>
@@ -703,10 +692,10 @@ function ViewRowMenu({
 				aria-haspopup="menu"
 				aria-expanded={open}
 				onClick={toggle}
-				className={`absolute right-1 top-1/2 z-10 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-zinc-500 transition-opacity hover:bg-black/10 hover:text-foreground dark:hover:bg-white/10 ${
+				className={`flex h-5 min-w-0 shrink-0 items-center justify-center overflow-hidden rounded text-zinc-500 hover:bg-black/10 hover:text-foreground dark:hover:bg-white/10 ${
 					open
-						? "pointer-events-auto opacity-100"
-						: "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+						? "pointer-events-auto !w-5 !opacity-100"
+						: "pointer-events-none w-0 opacity-0 group-hover/row:pointer-events-auto group-hover/row:!w-5 group-hover/row:!opacity-100 focus-visible:pointer-events-auto focus-visible:!w-5 focus-visible:!opacity-100"
 				}`}>
 				<EllipsisIcon className="h-3.5 w-3.5" />
 			</button>

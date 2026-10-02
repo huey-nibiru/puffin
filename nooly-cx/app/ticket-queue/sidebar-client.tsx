@@ -32,8 +32,8 @@ export function MobileMenuButton({ className }: { className?: string }) {
 
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
 const SIDEBAR_WIDTH_KEY = "nooly-sidebar-width";
-const TICKET_QUEUE_OPEN_KEY = "nooly-ticket-queue-open";
 const STORE_OPEN_KEY = "nooly-store-open";
+const INBOX_OPEN_KEY = "nooly-inbox-open";
 
 /** Icon rail. Dragging narrower than the labeled minimum snaps here. */
 const SIDEBAR_COLLAPSED_WIDTH = 56;
@@ -110,81 +110,6 @@ function MetricsIcon({ className }: { className?: string }) {
 				stroke="currentColor"
 				strokeWidth="1.4"
 				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
-function TicketQueueIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M3 4.5H13"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<path
-				d="M3 8H13"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<path
-				d="M3 11.5H10"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
-function InboxIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M2 8.5H5.2L6 10H10L10.8 8.5H14"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-			<rect
-				x="2"
-				y="3.5"
-				width="12"
-				height="9"
-				rx="1.4"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-		</svg>
-	);
-}
-
-function SnoozedIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M13 10.5A5.5 5.5 0 0 1 6.5 4 5.5 5.5 0 1 0 13 10.5Z"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
-
-function ClosedIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M3.5 8.5L6.5 11.5L12.5 4.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-				strokeLinejoin="round"
 			/>
 		</svg>
 	);
@@ -314,31 +239,6 @@ function CreateOrderIcon({ className }: { className?: string }) {
 	);
 }
 
-function StoreIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M2.5 6.5L3.5 3.5H12.5L13.5 6.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinejoin="round"
-			/>
-			<path
-				d="M3 6.5H13V13H3V6.5Z"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinejoin="round"
-			/>
-			<path
-				d="M6.5 13V9.5H9.5V13"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
-
 function CustomersIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -430,12 +330,6 @@ const TOP_NAV_ITEMS: NavItem[] = [
 	{ label: "My Tickets", href: "/main?view=mine", icon: MyTicketsIcon, view: "mine" },
 	{ label: "My Metrics", href: "/metrics", icon: MetricsIcon, view: "metrics" },
 	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
-];
-
-const TICKET_QUEUE_ITEMS: NavItem[] = [
-	{ label: "Open", href: "/main?view=open", icon: InboxIcon, view: "open" },
-	{ label: "Snoozed", href: "/main?view=snoozed", icon: SnoozedIcon, view: "snoozed" },
-	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
 	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
 ];
 
@@ -444,24 +338,15 @@ const STORE_ITEMS: NavItem[] = [
 	{ label: "Products", href: "/products", icon: ProductsIcon, view: "products" },
 ];
 
-const EMAIL_NAV_ITEM: NavItem = {
-	label: "Email",
-	href: "/email",
-	icon: EmailIcon,
-	view: "email",
-};
+const INBOX_ITEMS: NavItem[] = [
+	{ label: "Email", href: "/email", icon: EmailIcon, view: "email" },
+];
 
 const BOTTOM_NAV_ITEMS: NavItem[] = [
 	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
 	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
 	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },
 ];
-
-const TICKET_QUEUE_VIEWS = new Set(
-	TICKET_QUEUE_ITEMS.map((item) => item.view).filter(
-		(view): view is SidebarView => Boolean(view),
-	),
-);
 
 const STORE_VIEWS = new Set(
 	STORE_ITEMS.map((item) => item.view).filter(
@@ -597,10 +482,10 @@ export function SidebarClient({
 	const [dragging, setDragging] = useState(false);
 	const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 	const [mobileOpen, setMobileOpen] = useState(false);
-	const queueActive = activeView != null && TICKET_QUEUE_VIEWS.has(activeView);
 	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
-	const [queueOpen, setQueueOpen] = useState(queueActive);
+	const inboxActive = activeView === "email";
 	const [storeOpen, setStoreOpen] = useState(storeActive);
+	const [inboxOpen, setInboxOpen] = useState(true);
 	const { unreadCount } = useTicketAlerts();
 	const renderedWidth =
 		dragWidth ??
@@ -641,22 +526,22 @@ export function SidebarClient({
 		try {
 			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
 			setSidebarWidth(readStoredSidebarWidth());
-			const storedQueue = localStorage.getItem(TICKET_QUEUE_OPEN_KEY);
-			if (storedQueue === "false" && !queueActive) {
-				setQueueOpen(false);
-			} else if (storedQueue === "true" || queueActive) {
-				setQueueOpen(true);
-			}
 			const storedStore = localStorage.getItem(STORE_OPEN_KEY);
 			if (storedStore === "false" && !storeActive) {
 				setStoreOpen(false);
 			} else if (storedStore === "true" || storeActive) {
 				setStoreOpen(true);
 			}
+			const storedInbox = localStorage.getItem(INBOX_OPEN_KEY);
+			if (storedInbox === "false" && !inboxActive) {
+				setInboxOpen(false);
+			} else if (storedInbox === "true" || inboxActive) {
+				setInboxOpen(true);
+			}
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
-	}, [queueActive, storeActive]);
+	}, [storeActive, inboxActive]);
 
 	function expandSidebar() {
 		setCollapsed(false);
@@ -679,18 +564,6 @@ export function SidebarClient({
 		});
 	}
 
-	function toggleQueue() {
-		setQueueOpen((prev) => {
-			const next = !prev;
-			try {
-				localStorage.setItem(TICKET_QUEUE_OPEN_KEY, String(next));
-			} catch {
-				// Ignore storage access errors (private browsing, etc).
-			}
-			return next;
-		});
-	}
-
 	function toggleStore() {
 		setStoreOpen((prev) => {
 			const next = !prev;
@@ -703,8 +576,17 @@ export function SidebarClient({
 		});
 	}
 
-	const showOpenCount = !compact && queueOpen && openTicketCount > 0;
-	const showQueueCount = (compact || !queueOpen) && openTicketCount > 0;
+	function toggleInbox() {
+		setInboxOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(INBOX_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
 
 	function closeMobile() {
 		setMobileOpen(false);
@@ -883,140 +765,26 @@ export function SidebarClient({
 					onNavigate={closeMobile}
 				/>
 
-				<div className="mt-1">
-					<button
-						type="button"
-						onClick={toggleQueue}
-						aria-expanded={queueOpen}
-						aria-label={
-							showQueueCount
-								? `Ticket Queue, ${openTicketCount} open`
-								: "Ticket Queue"
-						}
-						title={
-							compact
-								? showQueueCount
-									? `Ticket Queue (${openTicketCount} open)`
-									: "Ticket Queue"
-								: undefined
-						}
-						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
-							compact ? "relative justify-center px-0" : "gap-2.5 px-2.5"
-						} ${
-							queueActive && !queueOpen
-								? "bg-surface text-foreground"
-								: "text-foreground hover:bg-surface/60"
-						}`}>
-						<span className="relative shrink-0">
-							<TicketQueueIcon className="h-4 w-4" />
-							{compact && showQueueCount && (
-								<OpenCountBadge count={openTicketCount} compact />
-							)}
-						</span>
-						{!compact && (
-							<>
-								<span className="truncate text-left">
-									Ticket Queue
-								</span>
-								{showQueueCount && (
-									<OpenCountBadge count={openTicketCount} />
-								)}
-								<ChevronIcon
-									open={queueOpen}
-									className="ml-auto h-3.5 w-3.5 shrink-0"
-								/>
-							</>
-						)}
-					</button>
-					{queueOpen && (
-						<div
-							role="group"
-							aria-label="Ticket Queue"
-							className={compact ? "mt-0.5" : "relative ml-4 mt-0.5"}>
-							{!compact && (
-								<span
-									aria-hidden
-									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
-								/>
-							)}
-							{TICKET_QUEUE_ITEMS.map((item) => (
-								<NavLink
-									key={item.label}
-									item={item}
-									activeView={activeView}
-									collapsed={compact}
-									onNavigate={closeMobile}
-									nested
-									badge={
-										item.view === "open" && showOpenCount
-											? openTicketCount
-											: undefined
-									}
-								/>
-							))}
-						</div>
-					)}
-				</div>
-
-				<div className="mt-1">
-					<button
-						type="button"
-						onClick={toggleStore}
-						aria-expanded={storeOpen}
-						title={compact ? "Store" : undefined}
-						className={`flex w-full items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
-							compact ? "justify-center px-0" : "gap-2.5 px-2.5"
-						} ${
-							storeActive && !storeOpen
-								? "bg-surface text-foreground"
-								: "text-foreground hover:bg-surface/60"
-						}`}>
-						<StoreIcon className="h-4 w-4 shrink-0" />
-						{!compact && (
-							<>
-								<span className="min-w-0 flex-1 truncate text-left">
-									Store
-								</span>
-								<ChevronIcon
-									open={storeOpen}
-									className="h-3.5 w-3.5 shrink-0"
-								/>
-							</>
-						)}
-					</button>
-					{storeOpen && (
-						<div
-							role="group"
-							aria-label="Store"
-							className={compact ? "mt-0.5" : "relative ml-4 mt-0.5"}>
-							{!compact && (
-								<span
-									aria-hidden
-									className="absolute bottom-1.5 left-[7px] top-1.5 w-px bg-zinc-200"
-								/>
-							)}
-							{STORE_ITEMS.map((item) => (
-								<NavLink
-									key={item.label}
-									item={item}
-									activeView={activeView}
-									collapsed={compact}
-									onNavigate={closeMobile}
-									nested
-								/>
-							))}
-						</div>
-					)}
-				</div>
-
-				<div className="mt-1">
-					<NavLink
-						item={EMAIL_NAV_ITEM}
-						activeView={activeView}
-						collapsed={compact}
-						onNavigate={closeMobile}
-					/>
-				</div>
+				<SidebarFolder
+					label="Store"
+					listId="sidebar-store-list"
+					open={storeOpen}
+					onToggle={toggleStore}
+					items={STORE_ITEMS}
+					activeView={activeView}
+					collapsed={compact}
+					onNavigate={closeMobile}
+				/>
+				<SidebarFolder
+					label="Inbox"
+					listId="sidebar-inbox-list"
+					open={inboxOpen}
+					onToggle={toggleInbox}
+					items={INBOX_ITEMS}
+					activeView={activeView}
+					collapsed={compact}
+					onNavigate={closeMobile}
+				/>
 
 				<div className="mt-1">
 					{BOTTOM_NAV_ITEMS.map((item) => (
@@ -1064,11 +832,146 @@ export function SidebarClient({
 	);
 }
 
+function SidebarFolder({
+	label,
+	listId,
+	open,
+	onToggle,
+	items,
+	activeView,
+	collapsed,
+	onNavigate,
+}: {
+	label: string;
+	listId: string;
+	open: boolean;
+	onToggle: () => void;
+	items: NavItem[];
+	activeView: SidebarView | null;
+	collapsed: boolean;
+	onNavigate?: () => void;
+}) {
+	if (collapsed) {
+		return (
+			<div className="mt-1 flex flex-col gap-0.5">
+				{items.map((item) => (
+					<FolderLink
+						key={item.label}
+						item={item}
+						active={item.view === activeView}
+						collapsed
+						onNavigate={onNavigate}
+					/>
+				))}
+			</div>
+		);
+	}
+
+	return (
+		<div className="group/folder mt-3">
+			<div className="flex items-center rounded-md transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.05]">
+				<button
+					type="button"
+					onClick={onToggle}
+					aria-expanded={open}
+					aria-controls={listId}
+					className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-[5px] text-left">
+					<SectionCaret open={open} className="h-3 w-3 text-zinc-400" />
+					<span className="truncate text-[13px] font-semibold text-zinc-500 transition-colors group-hover/folder:text-zinc-700 dark:group-hover/folder:text-zinc-300">
+						{label}
+					</span>
+				</button>
+			</div>
+			<div
+				className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+					open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+				}`}>
+				<div className="overflow-hidden">
+					<div
+						id={listId}
+						role="group"
+						aria-label={label}
+						inert={open ? undefined : true}
+						className="flex flex-col gap-px py-0.5">
+						{items.map((item) => (
+							<FolderLink
+								key={item.label}
+								item={item}
+								active={item.view === activeView}
+								onNavigate={onNavigate}
+							/>
+						))}
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function FolderLink({
+	item,
+	active,
+	collapsed = false,
+	onNavigate,
+}: {
+	item: NavItem;
+	active: boolean;
+	collapsed?: boolean;
+	onNavigate?: () => void;
+}) {
+	const Icon = item.icon;
+	return (
+		<Link
+			href={item.href}
+			onClick={onNavigate}
+			title={collapsed ? item.label : undefined}
+			className={`flex items-center rounded-md text-[13px] font-medium transition-colors ${
+				collapsed
+					? "relative justify-center px-0 py-2"
+					: "gap-2 py-[5px] pl-[22px] pr-2"
+			} ${
+				active
+					? "bg-surface text-foreground"
+					: "text-foreground/90 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+			}`}>
+			<span className="shrink-0 text-zinc-500">
+				<Icon className="h-4 w-4" />
+			</span>
+			{!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+		</Link>
+	);
+}
+
+function SectionCaret({
+	open,
+	className,
+}: {
+	open: boolean;
+	className?: string;
+}) {
+	return (
+		<svg
+			viewBox="0 0 16 16"
+			fill="none"
+			aria-hidden
+			className={`${className ?? ""} origin-center transition-transform duration-200 ease-out ${
+				open ? "rotate-0" : "-rotate-90"
+			}`}>
+			<path
+				d="M3.5 6L8 10.5L12.5 6"
+				stroke="currentColor"
+				strokeWidth="1.6"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
 function NavLink({
 	item,
 	activeView,
 	collapsed,
-	nested = false,
 	badge,
 	badgeTone = "gold",
 	badgeNoun = "open",
@@ -1077,7 +980,6 @@ function NavLink({
 	item: NavItem;
 	activeView: SidebarView | null;
 	collapsed: boolean;
-	nested?: boolean;
 	badge?: number;
 	badgeTone?: "gold" | "purple";
 	badgeNoun?: "open" | "new";
@@ -1102,11 +1004,7 @@ function NavLink({
 				showBadge ? `${item.label}, ${badgeCount} ${badgeNoun}` : undefined
 			}
 			className={`flex items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
-				collapsed
-					? "relative justify-center px-0"
-					: nested
-						? "gap-2.5 py-1.5 pl-5 pr-2.5"
-						: "gap-2.5 px-2.5"
+				collapsed ? "relative justify-center px-0" : "gap-2.5 px-2.5"
 			} ${
 				isActive
 					? "bg-surface text-foreground"
@@ -1158,22 +1056,3 @@ function OpenCountBadge({
 	);
 }
 
-function ChevronIcon({
-	open,
-	className,
-}: {
-	open: boolean;
-	className?: string;
-}) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d={open ? "M4 6L8 10L12 6" : "M6 4L10 8L6 12"}
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
