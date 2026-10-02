@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import {
+	Suspense,
+	useEffect,
+	useRef,
+	useState,
+	type CSSProperties,
+	type KeyboardEvent as ReactKeyboardEvent,
+	type PointerEvent as ReactPointerEvent,
+} from "react";
 import { CloseIcon, MenuIcon, SearchIcon } from "./icons";
 import type { QueueView } from "./queue-types";
 import { SidebarFeedback } from "./sidebar-feedback";
@@ -22,8 +30,33 @@ export function MobileMenuButton({ className }: { className?: string }) {
 }
 
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
+const SIDEBAR_WIDTH_KEY = "nooly-sidebar-width";
 const TICKET_QUEUE_OPEN_KEY = "nooly-ticket-queue-open";
 const STORE_OPEN_KEY = "nooly-store-open";
+
+/** Icon rail. Dragging narrower than the labeled minimum snaps here. */
+const SIDEBAR_COLLAPSED_WIDTH = 56;
+/** Narrowest width that still shows labels. */
+const SIDEBAR_MIN_WIDTH = 200;
+/** Widest the sidebar can be dragged. */
+const SIDEBAR_MAX_WIDTH = 400;
+const SIDEBAR_DEFAULT_WIDTH = 224;
+
+function clampSidebarWidth(value: number) {
+	return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, value));
+}
+
+function readStoredSidebarWidth() {
+	try {
+		const raw = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+		if (raw == null) return SIDEBAR_DEFAULT_WIDTH;
+		const stored = Number(raw);
+		if (Number.isFinite(stored)) return clampSidebarWidth(stored);
+	} catch {
+		// Ignore storage access errors (private browsing, etc).
+	}
+	return SIDEBAR_DEFAULT_WIDTH;
+}
 
 export type SidebarView =
 	| QueueView
@@ -552,13 +585,20 @@ export function SidebarClient({
 	openTicketCount = 0,
 }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
+	const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+	const [dragWidth, setDragWidth] = useState<number | null>(null);
+	const [dragging, setDragging] = useState(false);
+	const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const queueActive = activeView != null && TICKET_QUEUE_VIEWS.has(activeView);
 	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
 	const [queueOpen, setQueueOpen] = useState(queueActive);
 	const [storeOpen, setStoreOpen] = useState(storeActive);
 	const { unreadCount } = useTicketAlerts();
-	const compact = collapsed && !mobileOpen;
+	const renderedWidth =
+		dragWidth ??
+		(collapsed && !mobileOpen ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth);
+	const compact = !mobileOpen && renderedWidth < SIDEBAR_MIN_WIDTH;
 
 	useEffect(() => {
 		const html = document.documentElement;
@@ -593,6 +633,7 @@ export function SidebarClient({
 	useEffect(() => {
 		try {
 			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
+			setSidebarWidth(readStoredSidebarWidth());
 			const storedQueue = localStorage.getItem(TICKET_QUEUE_OPEN_KEY);
 			if (storedQueue === "false" && !queueActive) {
 				setQueueOpen(false);
@@ -662,6 +703,97 @@ export function SidebarClient({
 		setMobileOpen(false);
 	}
 
+	function persistCollapsed(next: boolean) {
+		try {
+			localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+	}
+
+	function persistWidth(next: number) {
+		const clamped = clampSidebarWidth(next);
+		setSidebarWidth(clamped);
+		try {
+			localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+		return clamped;
+	}
+
+	function handleResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+		event.preventDefault();
+		dragRef.current = { startX: event.clientX, startWidth: renderedWidth };
+		setDragging(true);
+		setDragWidth(renderedWidth);
+		event.currentTarget.setPointerCapture(event.pointerId);
+		document.body.style.cursor = "ew-resize";
+		document.body.style.userSelect = "none";
+	}
+
+	function handleResizePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+		if (!dragRef.current) return;
+		const raw =
+			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
+		const next = Math.min(
+			SIDEBAR_MAX_WIDTH,
+			Math.max(SIDEBAR_COLLAPSED_WIDTH, raw),
+		);
+		setDragWidth(next);
+	}
+
+	function finishResize(event: ReactPointerEvent<HTMLDivElement>) {
+		if (!dragRef.current) return;
+		const raw =
+			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
+		const next = Math.min(
+			SIDEBAR_MAX_WIDTH,
+			Math.max(SIDEBAR_COLLAPSED_WIDTH, raw),
+		);
+		dragRef.current = null;
+		setDragging(false);
+		setDragWidth(null);
+		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+			event.currentTarget.releasePointerCapture(event.pointerId);
+		}
+		document.body.style.cursor = "";
+		document.body.style.userSelect = "";
+		if (next < SIDEBAR_MIN_WIDTH) {
+			setCollapsed(true);
+			persistCollapsed(true);
+			return;
+		}
+		setCollapsed(false);
+		persistCollapsed(false);
+		persistWidth(next);
+	}
+
+	function handleResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+		if (event.key === "ArrowRight") {
+			event.preventDefault();
+			setCollapsed(false);
+			persistCollapsed(false);
+			persistWidth(renderedWidth + 16);
+		}
+		if (event.key === "ArrowLeft") {
+			event.preventDefault();
+			const next = renderedWidth - 16;
+			if (next < SIDEBAR_MIN_WIDTH) {
+				setCollapsed(true);
+				persistCollapsed(true);
+				return;
+			}
+			persistWidth(next);
+		}
+	}
+
+	function handleResizeDoubleClick() {
+		setCollapsed(false);
+		persistCollapsed(false);
+		persistWidth(SIDEBAR_DEFAULT_WIDTH);
+	}
+
 	return (
 		<>
 		{mobileOpen && (
@@ -673,9 +805,10 @@ export function SidebarClient({
 			/>
 		)}
 		<aside
-			className={`flex h-full shrink-0 flex-col bg-surface-muted transition-[width,transform] duration-200 max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-56 ${
-				mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"
-			} ${compact ? "lg:w-14" : "lg:w-56"}`}>
+			style={{ "--sidebar-width": `${renderedWidth}px` } as CSSProperties}
+			className={`relative flex h-full shrink-0 flex-col bg-surface-muted max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-56 max-lg:transition-transform max-lg:duration-200 lg:z-20 lg:w-[var(--sidebar-width)] ${
+				dragging ? "" : "lg:transition-[width] lg:duration-200"
+			} ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
 			<div
 				className={`flex py-4 ${
 					compact
@@ -880,6 +1013,30 @@ export function SidebarClient({
 					{!compact && <SidebarFeedback />}
 				</div>
 			</nav>
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="Resize sidebar"
+				aria-valuemin={SIDEBAR_COLLAPSED_WIDTH}
+				aria-valuemax={SIDEBAR_MAX_WIDTH}
+				aria-valuenow={Math.round(renderedWidth)}
+				tabIndex={0}
+				onPointerDown={handleResizePointerDown}
+				onPointerMove={handleResizePointerMove}
+				onPointerUp={finishResize}
+				onPointerCancel={finishResize}
+				onDoubleClick={handleResizeDoubleClick}
+				onKeyDown={handleResizeKeyDown}
+				title="Drag to resize"
+				className={`group absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-ew-resize touch-none lg:block ${
+					dragging ? "bg-zinc-300/80" : "hover:bg-zinc-300/70"
+				}`}>
+				<span
+					className={`pointer-events-none absolute left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+						dragging ? "bg-zinc-500" : "bg-transparent group-hover:bg-zinc-400"
+					}`}
+				/>
+			</div>
 		</aside>
 		</>
 	);
