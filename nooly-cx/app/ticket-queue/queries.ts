@@ -1,4 +1,6 @@
 import { and, asc, eq, ilike, inArray, isNull, max, or, sql } from "drizzle-orm";
+import type { TicketViewFilter } from "./ticket-view-filters";
+import { ticketViewWhere } from "./ticket-view-query";
 import { cache } from "react";
 import { db } from "@/db";
 import { actions, attachments, emails, replies, tickets, users, type Action } from "@/db/schema";
@@ -467,6 +469,30 @@ export const getOpenTicketCount = cache(async (): Promise<number> => {
 	return row?.count ?? 0;
 });
 
+export const getSidebarViewCounts = cache(async (): Promise<{
+	open: number;
+	snoozed: number;
+	closed: number;
+}> => {
+	const [open, snoozedRow, closedRow] = await Promise.all([
+		getOpenTicketCount(),
+		db
+			.select({ count: sql<number>`count(*)::int` })
+			.from(tickets)
+			.where(eq(tickets.status, "snoozed")),
+		db
+			.select({ count: sql<number>`count(*)::int` })
+			.from(tickets)
+			.where(eq(tickets.status, "closed")),
+	]);
+
+	return {
+		open,
+		snoozed: snoozedRow[0]?.count ?? 0,
+		closed: closedRow[0]?.count ?? 0,
+	};
+});
+
 export const getTicketAlertSnapshot = cache(async (): Promise<TicketAlertSnapshot | null> => {
 	const session = await auth();
 	const userId = session?.user?.id;
@@ -556,11 +582,14 @@ export const getQueueTickets = cache(async (
 	view: QueueView = "open",
 	sort: QueueSort = "newest",
 	search?: string,
+	criteria?: TicketViewFilter | null,
 ): Promise<QueueTicketItem[]> => {
 	const parsed = search ? parseTicketSearch(search) : null;
-	const currentUserId =
-		!parsed && view === "mine" ? (await auth())?.user?.id : undefined;
-	if (!parsed && view === "mine" && !currentUserId) {
+	const needsUser =
+		!parsed &&
+		(criteria ? criteria.assigned_to === "me" : view === "mine");
+	const currentUserId = needsUser ? (await auth())?.user?.id : undefined;
+	if (!parsed && needsUser && !currentUserId) {
 		return [];
 	}
 	if (search?.trim() && !parsed) {
@@ -628,6 +657,9 @@ export const getQueueTickets = cache(async (
 					conditions.push(inArray(tickets.orderId, ids));
 				}
 				return conditions.length === 0 ? sql`false` : or(...conditions);
+			}
+			if (criteria) {
+				return ticketViewWhere(criteria, currentUserId ?? null);
 			}
 			if (view === "mine") {
 				return and(

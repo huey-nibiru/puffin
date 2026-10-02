@@ -12,8 +12,9 @@ import {
 	type PointerEvent as ReactPointerEvent,
 } from "react";
 import { CloseIcon, MenuIcon, SearchIcon } from "./icons";
-import type { QueueView } from "./queue-types";
+import type { QueueView, TicketAssignee } from "./queue-types";
 import { SidebarFeedback } from "./sidebar-feedback";
+import { SidebarViews, type BuiltinViewCounts } from "./sidebar-views";
 import { ThemeToggle } from "./theme-toggle";
 import { useTicketAlerts } from "./ticket-alerts";
 
@@ -428,13 +429,13 @@ function CollapseIcon({
 const TOP_NAV_ITEMS: NavItem[] = [
 	{ label: "My Tickets", href: "/main?view=mine", icon: MyTicketsIcon, view: "mine" },
 	{ label: "My Metrics", href: "/metrics", icon: MetricsIcon, view: "metrics" },
+	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
 ];
 
 const TICKET_QUEUE_ITEMS: NavItem[] = [
 	{ label: "Open", href: "/main?view=open", icon: InboxIcon, view: "open" },
 	{ label: "Snoozed", href: "/main?view=snoozed", icon: SnoozedIcon, view: "snoozed" },
 	{ label: "Closed", href: "/main?view=closed", icon: ClosedIcon, view: "closed" },
-	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
 	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
 ];
 
@@ -470,7 +471,10 @@ const STORE_VIEWS = new Set(
 
 type SidebarProps = {
 	activeView?: SidebarView | null;
+	activeSavedViewId?: string | null;
 	openTicketCount?: number;
+	viewCounts?: BuiltinViewCounts;
+	assignees?: TicketAssignee[];
 };
 
 function TicketSearchFallback({ collapsed }: { collapsed: boolean }) {
@@ -582,7 +586,10 @@ function TicketSearch({
 
 export function SidebarClient({
 	activeView = "open",
+	activeSavedViewId = null,
 	openTicketCount = 0,
+	viewCounts,
+	assignees = [],
 }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
 	const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
@@ -860,6 +867,21 @@ export function SidebarClient({
 						badgeNoun={item.view === "mine" ? "new" : "open"}
 					/>
 				))}
+
+				<SidebarViews
+					collapsed={compact}
+					activeView={activeView}
+					activeSavedViewId={activeSavedViewId}
+					counts={
+						viewCounts ?? {
+							open: openTicketCount,
+							snoozed: 0,
+							closed: 0,
+						}
+					}
+					assignees={assignees}
+					onNavigate={closeMobile}
+				/>
 
 				<div className="mt-1">
 					<button

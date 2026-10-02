@@ -5,6 +5,7 @@ import {
 	type QueueSort,
 	type QueueView,
 } from "@/app/ticket-queue/queue-types";
+import { readTicketViewQuery } from "@/app/ticket-queue/ticket-view-filters";
 import { auth } from "@/lib/auth";
 import { Sidebar } from "@/app/ticket-queue/sidebar";
 
@@ -14,6 +15,12 @@ type MainPageProps = {
 		view?: string;
 		sort?: string;
 		q?: string;
+		saved?: string;
+		name?: string;
+		assigned?: string;
+		priority?: string;
+		status?: string;
+		category?: string;
 	}>;
 };
 
@@ -34,10 +41,23 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 	const search = params.q?.trim() ?? "";
 	const view: QueueView = isQueueView(params.view) ? params.view : "open";
 	const sort: QueueSort = isQueueSort(params.sort) ? params.sort : "newest";
+	const savedView = search
+		? null
+		: readTicketViewQuery({
+				saved: params.saved,
+				name: params.name,
+				assigned: params.assigned,
+				priority: params.priority,
+				status: params.status,
+				category: params.category,
+			});
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView={search ? null : view} />
+			<Sidebar
+				activeView={search || savedView ? null : view}
+				activeSavedViewId={savedView?.query.saved ?? null}
+			/>
 
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
@@ -46,6 +66,8 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 						view={view}
 						sort={sort}
 						search={search}
+						viewQuery={savedView?.query ?? null}
+						viewFilter={savedView?.filter ?? null}
 					/>
 				</main>
 			</div>

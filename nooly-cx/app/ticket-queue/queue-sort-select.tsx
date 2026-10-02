@@ -7,12 +7,17 @@ import {
 	type QueueSort,
 	type QueueView,
 } from "./queue-types";
+import {
+	appendTicketViewQuery,
+	type TicketViewQuery,
+} from "./ticket-view-filters";
 
 type QueueSortSelectProps = {
 	sort: QueueSort;
 	view: QueueView;
 	selectedTicketId?: string;
 	search?: string;
+	viewQuery?: TicketViewQuery | null;
 };
 
 export function QueueSortSelect({
@@ -20,6 +25,7 @@ export function QueueSortSelect({
 	view,
 	selectedTicketId,
 	search = "",
+	viewQuery = null,
 }: QueueSortSelectProps) {
 	const router = useRouter();
 
@@ -29,6 +35,7 @@ export function QueueSortSelect({
 			params.set("q", search);
 		} else {
 			params.set("view", view);
+			appendTicketViewQuery(params, viewQuery);
 		}
 		if (next !== "newest") params.set("sort", next);
 		if (selectedTicketId) params.set("ticket", selectedTicketId);

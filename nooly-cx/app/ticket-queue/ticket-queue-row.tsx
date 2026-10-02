@@ -17,6 +17,10 @@ import type {
 	QueueView,
 	TicketAssignee,
 } from "./queue-types";
+import {
+	appendTicketViewQuery,
+	type TicketViewQuery,
+} from "./ticket-view-filters";
 import { useTicketAlerts } from "./ticket-alerts";
 import { warmTicketRead } from "./warm-ticket";
 
@@ -37,6 +41,7 @@ type TicketQueueRowProps = {
 	view: QueueView;
 	sort?: QueueSort;
 	search?: string;
+	viewQuery?: TicketViewQuery | null;
 };
 
 export const TicketQueueRow = memo(function TicketQueueRow({
@@ -45,6 +50,7 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 	view,
 	sort = "newest",
 	search = "",
+	viewQuery = null,
 }: TicketQueueRowProps) {
 	const router = useRouter();
 	const { isUnread, markTicketRead } = useTicketAlerts();
@@ -54,6 +60,7 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 		params.set("q", search);
 	} else {
 		params.set("view", view);
+		appendTicketViewQuery(params, viewQuery);
 	}
 	if (sort !== "newest") params.set("sort", sort);
 	params.set("ticket", ticket.id);

@@ -4,12 +4,15 @@ import { MobileMenuButton } from "./sidebar-client";
 import { TicketQueueRow } from "./ticket-queue-row";
 import { cn } from "./cn";
 import type { QueueSort, QueueView } from "./queue-types";
+import type { TicketViewFilter, TicketViewQuery } from "./ticket-view-filters";
 
 type TicketQueueListProps = {
 	selectedTicketId?: string;
 	view?: QueueView;
 	sort?: QueueSort;
 	search?: string;
+	viewQuery?: TicketViewQuery | null;
+	viewFilter?: TicketViewFilter | null;
 };
 
 export async function TicketQueueList({
@@ -17,8 +20,10 @@ export async function TicketQueueList({
 	view = "open",
 	sort = "newest",
 	search = "",
+	viewQuery = null,
+	viewFilter = null,
 }: TicketQueueListProps) {
-	const tickets = await getQueueTickets(view, sort, search);
+	const tickets = await getQueueTickets(view, sort, search, viewFilter);
 
 	return (
 		<div
@@ -32,9 +37,11 @@ export async function TicketQueueList({
 					<span className="truncate">
 						{search
 							? "Results"
-							: view === "mine"
-								? "My tickets"
-								: "Queue"}{" "}
+							: viewQuery?.name
+								? viewQuery.name
+								: view === "mine"
+									? "My tickets"
+									: "Queue"}{" "}
 						· {tickets.length}
 					</span>
 				</span>
@@ -43,6 +50,7 @@ export async function TicketQueueList({
 					view={view}
 					selectedTicketId={selectedTicketId}
 					search={search}
+					viewQuery={viewQuery}
 				/>
 			</div>
 
@@ -50,6 +58,8 @@ export async function TicketQueueList({
 				<div className="px-4 py-10 text-center text-sm text-zinc-500">
 					{search ? (
 						<p className="break-all">No tickets match “{search}”.</p>
+					) : viewQuery ? (
+						"No tickets match this view."
 					) : view === "mine" ? (
 						"No tickets assigned to you."
 					) : (
@@ -66,6 +76,7 @@ export async function TicketQueueList({
 							view={view}
 							sort={sort}
 							search={search}
+							viewQuery={viewQuery}
 						/>
 					))}
 				</ul>

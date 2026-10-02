@@ -6,6 +6,11 @@ import { canEditTicket } from "./can-edit-ticket";
 import { getQueueStaff, getThreadRich, getTicketDetail, getTicketThread } from "./queries";
 import { auth } from "@/lib/auth";
 import type { QueueSort, QueueView } from "./queue-types";
+import {
+	appendTicketViewQuery,
+	type TicketViewFilter,
+	type TicketViewQuery,
+} from "./ticket-view-filters";
 import { TicketReadTracker } from "./ticket-alerts";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -16,6 +21,8 @@ type TicketQueueViewProps = {
 	view?: QueueView;
 	sort?: QueueSort;
 	search?: string;
+	viewQuery?: TicketViewQuery | null;
+	viewFilter?: TicketViewFilter | null;
 };
 
 /**
@@ -26,6 +33,8 @@ export function TicketQueueView({
 	view = "open",
 	sort = "newest",
 	search = "",
+	viewQuery = null,
+	viewFilter = null,
 }: TicketQueueViewProps) {
 	return (
 		<div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -37,6 +46,8 @@ export function TicketQueueView({
 						view={view}
 						sort={sort}
 						search={search}
+						viewQuery={viewQuery}
+						viewFilter={viewFilter}
 					/>
 				</Suspense>
 				{selectedTicketId ? (
@@ -46,6 +57,7 @@ export function TicketQueueView({
 							view={view}
 							sort={sort}
 							search={search}
+							viewQuery={viewQuery}
 						/>
 					</Suspense>
 				) : (
@@ -104,12 +116,18 @@ function DetailPanelFallback() {
 	);
 }
 
-function queueHref(view: QueueView, sort: QueueSort, search?: string) {
+function queueHref(
+	view: QueueView,
+	sort: QueueSort,
+	search?: string,
+	viewQuery?: TicketViewQuery | null,
+) {
 	const params = new URLSearchParams();
 	if (search) {
 		params.set("q", search);
 	} else {
 		params.set("view", view);
+		appendTicketViewQuery(params, viewQuery);
 	}
 	if (sort !== "newest") params.set("sort", sort);
 	return `?${params.toString()}`;
@@ -120,11 +138,13 @@ async function SelectedTicketPanes({
 	view,
 	sort,
 	search,
+	viewQuery,
 }: {
 	ticketId: string;
 	view: QueueView;
 	sort: QueueSort;
 	search?: string;
+	viewQuery?: TicketViewQuery | null;
 }) {
 	const threadRich = getThreadRich(ticketId);
 	const [ticket, staff, session] = await Promise.all([
@@ -137,7 +157,7 @@ async function SelectedTicketPanes({
 		return (
 			<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-sm text-zinc-400">
 				<p>This ticket couldn't be found.</p>
-				<Link href={queueHref(view, sort, search)} className="text-accent hover:underline">
+				<Link href={queueHref(view, sort, search, viewQuery)} className="text-accent hover:underline">
 					Back to queue
 				</Link>
 			</div>
@@ -176,7 +196,7 @@ async function SelectedTicketPanes({
 				shopifyOrderId={ticket.shopifyOrderId}
 				shopifyCustomerEmail={ticket.shopifyCustomerEmail}
 				recentOrders={ticket.customerProfile.recentOrders}
-				backHref={queueHref(view, sort, search)}
+				backHref={queueHref(view, sort, search, viewQuery)}
 			/>
 			<Suspense fallback={<DetailPanelFallback />}>
 				<TicketShopifyDetail ticketId={ticketId} canEdit={canEditContents} />
