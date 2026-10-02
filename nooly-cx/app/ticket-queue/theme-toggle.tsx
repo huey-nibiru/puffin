@@ -18,7 +18,7 @@ export function ThemeToggle({ collapsed = false }: ThemeToggleProps) {
 				onClick={() => setTheme(isDark ? "light" : "dark")}
 				aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
 				title={isDark ? "Light mode" : "Dark mode"}
-				className="flex w-full items-center justify-center rounded-lg py-2 text-foreground transition-colors hover:bg-surface/60">
+				className="flex w-full items-center justify-center rounded-md py-2 text-zinc-500 transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.06]">
 				{isDark ? (
 					<MoonIcon className="h-4 w-4" />
 				) : (
@@ -29,12 +29,12 @@ export function ThemeToggle({ collapsed = false }: ThemeToggleProps) {
 	}
 
 	return (
-		<div className="mt-1 flex items-center justify-between gap-2 rounded-lg px-2.5 py-2">
-			<span className="flex min-w-0 items-center gap-2.5 text-[13px] font-medium text-foreground">
+		<div className="mt-1 flex items-center justify-between gap-2 rounded-md py-[5px] pl-[22px] pr-2">
+			<span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground/90">
 				{isDark ? (
-					<MoonIcon className="h-4 w-4 shrink-0" />
+					<MoonIcon className="h-4 w-4 shrink-0 text-zinc-500" />
 				) : (
-					<SunIcon className="h-4 w-4 shrink-0" />
+					<SunIcon className="h-4 w-4 shrink-0 text-zinc-500" />
 				)}
 				<span className="truncate">Appearance</span>
 			</span>

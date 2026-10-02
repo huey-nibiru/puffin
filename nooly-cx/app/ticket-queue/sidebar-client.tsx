@@ -16,7 +16,6 @@ import type { QueueView, TicketAssignee } from "./queue-types";
 import { SidebarFeedback } from "./sidebar-feedback";
 import { SidebarViews, type BuiltinViewCounts } from "./sidebar-views";
 import { ThemeToggle } from "./theme-toggle";
-import { useTicketAlerts } from "./ticket-alerts";
 
 export function MobileMenuButton({ className }: { className?: string }) {
 	return (
@@ -75,20 +74,6 @@ type NavItem = {
 	icon: (props: { className?: string }) => React.ReactNode;
 	view?: SidebarView;
 };
-
-function MyTicketsIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<circle cx="8" cy="5.5" r="2.25" stroke="currentColor" strokeWidth="1.4" />
-			<path
-				d="M3.5 13.2C3.8 10.9 5.5 9.5 8 9.5S12.2 10.9 12.5 13.2"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
 
 function MetricsIcon({ className }: { className?: string }) {
 	return (
@@ -327,7 +312,6 @@ function CollapseIcon({
 }
 
 const TOP_NAV_ITEMS: NavItem[] = [
-	{ label: "My Tickets", href: "/main?view=mine", icon: MyTicketsIcon, view: "mine" },
 	{ label: "My Metrics", href: "/metrics", icon: MetricsIcon, view: "metrics" },
 	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
 	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
@@ -448,7 +432,7 @@ function TicketSearch({
 					spellCheck={false}
 					enterKeyHint="search"
 					title="Search by ticket ID, email, or Shopify order number"
-					className={`w-full rounded-lg border border-zinc-200 bg-surface py-1.5 pl-8 text-[13px] text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400 [&::-webkit-search-cancel-button]:hidden ${
+					className={`w-full rounded-md border border-zinc-200 bg-surface py-1.5 pl-8 text-[13px] text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400 [&::-webkit-search-cancel-button]:hidden ${
 						value ? "pr-7" : "pr-2.5"
 					}`}
 				/>
@@ -486,7 +470,6 @@ export function SidebarClient({
 	const inboxActive = activeView === "email";
 	const [storeOpen, setStoreOpen] = useState(storeActive);
 	const [inboxOpen, setInboxOpen] = useState(true);
-	const { unreadCount } = useTicketAlerts();
 	const renderedWidth =
 		dragWidth ??
 		(collapsed && !mobileOpen ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth);
@@ -744,9 +727,6 @@ export function SidebarClient({
 						activeView={activeView}
 						collapsed={compact}
 						onNavigate={closeMobile}
-						badge={item.view === "mine" ? unreadCount : undefined}
-						badgeTone={item.view === "mine" ? "purple" : "gold"}
-						badgeNoun={item.view === "mine" ? "new" : "open"}
 					/>
 				))}
 
@@ -1003,14 +983,16 @@ function NavLink({
 			aria-label={
 				showBadge ? `${item.label}, ${badgeCount} ${badgeNoun}` : undefined
 			}
-			className={`flex items-center rounded-lg py-2 text-[13px] font-medium transition-colors ${
-				collapsed ? "relative justify-center px-0" : "gap-2.5 px-2.5"
+			className={`flex items-center rounded-md text-[13px] font-medium transition-colors ${
+				collapsed
+					? "relative justify-center px-0 py-2"
+					: "gap-2 py-[5px] pl-[22px] pr-2"
 			} ${
 				isActive
 					? "bg-surface text-foreground"
-					: "text-foreground hover:bg-surface/60"
+					: "text-foreground/90 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
 			}`}>
-			<span className="relative shrink-0">
+			<span className="relative shrink-0 text-zinc-500">
 				<Icon className="h-4 w-4" />
 				{collapsed && showBadge && (
 					<OpenCountBadge count={badgeCount} compact tone={badgeTone} />
@@ -1018,7 +1000,7 @@ function NavLink({
 			</span>
 			{!collapsed && (
 				<>
-					<span className="truncate">{item.label}</span>
+					<span className="min-w-0 flex-1 truncate">{item.label}</span>
 					{showBadge && (
 						<OpenCountBadge count={badgeCount} tone={badgeTone} />
 					)}
