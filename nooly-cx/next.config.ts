@@ -13,6 +13,11 @@ const nextConfig: NextConfig = {
 	},
 	experimental: {
 		optimizePackageImports: ["lucide-react"],
+		// A hovered ticket prefetch stays fresh long enough for the click to
+		// reuse it. router.refresh() and server-action revalidation still refetch.
+		staleTimes: {
+			dynamic: 10,
+		},
 		serverActions: {
 			bodySizeLimit: "20mb",
 		},

@@ -220,6 +220,12 @@ export type TicketRemark = {
 	authorName: string | null;
 };
 
+/** HTML and signed attachment URLs, streamed after the text shell. */
+export type ThreadRich = {
+	htmlById: Record<string, string | null>;
+	urlById: Record<string, string | null>;
+};
+
 export type TicketThreadMessage = {
 	id: string;
 	role: "customer" | "support";

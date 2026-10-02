@@ -3,7 +3,7 @@ import { TicketDetailPanel } from "./ticket-detail-panel";
 import { TicketMessagePanel } from "./ticket-message-panel";
 import { TicketMobileProvider } from "./ticket-mobile";
 import { canEditTicket } from "./can-edit-ticket";
-import { getQueueStaff, getTicketDetail, getTicketThread } from "./queries";
+import { getQueueStaff, getThreadRich, getTicketDetail, getTicketThread } from "./queries";
 import { auth } from "@/lib/auth";
 import type { QueueSort, QueueView } from "./queue-types";
 import { TicketReadTracker } from "./ticket-alerts";
@@ -82,8 +82,16 @@ function QueueListFallback({
 function SelectedTicketFallback() {
 	return (
 		<>
-			<div className="flex flex-1 items-center justify-center text-sm text-zinc-400">
-				Loading ticket…
+			<div
+				aria-busy="true"
+				className="ticket-message-panel flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
+				<div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1 lg:px-6">
+					<div className="h-5 w-40 animate-pulse rounded bg-zinc-100" />
+					<p className="text-sm text-zinc-400">Loading ticket…</p>
+				</div>
+				<div className="min-h-0 flex-1" />
+				{/* Same composer slot the message panel reserves, so the thread doesn't jump in. */}
+				<div className="h-[180px] shrink-0 border-t border-zinc-100 lg:h-[280px]" />
 			</div>
 			<DetailPanelFallback />
 		</>
@@ -118,6 +126,7 @@ async function SelectedTicketPanes({
 	sort: QueueSort;
 	search?: string;
 }) {
+	const threadRich = getThreadRich(ticketId);
 	const [ticket, staff, session] = await Promise.all([
 		getTicketThread(ticketId),
 		getQueueStaff(),
@@ -154,6 +163,7 @@ async function SelectedTicketPanes({
 				customerName={ticket.customerName}
 				customerEmail={ticket.customerEmail}
 				messages={ticket.messages}
+				threadRich={threadRich}
 				remarks={ticket.remarks}
 				replyDraft={ticket.replyDraft}
 				canEdit={canEdit}

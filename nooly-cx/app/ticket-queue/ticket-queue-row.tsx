@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { cn } from "./cn";
 import {
 	formatAssigneeName,
@@ -17,6 +18,18 @@ import type {
 	TicketAssignee,
 } from "./queue-types";
 import { useTicketAlerts } from "./ticket-alerts";
+import { warmTicketRead } from "./warm-ticket";
+
+/** Matches `staleTimes.dynamic` so a second hover doesn't start another RSC fetch. */
+const TICKET_PREFETCH_MS = 10_000;
+const warmedTicketHrefs = new Map<string, number>();
+
+function rememberWarmHref(href: string): boolean {
+	const warmedAt = warmedTicketHrefs.get(href);
+	if (warmedAt != null && Date.now() - warmedAt < TICKET_PREFETCH_MS) return false;
+	warmedTicketHrefs.set(href, Date.now());
+	return true;
+}
 
 type TicketQueueRowProps = {
 	ticket: QueueTicketItem;
@@ -33,6 +46,7 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 	sort = "newest",
 	search = "",
 }: TicketQueueRowProps) {
+	const router = useRouter();
 	const { isUnread, markTicketRead } = useTicketAlerts();
 	const unread = view === "mine" && isUnread(ticket.id);
 	const params = new URLSearchParams();
@@ -43,11 +57,28 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 	}
 	if (sort !== "newest") params.set("sort", sort);
 	params.set("ticket", ticket.id);
+	const href = `?${params.toString()}`;
+
+	function warmTicket() {
+		if (isSelected) return;
+		if (!rememberWarmHref(href)) return;
+		// Viewport prefetch stays off so scrolling the queue doesn't sync every
+		// visible thread. This starts the ticket read now; the click joins it
+		// instead of opening a second Gmail/Shopify request. The route prefetch
+		// lets the click reuse the response when the client cache is still fresh.
+		void warmTicketRead(ticket.id).catch(() => {});
+		router.prefetch(href, {
+			kind: "full",
+		} as Parameters<typeof router.prefetch>[1]);
+	}
 
 	return (
 		<li className="min-w-0 px-1.5">
 			<Link
-				href={`?${params.toString()}`}
+				href={href}
+				prefetch={false}
+				onMouseEnter={warmTicket}
+				onFocus={warmTicket}
 				onClick={() => markTicketRead(ticket.id)}
 				className={cn(
 					"block min-w-0 max-w-full overflow-hidden py-3.5 pl-3.5 pr-3 transition-colors",

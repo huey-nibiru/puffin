@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidateTicketView } from "./ticket-read-cache";
 import { assertTicketEditor } from "./require-ticket-editor";
 import { writeTicketRemark } from "./write-ticket-remark";
 
@@ -28,6 +28,6 @@ export async function addTicketRemark(
 		return { ok: false, error: "Ticket not found." };
 	}
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 	return { ok: true };
 }

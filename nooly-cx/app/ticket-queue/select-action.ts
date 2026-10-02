@@ -1,7 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidateTicketView } from "./ticket-read-cache";
 import { db } from "@/db";
 import { actions, emails, replies, tickets, users } from "@/db/schema";
 import { recordActionReviewed } from "@/lib/agent-kpis";
@@ -23,7 +23,12 @@ import {
 	refundableUnitCount,
 	type ItemQuantitySelection,
 } from "@/lib/shopify/line-quantity";
-import { getOrderById, type ShopifyLineItem, type ShopifyOrder } from "@/lib/shopify/orders";
+import {
+	getOrderById,
+	invalidateCachedOrder,
+	type ShopifyLineItem,
+	type ShopifyOrder,
+} from "@/lib/shopify/orders";
 import {
 	cancelShopifyOrder,
 	createReplacementOrder,
@@ -157,7 +162,7 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 		});
 	}
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 }
 
 /** Persist the dollar refund amount on an `issue_refund` action. */
@@ -187,7 +192,7 @@ export async function updateRefundAmount(
 		.set({ payload, updatedAt: new Date() })
 		.where(eq(actions.id, action.id));
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 }
 
 function lineItemTotal(item: {
@@ -296,7 +301,7 @@ export async function updateRefundItems(
 		.set({ payload, updatedAt: new Date() })
 		.where(eq(actions.id, action.id));
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 }
 
 /** Persist which order line items, and how many units, are included in an `issue_replacement` action. */
@@ -336,7 +341,7 @@ export async function updateReplacementItems(
 		.set({ payload, updatedAt: new Date() })
 		.where(eq(actions.id, action.id));
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 }
 
 /** Persist which admin should receive an `escalate_to_human` action. */
@@ -374,7 +379,7 @@ export async function updateEscalateTarget(
 		.set({ payload, updatedAt: new Date() })
 		.where(eq(actions.id, action.id));
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 }
 
 /** Persist pause/cancel + which Recharge subscription to change. */
@@ -418,7 +423,7 @@ export async function updateSubscriptionAction(
 		.set({ payload, updatedAt: new Date() })
 		.where(eq(actions.id, action.id));
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 }
 
 /** "Confirm" in the detected-reason card, and "Handle this yourself" in the bottom bar. */
@@ -629,7 +634,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 		});
 	}
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 	return executionResult;
 }
 
@@ -637,7 +642,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 export async function updateReplyDraft(ticketId: string, actionId: string, body: string) {
 	await requireTicketEditor(ticketId);
 	await upsertReplyDraft(ticketId, actionId, body, "user", new Date());
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 }
 
 async function writeConfirmedActionReply(options: {
@@ -1085,6 +1090,7 @@ async function executeShopifyResolution(
 			order,
 			note: `Cancelled from Nooly support for ${order.name}`,
 		});
+		invalidateCachedOrder(ticket.orderId);
 		return {
 			cancelledOrderId: result.orderId,
 			cancelledOrderName: result.orderName,
@@ -1122,6 +1128,7 @@ async function executeShopifyResolution(
 			note: `Refund issued from Nooly support for ${order.name}`,
 			idempotencyKey: actionId,
 		});
+		invalidateCachedOrder(ticket.orderId);
 		return {
 			refundId: result.refundId,
 			refundAmount: result.amount,
@@ -1143,6 +1150,7 @@ async function executeShopifyResolution(
 		itemQuantities: quantities,
 		note: `Complimentary replacement for ${order.name}`,
 	});
+	invalidateCachedOrder(ticket.orderId);
 	return {
 		replacementOrderId: result.orderId,
 		replacementOrderName: result.orderName,

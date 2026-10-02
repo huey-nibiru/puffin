@@ -14,6 +14,12 @@ type CacheEntry<T> = {
 export function createTtlCache<T>(ttlMs: number, maxEntries = 250) {
 	const values = new Map<string, CacheEntry<T>>();
 	const inflight = new Map<string, Promise<T>>();
+	const generations = new Map<string, number>();
+	let globalGeneration = 0;
+
+	function generation(key: string) {
+		return (generations.get(key) ?? 0) + globalGeneration;
+	}
 
 	function prune(now: number) {
 		if (values.size === 0) return;
@@ -63,17 +69,32 @@ export function createTtlCache<T>(ttlMs: number, maxEntries = 250) {
 				if (pending) return pending;
 			}
 
+			const seen = generation(key);
 			const promise = load()
 				.then((value) => {
+					// A drop/clear during the load must not republish a stale snapshot.
+					if (generation(key) !== seen) return value;
 					prune(Date.now());
 					values.set(key, { expires: Date.now() + ttlMs, value });
 					return value;
 				})
 				.finally(() => {
-					inflight.delete(key);
+					if (inflight.get(key) === promise) inflight.delete(key);
 				});
 			inflight.set(key, promise);
 			return promise;
+		},
+		/** Forget one key so the next read misses, including an in-flight load. */
+		drop(key: string) {
+			values.delete(key);
+			inflight.delete(key);
+			generations.set(key, (generations.get(key) ?? 0) + 1);
+		},
+		clear() {
+			values.clear();
+			inflight.clear();
+			generations.clear();
+			globalGeneration += 1;
 		},
 	};
 }

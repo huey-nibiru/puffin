@@ -321,6 +321,10 @@ export const emails = pgTable(
 	(table) => [
 		uniqueIndex("emails_gmail_message_id_idx").on(table.gmailMessageId),
 		index("emails_gmail_thread_id_idx").on(table.gmailThreadId),
+		index("emails_gmail_thread_id_received_at_idx").on(
+			table.gmailThreadId,
+			table.receivedAt,
+		),
 		index("emails_classification_status_idx").on(table.classificationStatus),
 		index("emails_ticket_id_idx").on(table.ticketId),
 		index("emails_ticket_id_received_at_idx").on(
@@ -417,6 +421,10 @@ export const actions = pgTable(
 	},
 	(table) => [
 		index("actions_ticket_id_idx").on(table.ticketId),
+		index("actions_ticket_id_created_at_idx").on(table.ticketId, table.createdAt),
+		index("actions_ticket_id_pending_idx")
+			.on(table.ticketId)
+			.where(sql`${table.status} = 'pending_approval'`),
 		index("actions_status_idx").on(table.status),
 	],
 );
@@ -470,6 +478,7 @@ export const replies = pgTable(
 	(table) => [
 		uniqueIndex("replies_gmail_message_id_idx").on(table.gmailMessageId),
 		index("replies_ticket_id_idx").on(table.ticketId),
+		index("replies_ticket_id_created_at_idx").on(table.ticketId, table.createdAt),
 		index("replies_ticket_id_status_idx").on(table.ticketId, table.status),
 		index("replies_action_id_idx").on(table.actionId),
 	],

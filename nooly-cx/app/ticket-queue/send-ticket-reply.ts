@@ -1,7 +1,7 @@
 "use server";
 
 import { and, desc, eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidateTicketView } from "./ticket-read-cache";
 import { db } from "@/db";
 import { attachments, emails, replies, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -240,7 +240,7 @@ export async function sendTicketReply(
 		if (!closed.ok) return closed;
 	}
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 	return { ok: true };
 }
 

@@ -2,6 +2,8 @@
 
 import {
 	memo,
+	Suspense,
+	use,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -26,6 +28,7 @@ import type {
 	CustomerRecentOrder,
 	TicketAssignee,
 	TicketRemark,
+	ThreadRich,
 	TicketThreadMessage,
 	TicketView,
 } from "./queue-types";
@@ -62,6 +65,7 @@ type TicketMessagePanelProps = {
 	customerName: string | null;
 	customerEmail: string;
 	messages: TicketThreadMessage[];
+	threadRich: Promise<ThreadRich>;
 	remarks: TicketRemark[];
 	replyDraft: string | null;
 	canEdit: boolean;
@@ -82,6 +86,7 @@ export function TicketMessagePanel({
 	customerName,
 	customerEmail,
 	messages,
+	threadRich,
 	remarks,
 	replyDraft,
 	canEdit,
@@ -351,6 +356,7 @@ export function TicketMessagePanel({
 										message={message}
 										customerName={name}
 										showDivider={index < messages.length - 1}
+										threadRich={threadRich}
 									/>
 								))
 							)
@@ -495,10 +501,12 @@ const ThreadMessage = memo(function ThreadMessage({
 	message,
 	customerName,
 	showDivider,
+	threadRich,
 }: {
 	message: TicketThreadMessage;
 	customerName: string;
 	showDivider: boolean;
+	threadRich: Promise<ThreadRich>;
 }) {
 	const isSupport = message.role === "support";
 	const sender = isSupport ? "Nooly Support" : customerName;
@@ -519,60 +527,86 @@ const ThreadMessage = memo(function ThreadMessage({
 						</p>
 						<ReceivedAt value={message.sentAt} />
 					</div>
-					<MessageBody html={message.html} body={message.body} />
-					{message.attachments && message.attachments.length > 0 && (
-						<ul className="mt-3 flex flex-col gap-2">
-							{message.attachments.map((file) => (
-								<li key={file.id}>
-									{file.contentType.startsWith("image/") && file.url ? (
-										<a
-											href={file.url}
-											target="_blank"
-											rel="noreferrer"
-											className="block overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
-											{/* eslint-disable-next-line @next/next/no-img-element */}
-											<img
-												src={file.url}
-												alt={file.filename}
-												className="max-h-56 w-full bg-zinc-50 object-contain"
-											/>
-											<span className="block truncate px-3 py-1.5 text-[12px] text-zinc-500">
-												{file.filename}
-											</span>
-										</a>
-									) : file.contentType.startsWith("video/") && file.url ? (
-										<div className="overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
-											<video
-												src={file.url}
-												controls
-												className="max-h-56 w-full bg-black"
-											/>
-											<span className="block truncate px-3 py-1.5 text-[12px] text-zinc-500">
-												{file.filename}
-											</span>
-										</div>
-									) : file.url ? (
-										<a
-											href={file.url}
-											target="_blank"
-											rel="noreferrer"
-											className="inline-flex max-w-full items-center rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-700 hover:bg-zinc-100">
-											<span className="truncate">{file.filename}</span>
-										</a>
-									) : (
-										<span className="inline-flex max-w-full items-center rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-500">
-											<span className="truncate">{file.filename}</span>
-										</span>
-									)}
-								</li>
-							))}
-						</ul>
-					)}
+					<Suspense fallback={<MessageContent message={message} />}>
+						<RichMessageContent message={message} threadRich={threadRich} />
+					</Suspense>
 				</div>
 			</div>
 		</div>
 	);
 });
+
+function RichMessageContent({
+	message,
+	threadRich,
+}: {
+	message: TicketThreadMessage;
+	threadRich: Promise<ThreadRich>;
+}) {
+	const rich = use(threadRich);
+	const html = rich.htmlById[message.id] ?? message.html ?? null;
+	const attachments = message.attachments?.map((file) => ({
+		...file,
+		url: rich.urlById[file.id] ?? file.url,
+	}));
+	return <MessageContent message={{ ...message, html, attachments }} />;
+}
+
+function MessageContent({ message }: { message: TicketThreadMessage }) {
+	return (
+		<>
+			<MessageBody html={message.html} body={message.body} />
+			{message.attachments && message.attachments.length > 0 && (
+				<ul className="mt-3 flex flex-col gap-2">
+					{message.attachments.map((file) => (
+						<li key={file.id}>
+							{file.contentType.startsWith("image/") && file.url ? (
+								<a
+									href={file.url}
+									target="_blank"
+									rel="noreferrer"
+									className="block overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
+									{/* eslint-disable-next-line @next/next/no-img-element */}
+									<img
+										src={file.url}
+										alt={file.filename}
+										className="max-h-56 w-full bg-zinc-50 object-contain"
+									/>
+									<span className="block truncate px-3 py-1.5 text-[12px] text-zinc-500">
+										{file.filename}
+									</span>
+								</a>
+							) : file.contentType.startsWith("video/") && file.url ? (
+								<div className="overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
+									<video
+										src={file.url}
+										controls
+										className="max-h-56 w-full bg-black"
+									/>
+									<span className="block truncate px-3 py-1.5 text-[12px] text-zinc-500">
+										{file.filename}
+									</span>
+								</div>
+							) : file.url ? (
+								<a
+									href={file.url}
+									target="_blank"
+									rel="noreferrer"
+									className="inline-flex max-w-full items-center rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-700 hover:bg-zinc-100">
+									<span className="truncate">{file.filename}</span>
+								</a>
+							) : (
+								<span className="inline-flex max-w-full items-center rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-[13px] text-zinc-500">
+									<span className="truncate">{file.filename}</span>
+								</span>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+		</>
+	);
+}
 
 function ReceivedAt({ value }: { value: string }) {
 	const [label, setLabel] = useState("");

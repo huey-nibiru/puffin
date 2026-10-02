@@ -1,7 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidateTicketView } from "./ticket-read-cache";
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -41,7 +41,7 @@ export async function syncTicketThread(
 
 	const result = await syncGmailThread(ticket.gmailThreadId);
 	if (result.ingested > 0) {
-		revalidatePath("/main");
+		revalidateTicketView(ticketId);
 	}
 	if (result.errors.length > 0 && result.ingested === 0) {
 		return { ok: false, error: result.errors[0] ?? "Failed to sync thread." };

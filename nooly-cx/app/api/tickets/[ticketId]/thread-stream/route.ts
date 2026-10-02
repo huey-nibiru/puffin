@@ -4,6 +4,7 @@ import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { syncGmailThread } from "@/lib/gmail/sync-thread";
 import { getTicketThreadSnapshot } from "@/lib/gmail/thread-snapshot";
+import { invalidateTicketReadCache } from "@/app/ticket-queue/ticket-read-cache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -94,6 +95,7 @@ export async function GET(
 
 					const sync = await syncGmailThread(current.gmailThreadId);
 					if (sync.ingested > 0) {
+						invalidateTicketReadCache(ticketId);
 						snapshot = await getTicketThreadSnapshot(
 							current.id,
 							current.gmailThreadId,

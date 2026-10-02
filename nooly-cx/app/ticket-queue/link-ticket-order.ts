@@ -1,7 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidateTicketView } from "./ticket-read-cache";
 import { db } from "@/db";
 import { auditLog, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -178,7 +178,7 @@ export async function linkTicketCustomer(
 
 	const previousEmail = ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? null;
 	if (previousEmail === nextEmail) {
-		revalidatePath("/main");
+		revalidateTicketView(ticketId);
 		return { ok: true };
 	}
 
@@ -209,7 +209,7 @@ export async function linkTicketCustomer(
 		},
 	});
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 	return { ok: true };
 }
 
@@ -258,7 +258,7 @@ export async function linkTicketOrder(
 		(ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? null) ===
 		(nextProfileEmail?.trim().toLowerCase() ?? null);
 	if (orderUnchanged && profileUnchanged) {
-		revalidatePath("/main");
+		revalidateTicketView(ticketId);
 		return { ok: true };
 	}
 
@@ -314,6 +314,6 @@ export async function linkTicketOrder(
 		});
 	}
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 	return { ok: true };
 }

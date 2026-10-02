@@ -1,7 +1,7 @@
 import { and, asc, eq, ilike, inArray, isNull, max, or, sql } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
-import { actions, emails, tickets, users, type Action } from "@/db/schema";
+import { actions, attachments, emails, replies, tickets, users, type Action } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import {
 	findCustomerByEmail,
@@ -12,6 +12,7 @@ import {
 	findOrderIdsByNumber,
 	findOrdersByEmail,
 	getOrderById,
+	hasFreshOrder,
 	getOrderSummariesByIds,
 	type ShopifyLineItem,
 	type ShopifyOrder,
@@ -33,7 +34,7 @@ import {
 	SUPPORT_FROM_EMAIL,
 } from "@/lib/gmail/send-reply";
 import { omitPreviousMessageTimestamp, stripQuotedHtml } from "@/lib/gmail/strip-quoted";
-import { syncGmailThread } from "@/lib/gmail/sync-thread";
+import { readTicketThreadCached } from "./ticket-read-cache";
 import {
 	ACTION_APPROVAL_DESCRIPTIONS,
 	ACTION_TYPE_LABELS,
@@ -77,6 +78,7 @@ import {
 	type TicketDetail,
 	type TicketOrderResolution,
 	type TicketOrderSummary,
+	type ThreadRich,
 	type TicketThreadAttachment,
 	type TicketThreadMessage,
 	isTicketView,
@@ -395,14 +397,19 @@ function toTags(
 	return tags;
 }
 
+/** One queue row is a single truncated line; the RSC payload only needs that prefix. */
+const QUEUE_PREVIEW_CHARS = 160;
+
 function ticketPreview(
 	aiSummary: string | null | undefined,
 	message: string | null | undefined,
 ): string | null {
 	const summary = aiSummary?.replace(/\s+/g, " ").trim();
-	if (summary) return summary;
-	const body = message?.replace(/\s+/g, " ").trim();
-	return body || null;
+	const body = summary || message?.replace(/\s+/g, " ").trim() || "";
+	if (!body) return null;
+	return body.length > QUEUE_PREVIEW_CHARS
+		? body.slice(0, QUEUE_PREVIEW_CHARS)
+		: body;
 }
 
 // Short, list-row-friendly phrasing for each action type. Feel free to
@@ -584,7 +591,12 @@ export const getQueueTickets = cache(async (
 			status: true,
 			assignedTo: true,
 			aiSummary: true,
-			message: true,
+		},
+		extras: {
+			// Queue rows only render a one-line preview, so don't pull the full body.
+			messagePreview: sql<string | null>`left(${tickets.message}, 500)`.as(
+				"message_preview",
+			),
 		},
 		where: (tickets, { and, eq, isNull }) => {
 			if (parsed?.kind === "email") {
@@ -681,7 +693,7 @@ export const getQueueTickets = cache(async (
 			orderMatched,
 			hasWarning: !orderMatched,
 			tags: toTags(ticket, pendingAction),
-			aiSummary: ticketPreview(ticket.aiSummary, ticket.message),
+			aiSummary: ticketPreview(ticket.aiSummary, ticket.messagePreview),
 			orderTotal: ticket.orderId
 				? (orderSummaries.get(ticket.orderId)?.total ?? null)
 				: null,
@@ -1402,9 +1414,15 @@ const EMAIL_COLUMNS = {
 	gmailMessageId: true,
 	fromEmail: true,
 	bodyText: true,
-	bodyHtml: true,
 	receivedAt: true,
 } as const;
+
+/** Present when the row has HTML, without selecting the HTML itself. */
+const HAS_HTML = {
+	hasHtml: sql<boolean>`(${emails.bodyHtml} is not null and ${emails.bodyHtml} <> '')`.as(
+		"has_html",
+	),
+};
 
 const ATTACHMENT_COLUMNS = {
 	id: true,
@@ -1460,7 +1478,7 @@ function emptyCustomerProfile(
 	};
 }
 
-const loadTicketRecord = cache(async (ticketId: string) => {
+async function queryTicketRecord(ticketId: string) {
 	return db.query.tickets.findFirst({
 		columns: {
 			id: true,
@@ -1496,6 +1514,7 @@ const loadTicketRecord = cache(async (ticketId: string) => {
 			},
 			emails: {
 				columns: EMAIL_COLUMNS,
+				extras: HAS_HTML,
 				orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
 				with: { attachments: { columns: ATTACHMENT_COLUMNS } },
 			},
@@ -1506,9 +1525,13 @@ const loadTicketRecord = cache(async (ticketId: string) => {
 					gmailMessageId: true,
 					fromEmail: true,
 					bodyText: true,
-					bodyHtml: true,
 					sentAt: true,
 					createdAt: true,
+				},
+				extras: {
+					hasHtml: sql<boolean>`(${replies.bodyHtml} is not null and ${replies.bodyHtml} <> '')`.as(
+						"has_html",
+					),
 				},
 				orderBy: (replies, { desc }) => [desc(replies.createdAt)],
 			},
@@ -1517,44 +1540,27 @@ const loadTicketRecord = cache(async (ticketId: string) => {
 			},
 		},
 	});
-});
+}
 
-type TicketRecord = NonNullable<Awaited<ReturnType<typeof loadTicketRecord>>>;
+type TicketRecord = NonNullable<Awaited<ReturnType<typeof queryTicketRecord>>>;
 
-const loadTicketThreadData = cache(async (ticketId: string) => {
-	const [meta] = await db
-		.select({
-			gmailThreadId: tickets.gmailThreadId,
-			status: tickets.status,
-		})
-		.from(tickets)
-		.where(eq(tickets.id, ticketId))
-		.limit(1);
-	if (!meta) return null;
-
-	if (
-		meta.gmailThreadId &&
-		!isSyntheticGmailThreadId(meta.gmailThreadId) &&
-		meta.status !== "spam" &&
-		meta.status !== "trash"
-	) {
-		await syncGmailThread(meta.gmailThreadId, { force: true });
-	}
-
-	const ticket = await loadTicketRecord(ticketId);
-	if (!ticket) return null;
-
+async function assembleThreadFromDb(ticketId: string, gmailThreadId: string) {
 	const loadThreadEmails =
-		Boolean(ticket.gmailThreadId) &&
-		!isSyntheticGmailThreadId(ticket.gmailThreadId);
-	const threadEmails = loadThreadEmails
-		? await db.query.emails.findMany({
-				columns: EMAIL_COLUMNS,
-				where: (emails, { eq }) => eq(emails.gmailThreadId, ticket.gmailThreadId),
-				orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
-				with: { attachments: { columns: ATTACHMENT_COLUMNS } },
-			})
-		: [];
+		Boolean(gmailThreadId) && !isSyntheticGmailThreadId(gmailThreadId);
+	// Ticket row and thread messages don't depend on each other.
+	const [ticket, threadEmails] = await Promise.all([
+		queryTicketRecord(ticketId),
+		loadThreadEmails
+			? db.query.emails.findMany({
+					columns: EMAIL_COLUMNS,
+					extras: HAS_HTML,
+					where: (emails, { eq }) => eq(emails.gmailThreadId, gmailThreadId),
+					orderBy: (emails, { asc }) => [asc(emails.receivedAt)],
+					with: { attachments: { columns: ATTACHMENT_COLUMNS } },
+				})
+			: Promise.resolve([]),
+	]);
+	if (!ticket) return null;
 
 	let inboundEmails = ticket.emails;
 	if (threadEmails.length > 0) {
@@ -1572,7 +1578,7 @@ const loadTicketThreadData = cache(async (ticketId: string) => {
 		messageBody = ticket.message ?? "";
 	}
 
-	const messages = await toThreadMessages(
+	const messages = toThreadMessages(
 		inboundEmails,
 		ticket.replies,
 		ticket.attachments.filter((file) => !file.emailId),
@@ -1581,6 +1587,25 @@ const loadTicketThreadData = cache(async (ticketId: string) => {
 	);
 
 	return { ticket, messageBody, messages };
+}
+
+async function readTicketThread(ticketId: string) {
+	const [meta] = await db
+		.select({
+			gmailThreadId: tickets.gmailThreadId,
+		})
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	if (!meta) return null;
+
+	// The open path returns the stored thread immediately. New mail arrives
+	// through the ticket thread stream, which syncs Gmail and refreshes.
+	return assembleThreadFromDb(ticketId, meta.gmailThreadId);
+}
+
+const loadTicketThreadData = cache(async (ticketId: string) => {
+	return readTicketThreadCached(ticketId, () => readTicketThread(ticketId));
 });
 
 async function assembleTicketDetail(
@@ -1711,7 +1736,75 @@ async function assembleTicketDetail(
 	};
 }
 
-/** Syncs the Gmail thread, then returns the full agent/customer conversation. */
+const EMPTY_THREAD_RICH: ThreadRich = { htmlById: {}, urlById: {} };
+
+/**
+ * HTML and signed attachment URLs for a thread already loaded as text.
+ * Started alongside the shell so it can stream in the same response.
+ */
+export function getThreadRich(ticketId: string): Promise<ThreadRich> {
+	return loadThreadRich(ticketId).catch((err) => {
+		console.error("[getThreadRich] failed:", err);
+		return EMPTY_THREAD_RICH;
+	});
+}
+
+const loadThreadRich = cache(async (ticketId: string): Promise<ThreadRich> => {
+	const thread = await loadTicketThreadData(ticketId);
+	if (!thread) return EMPTY_THREAD_RICH;
+
+	const ids = thread.messages
+		.map((message) => message.id)
+		.filter((id) => id !== "fallback" && !id.includes(":"));
+	const attachmentIds = thread.messages.flatMap((message) =>
+		(message.attachments ?? []).map((file) => file.id),
+	);
+
+	const [emailRows, replyRows, files] = await Promise.all([
+		ids.length === 0
+			? Promise.resolve([])
+			: db
+					.select({ id: emails.id, bodyHtml: emails.bodyHtml })
+					.from(emails)
+					.where(inArray(emails.id, ids)),
+		ids.length === 0
+			? Promise.resolve([])
+			: db
+					.select({ id: replies.id, bodyHtml: replies.bodyHtml })
+					.from(replies)
+					.where(inArray(replies.id, ids)),
+		attachmentIds.length === 0
+			? Promise.resolve([])
+			: db
+					.select({
+						id: attachments.id,
+						s3Bucket: attachments.s3Bucket,
+						s3Key: attachments.s3Key,
+					})
+					.from(attachments)
+					.where(inArray(attachments.id, attachmentIds)),
+	]);
+
+	const htmlById: Record<string, string | null> = {};
+	for (const row of [...emailRows, ...replyRows]) {
+		const html = row.bodyHtml ? stripQuotedHtml(row.bodyHtml) : "";
+		htmlById[row.id] = html || null;
+	}
+
+	const signed = await Promise.all(
+		files.map(async (file) => {
+			const url = await getObjectUrl(file.s3Bucket, file.s3Key).catch((err) => {
+				console.error("[getThreadRich] failed to sign attachment URL:", err);
+				return null;
+			});
+			return [file.id, url] as const;
+		}),
+	);
+
+	return { htmlById, urlById: Object.fromEntries(signed) };
+});
+
+/** Returns the stored agent/customer conversation. Gmail sync is the thread stream's job. */
 export const getTicketThread = cache(async (
 	ticketId: string,
 ): Promise<TicketDetail | null> => {
@@ -1759,27 +1852,45 @@ export const getTicketDetail = cache(async (
 				.then((rows) => rows[0] ?? null)
 		: Promise.resolve(null);
 
-	// Bypass the short-lived order cache so a refresh shows the live Shopify order.
-	const shopifyOrder = ticket.orderId
-		? await getOrderById(ticket.orderId, { bust: true }).catch((err) => {
+	const linkedEmail = ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? "";
+	const ticketEmail = ticket.customerEmail.trim().toLowerCase();
+	const preliminaryEmail = linkedEmail || ticketEmail;
+
+	// A hover prefetch fills this cache. Reuse it on the click that follows.
+	// A cold open still bypasses the cache so the order is live. Shopify
+	// mutations drop the entry before the page revalidates.
+	// The profile for the linked/ticket email starts at the same time. If the
+	// order belongs to a different email, that profile is discarded below and
+	// the order customer's profile is loaded — same person as before.
+	const shopifyOrderPromise = ticket.orderId
+		? getOrderById(ticket.orderId, {
+				bust: !hasFreshOrder(ticket.orderId),
+			}).catch((err) => {
 				console.error("[getTicketDetail] Shopify order lookup failed:", err);
 				return null;
 			})
-		: null;
+		: Promise.resolve(null);
 
-	const orderEmail = shopifyOrder?.email?.trim().toLowerCase() ?? "";
-	const linkedEmail = ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? "";
-	const ticketEmail = ticket.customerEmail.trim().toLowerCase();
-	const profileEmail = orderEmail || linkedEmail || ticketEmail;
-
-	const [escalateTo, customerProfile] = await Promise.all([
-		escalatePromise,
+	const [shopifyOrder, preliminaryProfile, escalateTo] = await Promise.all([
+		shopifyOrderPromise,
 		getCustomerProfile(
-			profileEmail,
-			profileEmail === ticketEmail ? ticket.customerName : null,
+			preliminaryEmail,
+			preliminaryEmail === ticketEmail ? ticket.customerName : null,
 			ticket.orderId,
 		),
+		escalatePromise,
 	]);
+
+	const orderEmail = shopifyOrder?.email?.trim().toLowerCase() ?? "";
+	const profileEmail = orderEmail || linkedEmail || ticketEmail;
+	const customerProfile =
+		profileEmail === preliminaryEmail
+			? preliminaryProfile
+			: await getCustomerProfile(
+					profileEmail,
+					profileEmail === ticketEmail ? ticket.customerName : null,
+					ticket.orderId,
+				);
 
 	return assembleTicketDetail(ticket, thread.messageBody, thread.messages, {
 		order: shopifyOrder,
@@ -1789,13 +1900,13 @@ export const getTicketDetail = cache(async (
 	});
 });
 
-async function toThreadMessages(
+function toThreadMessages(
 	inboundEmails: {
 		id: string;
 		gmailMessageId?: string | null;
 		fromEmail?: string | null;
 		bodyText: string | null;
-		bodyHtml?: string | null;
+		hasHtml?: boolean | null;
 		receivedAt: Date;
 		attachments?: {
 			id: string;
@@ -1811,7 +1922,7 @@ async function toThreadMessages(
 		gmailMessageId?: string | null;
 		fromEmail?: string | null;
 		bodyText: string | null;
-		bodyHtml: string | null;
+		hasHtml?: boolean | null;
 		sentAt: Date | null;
 		createdAt: Date;
 	}[],
@@ -1826,23 +1937,8 @@ async function toThreadMessages(
 	}[],
 	fallbackBody: string,
 	openedAt: Date,
-): Promise<TicketThreadMessage[]> {
+): TicketThreadMessage[] {
 	const messages: TicketThreadMessage[] = [];
-	const filesToSign = [
-		...inboundEmails.flatMap((email) => email.attachments ?? []),
-		...outboundAttachments,
-	];
-	const signedUrls = new Map<string, string | null>(
-		await Promise.all(
-			filesToSign.map(async (file) => {
-				const url = await getObjectUrl(file.s3Bucket, file.s3Key).catch((err) => {
-					console.error("[toThreadMessages] failed to sign attachment URL:", err);
-					return null;
-				});
-				return [file.id, url] as const;
-			}),
-		),
-	);
 
 	function toAttachment(file: {
 		id: string;
@@ -1854,7 +1950,8 @@ async function toThreadMessages(
 			id: file.id,
 			filename: file.originalFilename || file.s3Key.split("/").pop() || "attachment",
 			contentType: file.contentType,
-			url: signedUrls.get(file.id) ?? null,
+			// Signed in getThreadRich so the text shell does not wait on it.
+			url: null,
 		};
 	}
 
@@ -1872,13 +1969,11 @@ async function toThreadMessages(
 			getLatestMessage(email.bodyText) ||
 			stripQuotedReplyLines(email.bodyText ?? "");
 		const fileAttachments = (email.attachments ?? []).map(toAttachment);
-		const html = email.bodyHtml ? stripQuotedHtml(email.bodyHtml) : "";
-		if (!body && !html && fileAttachments.length === 0) continue;
+		if (!body && !email.hasHtml && fileAttachments.length === 0) continue;
 		messages.push({
 			id: email.id,
 			role: isSupportFromEmail(email.fromEmail) ? "support" : "customer",
 			body,
-			html: html || null,
 			sentAt: email.receivedAt.toISOString(),
 			attachments: fileAttachments,
 		});
@@ -1910,13 +2005,11 @@ async function toThreadMessages(
 		const body =
 			getLatestMessage(reply.bodyText) ||
 			stripQuotedReplyLines(reply.bodyText ?? "");
-		const html = reply.bodyHtml ? stripQuotedHtml(reply.bodyHtml) : "";
-		if (!body && !html && fileAttachments.length === 0) continue;
+		if (!body && !reply.hasHtml && fileAttachments.length === 0) continue;
 		messages.push({
 			id: reply.id,
 			role: "support",
 			body,
-			html: html || null,
 			sentAt: sentAt.toISOString(),
 			attachments: fileAttachments,
 		});

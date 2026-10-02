@@ -1,7 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidateTicketView } from "./ticket-read-cache";
 import { db } from "@/db";
 import { auditLog, tickets, users } from "@/db/schema";
 import { decrementOpenClaimed, incrementOpenClaimed, recordTicketClosed } from "@/lib/agent-kpis";
@@ -75,7 +75,7 @@ export async function setTicketStatus(
 		return { ok: false, error: "Ticket not found." };
 	}
 	if (ticket.status === status) {
-		revalidatePath("/main");
+		revalidateTicketView(ticketId);
 		return { ok: true };
 	}
 
@@ -143,6 +143,6 @@ export async function setTicketStatus(
 		},
 	});
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 	return { ok: true };
 }

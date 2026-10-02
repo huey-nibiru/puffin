@@ -664,6 +664,21 @@ export async function findOrderIdsByNumber(
 	return [...ids];
 }
 
+/** True when a recent getOrderById result is still inside the short-lived cache. */
+export function hasFreshOrder(shopifyOrderId: string): boolean {
+	const trimmed = shopifyOrderId.trim();
+	if (!trimmed) return false;
+	return orderByIdCache.peek(trimmed) !== undefined;
+}
+
+/** Drop a cached order so the next open refetches it from Shopify. */
+export function invalidateCachedOrder(shopifyOrderId: string | null | undefined) {
+	const trimmed = shopifyOrderId?.trim();
+	if (!trimmed) return;
+	orderByIdCache.drop(trimmed);
+	orderSummaryCache.drop(trimmed);
+}
+
 export async function getOrderById(
 	shopifyOrderId: string,
 	options?: { bust?: boolean },

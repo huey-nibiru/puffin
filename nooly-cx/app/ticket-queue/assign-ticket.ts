@@ -1,7 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
-import { revalidatePath } from "next/cache";
+import { revalidateTicketView } from "./ticket-read-cache";
 import { db } from "@/db";
 import { auditLog, tickets, users } from "@/db/schema";
 import {
@@ -71,7 +71,7 @@ async function setTicketAssignee(
 	const previousAssignee = ticket.assignedTo;
 	const nextAssignee = userId;
 	if (previousAssignee === nextAssignee) {
-		revalidatePath("/main");
+		revalidateTicketView(ticketId);
 		return { ok: true };
 	}
 
@@ -97,7 +97,7 @@ async function setTicketAssignee(
 		metadata: { assignedTo: nextAssignee },
 	});
 
-	revalidatePath("/main");
+	revalidateTicketView(ticketId);
 	return { ok: true };
 }
 
