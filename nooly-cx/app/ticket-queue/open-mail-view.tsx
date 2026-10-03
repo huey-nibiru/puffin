@@ -11,6 +11,7 @@ import { ViewNav } from "@/app/email/view-nav";
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { isShopifyContactMailer } from "@/lib/triage/contact-form";
 import { canEditTicket } from "./can-edit-ticket";
 import { mailThreadScope } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
@@ -129,8 +130,7 @@ async function OpenThreadPane({
 	]);
 
 	const backHref = mailListHref(location, params, { thread: "" });
-	const recipient = thread?.customerEmail ?? ticket?.customerEmail ?? null;
-	const recipientName = thread?.customerName ?? ticket?.customerName ?? null;
+	const { email: recipient, name: recipientName } = replyRecipient(thread, ticket);
 	const blocked =
 		ticket?.ticketStatus === "spam" || ticket?.ticketStatus === "trash";
 	const canEdit = ticket
@@ -295,4 +295,23 @@ async function OpenTicketDetails({
 	return (
 		<TicketDetailPanel ticket={ticket} admins={staff.admins} canEdit={canEdit} />
 	);
+}
+
+/** Prefer a real customer address over Shopify's contact-form mailer. */
+function replyRecipient(
+	thread: EmailThread | null,
+	ticket: { customerEmail: string; customerName: string | null } | null,
+): { email: string | null; name: string | null } {
+	const candidates = [
+		ticket
+			? { email: ticket.customerEmail, name: ticket.customerName }
+			: null,
+		thread?.customerEmail
+			? { email: thread.customerEmail, name: thread.customerName }
+			: null,
+	].filter((value): value is { email: string; name: string | null } =>
+		Boolean(value?.email),
+	);
+	const real = candidates.find((c) => !isShopifyContactMailer(c.email));
+	return real ?? candidates[0] ?? { email: null, name: null };
 }

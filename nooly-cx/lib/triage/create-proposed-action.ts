@@ -71,7 +71,11 @@ export async function createProposedAction(options: {
 	if (existingReply) {
 		await db
 			.update(replies)
-			.set({ bodyText: draft, updatedAt: now })
+			.set({
+				bodyText: draft,
+				toEmail: options.customerEmail,
+				updatedAt: now,
+			})
 			.where(eq(replies.id, existingReply.id));
 		return;
 	}

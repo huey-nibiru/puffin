@@ -49,6 +49,11 @@ export function isNotifierDisplayName(name: string | null | undefined): boolean 
 	return NOTIFIER_NAMES.has(name.trim().toLowerCase());
 }
 
+/** True when the address is Shopify's contact-form mailer, not a customer. */
+export function isShopifyContactMailer(email: string | null | undefined): boolean {
+	return email?.trim().toLowerCase() === SHOPIFY_CONTACT_FROM;
+}
+
 /** Reads the Email and Name fields from a Shopify contact-form notification. */
 export function parseShopifyContactForm(
 	bodyText: string | null | undefined,

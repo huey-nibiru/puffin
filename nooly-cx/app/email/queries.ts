@@ -3,6 +3,10 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { emails, replies, tickets } from "@/db/schema";
 import { getLatestMessage } from "@/app/ticket-queue/format";
+import {
+	customerIdentityForEmail,
+	isShopifyContactMailer,
+} from "@/lib/triage/contact-form";
 import { htmlToPlainText } from "@/lib/triage/email-body";
 import { isSupportFromEmail } from "@/lib/gmail/send-reply";
 import { getObjectUrl } from "@/lib/s3/client";
@@ -379,19 +383,33 @@ export async function loadInbox(
 	});
 }
 
-function customerFromMessages(
-	messages: { direction: "inbound" | "outbound"; fromEmail: string; fromName: string | null; toEmail: string | null }[],
+/**
+ * Reply / customer-panel identity for a thread. Shopify contact-form
+ * notifications arrive from mailer@shopify.com — use the form Email field.
+ */
+function customerFromInbound(
+	inbound: {
+		fromEmail: string;
+		fromName: string | null;
+		bodyText: string | null;
+		bodyHtml: string | null;
+	}[],
+	outbound: { toEmail: string | null }[],
 ): { email: string | null; name: string | null } {
-	for (let i = messages.length - 1; i >= 0; i--) {
-		const message = messages[i];
-		if (message.direction === "inbound" && !isSupportFromEmail(message.fromEmail)) {
-			return { email: message.fromEmail, name: message.fromName };
-		}
+	// inbound is newest-first from the query.
+	for (const email of inbound) {
+		if (isSupportFromEmail(email.fromEmail)) continue;
+		const customer = customerIdentityForEmail(email);
+		if (isShopifyContactMailer(customer.email)) continue;
+		return customer;
 	}
-	for (let i = messages.length - 1; i >= 0; i--) {
-		const message = messages[i];
-		if (message.direction === "outbound" && message.toEmail && !isSupportFromEmail(message.toEmail)) {
-			return { email: message.toEmail, name: null };
+	for (const reply of outbound) {
+		if (
+			reply.toEmail &&
+			!isSupportFromEmail(reply.toEmail) &&
+			!isShopifyContactMailer(reply.toEmail)
+		) {
+			return { email: reply.toEmail, name: null };
 		}
 	}
 	return { email: null, name: null };
@@ -543,7 +561,7 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 	const messages = [...inboundMessages, ...outboundMessages].sort((a, b) =>
 		a.sentAt < b.sentAt ? -1 : a.sentAt > b.sentAt ? 1 : 0,
 	);
-	const customer = customerFromMessages(messages);
+	const customer = customerFromInbound(loaded.inbound, loaded.outbound);
 	const ticketId =
 		loaded.inbound.find((email) => email.ticketId)?.ticketId ??
 		loaded.outbound.find((reply) => reply.ticketId)?.ticketId ??
