@@ -175,7 +175,13 @@ function listWhere(params: InboxParams, scope: SQL | null) {
 	if (params.toDate) {
 		conditions.push(sql`e.received_at < ${utcNextDay(params.toDate)}`);
 	}
-	if (params.view === "attachments") {
+	if (params.view === "tickets") {
+		conditions.push(sql`EXISTS (
+			SELECT 1 FROM emails detected
+			WHERE detected.gmail_thread_id = e.gmail_thread_id
+				AND detected.ticket_id IS NOT NULL
+		)`);
+	} else if (params.view === "attachments") {
 		conditions.push(sql`EXISTS (
 			SELECT 1 FROM attachments a WHERE a.email_id = e.id
 		)`);
@@ -190,6 +196,7 @@ function listWhere(params: InboxParams, scope: SQL | null) {
 function countsFrom(row: Record<string, unknown>): InboxCounts {
 	return {
 		all: asInt(row.all),
+		tickets: asInt(row.tickets),
 		today: asInt(row.today),
 		week: asInt(row.week),
 		attachments: asInt(row.attachments),
@@ -200,7 +207,7 @@ async function loadCounts(tx: Tx, scope: SQL | null): Promise<InboxCounts> {
 	const today = startOfUtcToday();
 	const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 	if (!scope) {
-		return countsCache.get("inbox-counts", async () => {
+		return countsCache.get("inbox-counts-v2", async () => {
 			const result = await tx.execute(sql`
 				SELECT
 					count(DISTINCT gmail_thread_id)::int AS "all",
@@ -210,6 +217,13 @@ async function loadCounts(tx: Tx, scope: SQL | null): Promise<InboxCounts> {
 					count(DISTINCT gmail_thread_id) FILTER (
 						WHERE received_at >= ${week}
 					)::int AS "week",
+					count(DISTINCT gmail_thread_id) FILTER (
+						WHERE EXISTS (
+							SELECT 1 FROM emails detected
+							WHERE detected.gmail_thread_id = emails.gmail_thread_id
+								AND detected.ticket_id IS NOT NULL
+						)
+					)::int AS "tickets",
 					count(DISTINCT gmail_thread_id) FILTER (
 						WHERE EXISTS (
 							SELECT 1 FROM attachments a WHERE a.email_id = emails.id
@@ -230,6 +244,13 @@ async function loadCounts(tx: Tx, scope: SQL | null): Promise<InboxCounts> {
 			count(DISTINCT e.gmail_thread_id) FILTER (
 				WHERE e.received_at >= ${week}
 			)::int AS "week",
+			count(DISTINCT e.gmail_thread_id) FILTER (
+				WHERE EXISTS (
+					SELECT 1 FROM emails detected
+					WHERE detected.gmail_thread_id = e.gmail_thread_id
+						AND detected.ticket_id IS NOT NULL
+				)
+			)::int AS "tickets",
 			count(DISTINCT e.gmail_thread_id) FILTER (
 				WHERE EXISTS (
 					SELECT 1 FROM attachments a WHERE a.email_id = e.id

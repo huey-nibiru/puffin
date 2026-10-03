@@ -1,4 +1,4 @@
-export const INBOX_VIEWS = ["all", "attachments", "today", "week"] as const;
+export const INBOX_VIEWS = ["all", "tickets", "attachments", "today", "week"] as const;
 export type InboxView = (typeof INBOX_VIEWS)[number];
 
 export const INBOX_SORTS = ["newest", "oldest"] as const;
@@ -27,6 +27,7 @@ export type InboxParams = {
 
 export type InboxCounts = {
 	all: number;
+	tickets: number;
 	attachments: number;
 	today: number;
 	week: number;

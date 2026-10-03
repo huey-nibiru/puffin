@@ -4,6 +4,7 @@ import type { InboxCounts, InboxParams, InboxView } from "./types";
 
 const VIEWS: { id: InboxView; label: string; countKey: keyof InboxCounts }[] = [
 	{ id: "all", label: "Inbox", countKey: "all" },
+	{ id: "tickets", label: "Detected Ticket", countKey: "tickets" },
 	{ id: "attachments", label: "Has attachments", countKey: "attachments" },
 	{ id: "today", label: "Today", countKey: "today" },
 	{ id: "week", label: "Last 7 days", countKey: "week" },
@@ -29,11 +30,13 @@ export function ViewNav({
 						key={view.id}
 						href={toHref(params, { view: view.id, page: 1 })}
 						title={
-							view.id === "today"
-								? "Messages since 00:00 UTC"
-								: view.id === "week"
-									? "Messages from the last 7 days"
-									: undefined
+							view.id === "tickets"
+								? "Conversations triage linked to a ticket"
+								: view.id === "today"
+									? "Messages since 00:00 UTC"
+									: view.id === "week"
+										? "Messages from the last 7 days"
+										: undefined
 						}
 						className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium ${
 							active
