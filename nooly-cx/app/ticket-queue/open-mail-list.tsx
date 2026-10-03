@@ -7,6 +7,8 @@ import { STATUS_LABELS } from "@/app/email/params";
 import type { InboxPage, InboxParams, ThreadListItem } from "@/app/email/types";
 import { loadOpenMailPage } from "./load-open-mail-page";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
+import type { TicketAssignee } from "./queue-types";
+import { TicketSelectionBar } from "./ticket-selection-bar";
 
 function listKey(params: InboxParams, location: MailListLocation): string {
 	return [
@@ -48,10 +50,14 @@ export function OpenMailList({
 	params,
 	inbox,
 	location,
+	assignableUsers,
+	currentUserId,
 }: {
 	params: InboxParams;
 	inbox: InboxPage;
 	location: MailListLocation;
+	assignableUsers: TicketAssignee[];
+	currentUserId: string | null;
 }) {
 	const filterKey = listKey(params, location);
 	const [seenKey, setSeenKey] = useState(filterKey);
@@ -60,6 +66,7 @@ export function OpenMailList({
 	const [done, setDone] = useState(inbox.threads.length >= inbox.total);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [checkedIds, setCheckedIds] = useState<string[]>([]);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const sentinelRef = useRef<HTMLDivElement>(null);
 	const loadingRef = useRef(false);
@@ -70,6 +77,7 @@ export function OpenMailList({
 		setPage(1);
 		setDone(inbox.threads.length >= inbox.total);
 		setError(null);
+		setCheckedIds([]);
 	}
 
 	useEffect(() => {
@@ -118,6 +126,78 @@ export function OpenMailList({
 		return () => observer.disconnect();
 	}, [done, page, params, filterKey, location]);
 
+	function toggleThread(threadId: string) {
+		setCheckedIds((current) =>
+			current.includes(threadId)
+				? current.filter((id) => id !== threadId)
+				: [...current, threadId],
+		);
+	}
+
+	const [selectingAll, setSelectingAll] = useState(false);
+
+	function threadIdsIn(list: typeof threads) {
+		return list.map((thread) => thread.threadId);
+	}
+
+	function ticketIdsForChecked(list: typeof threads, selected: string[]) {
+		const selectedSet = new Set(selected);
+		return [
+			...new Set(
+				list.flatMap((thread) =>
+					selectedSet.has(thread.threadId) && thread.ticketId
+						? [thread.ticketId]
+						: [],
+				),
+			),
+		];
+	}
+
+	async function selectAllThreads() {
+		if (selectingAll) return;
+		if (done) {
+			setCheckedIds(threadIdsIn(threads));
+			return;
+		}
+		setSelectingAll(true);
+		setError(null);
+		try {
+			let collected = threads;
+			let nextPage = page;
+			let finished = false;
+			while (!finished) {
+				nextPage += 1;
+				const result = await loadOpenMailPage(
+					{ ...params, page: nextPage, thread: "" },
+					location,
+				);
+				const seen = new Set(collected.map((thread) => thread.threadId));
+				const extra = result.threads.filter((thread) => !seen.has(thread.threadId));
+				collected = extra.length === 0 ? collected : [...collected, ...extra];
+				const loaded = nextPage * result.pageSize;
+				finished =
+					result.threads.length === 0 ||
+					result.threads.length < result.pageSize ||
+					loaded >= result.total;
+			}
+			setThreads(collected);
+			setPage(nextPage);
+			setDone(true);
+			setCheckedIds(threadIdsIn(collected));
+		} catch {
+			setError("Couldn't select every conversation.");
+		} finally {
+			setSelectingAll(false);
+		}
+	}
+
+	const loadedThreadIds = threadIdsIn(threads);
+	const allSelected =
+		done &&
+		loadedThreadIds.length > 0 &&
+		loadedThreadIds.every((id) => checkedIds.includes(id));
+	const selectedTicketIds = ticketIdsForChecked(threads, checkedIds);
+
 	const hasFilters = Boolean(
 		params.q ||
 			params.from ||
@@ -157,6 +237,8 @@ export function OpenMailList({
 								key={thread.threadId}
 								thread={thread}
 								selected={params.thread === thread.threadId}
+								checked={checkedIds.includes(thread.threadId)}
+								onToggle={toggleThread}
 								href={mailListHref(location, params, {
 									thread: thread.threadId,
 									page: 1,
@@ -175,6 +257,18 @@ export function OpenMailList({
 					<p className="px-3 py-3 text-center text-[12px] text-red-600">{error}</p>
 				)}
 			</div>
+			{checkedIds.length > 0 && (
+				<TicketSelectionBar
+					selectedCount={checkedIds.length}
+					ticketIds={selectedTicketIds}
+					assignableUsers={assignableUsers}
+					currentUserId={currentUserId}
+					allSelected={allSelected}
+					selectingAll={selectingAll}
+					onSelectAll={() => void selectAllThreads()}
+					onClear={() => setCheckedIds([])}
+				/>
+			)}
 		</div>
 	);
 }
@@ -182,20 +276,36 @@ export function OpenMailList({
 function ThreadRow({
 	thread,
 	selected,
+	checked,
+	onToggle,
 	href,
 }: {
 	thread: ThreadListItem;
 	selected: boolean;
+	checked: boolean;
+	onToggle: (threadId: string) => void;
 	href: string;
 }) {
 	const sender = thread.fromName?.trim() || thread.fromEmail;
 	return (
-		<li>
+		<li
+			className={`flex items-stretch border-b border-zinc-100 ${
+				checked || selected ? "bg-selected" : ""
+			}`}>
+			<span className="flex w-8 shrink-0 items-center justify-center">
+				<input
+					type="checkbox"
+					checked={checked}
+					aria-label={`Select ${sender}`}
+					onChange={() => onToggle(thread.threadId)}
+					className="h-3.5 w-3.5 rounded border-zinc-300 accent-accent"
+				/>
+			</span>
 			<Link
 				href={href}
 				aria-current={selected ? "true" : undefined}
-				className={`block border-b border-zinc-100 px-3 py-2.5 ${
-					selected ? "bg-selected" : "hover:bg-zinc-50"
+				className={`block min-w-0 flex-1 py-2.5 pr-3 ${
+					checked || selected ? "" : "hover:bg-zinc-50"
 				}`}>
 				<div className="flex items-baseline justify-between gap-2">
 					<p className="min-w-0 truncate text-[13px] font-medium text-foreground">

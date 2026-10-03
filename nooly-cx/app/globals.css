@@ -50,6 +50,10 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
   --color-accent-rail: var(--accent-rail);
+  --color-brand-background: var(--surface);
+  --color-brand-border: #d7dbff;
+  --shadow-brand-500: 0 10px 28px rgb(24 24 27 / 0.12), 0 2px 8px rgb(79 107 237 / 0.16);
+  --shadow-brand-bevel-100: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(24 24 27 / 0.06);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

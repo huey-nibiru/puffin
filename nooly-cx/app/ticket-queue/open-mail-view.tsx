@@ -62,9 +62,11 @@ export async function OpenMailView({
 	location: MailListLocation;
 }) {
 	const scope = await mailThreadScope(location);
-	const [inbox, thread] = await Promise.all([
+	const [inbox, thread, staff, session] = await Promise.all([
 		loadInbox({ ...params, page: 1 }, scope),
 		params.thread ? loadThread(params.thread) : Promise.resolve(null),
+		getQueueStaff(),
+		auth(),
 	]);
 	const customer = thread?.customerEmail
 		? await loadCustomerPanel(thread.customerEmail, thread.customerName)
@@ -92,6 +94,8 @@ export async function OpenMailView({
 					params={{ ...params, page: 1 }}
 					inbox={inbox}
 					location={location}
+					assignableUsers={staff.assignableUsers}
+					currentUserId={session?.user?.id ?? null}
 				/>
 			</InboxListPane>
 			<OpenThreadPane

@@ -1,0 +1,195 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { bulkAssignTickets, bulkSetTicketStatus } from "./bulk-ticket-actions";
+import { formatAssigneeName } from "./format";
+import { ChevronDownIcon } from "./icons";
+import type { TicketAssignee, TicketView } from "./queue-types";
+import { queueStatusLabel } from "./ticket-status-menu";
+
+const STATUS_OPTIONS: TicketView[] = ["open", "snoozed", "closed", "spam", "trash"];
+
+const BAR_CLASS =
+	"relative inline-flex items-center gap-2 rounded-full bg-brand-background p-2 shadow-brand-500 before:pointer-events-none before:absolute before:inset-0 before:z-10 before:rounded-full before:mix-blend-luminosity before:shadow-brand-bevel-100 before:content-[''] dark:border dark:border-brand-border dark:shadow-none dark:before:hidden";
+
+export function TicketSelectionBar({
+	selectedCount,
+	ticketIds,
+	assignableUsers,
+	currentUserId,
+	allSelected,
+	selectingAll,
+	onSelectAll,
+	onClear,
+}: {
+	selectedCount: number;
+	ticketIds: string[];
+	assignableUsers: TicketAssignee[];
+	currentUserId: string | null;
+	allSelected: boolean;
+	selectingAll: boolean;
+	onSelectAll: () => void;
+	onClear: () => void;
+}) {
+	const router = useRouter();
+	const rootRef = useRef<HTMLDivElement>(null);
+	const [menu, setMenu] = useState<"assign" | "status" | null>(null);
+	const [error, setError] = useState<string | null>(null);
+	const [isPending, startTransition] = useTransition();
+	const hasTickets = ticketIds.length > 0;
+
+	useEffect(() => {
+		if (!menu) return;
+		function onPointerDown(event: PointerEvent) {
+			if (!rootRef.current?.contains(event.target as Node)) setMenu(null);
+		}
+		function onKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") setMenu(null);
+		}
+		document.addEventListener("pointerdown", onPointerDown);
+		document.addEventListener("keydown", onKeyDown);
+		return () => {
+			document.removeEventListener("pointerdown", onPointerDown);
+			document.removeEventListener("keydown", onKeyDown);
+		};
+	}, [menu]);
+
+	useEffect(() => {
+		if (!hasTickets) setMenu(null);
+	}, [hasTickets]);
+
+	function finish(result: { ok: boolean; updated: number; failed: number; error: string | null }) {
+		setMenu(null);
+		if (result.failed === 0 && result.ok) {
+			setError(null);
+			onClear();
+			router.refresh();
+			return;
+		}
+		if (result.updated > 0) router.refresh();
+		setError(
+			result.updated > 0
+				? `Updated ${result.updated}. ${result.failed} could not be changed.`
+				: (result.error ?? "Those tickets could not be changed."),
+		);
+	}
+
+	function assign(userId: string | null) {
+		if (isPending || !hasTickets) return;
+		setError(null);
+		startTransition(async () => {
+			finish(await bulkAssignTickets(ticketIds, userId));
+		});
+	}
+
+	function changeStatus(status: TicketView) {
+		if (isPending || !hasTickets) return;
+		setError(null);
+		startTransition(async () => {
+			finish(await bulkSetTicketStatus(ticketIds, status));
+		});
+	}
+
+	return (
+		<div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+			<div ref={rootRef} className="pointer-events-auto flex flex-col items-center gap-2">
+				{error && (
+					<p className="max-w-sm rounded-full bg-surface px-3 py-1 text-center text-[12px] text-red-600 shadow-brand-500">
+						{error}
+					</p>
+				)}
+				<div className={BAR_CLASS}>
+					<p className="relative z-20 px-2 text-[13px] font-medium text-foreground">
+						{selectedCount} selected
+					</p>
+					<button
+						type="button"
+						disabled={isPending || selectingAll}
+						onClick={() => {
+							setMenu(null);
+							if (allSelected) onClear();
+							else onSelectAll();
+						}}
+						className="relative z-20 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
+						{selectingAll ? "Selecting…" : allSelected ? "Deselect all" : "Select all"}
+					</button>
+					<div className="relative z-20">
+						<button
+							type="button"
+							aria-haspopup="listbox"
+							aria-expanded={menu === "assign"}
+							disabled={isPending || !hasTickets}
+							title={hasTickets ? undefined : "Only detected tickets can be assigned"}
+							onClick={() => setMenu((current) => (current === "assign" ? null : "assign"))}
+							className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
+							Assign
+							<ChevronDownIcon className="h-3 w-3 opacity-60" />
+						</button>
+						{menu === "assign" && (
+							<div
+								role="listbox"
+								aria-label="Assign tickets"
+								className="absolute bottom-full left-0 z-30 mb-2 max-h-64 w-[220px] overflow-y-auto rounded-xl border border-zinc-200 bg-surface py-1.5 shadow-lg">
+								<button
+									type="button"
+									role="option"
+									disabled={isPending}
+									onClick={() => assign(null)}
+									className="block w-full px-3 py-2 text-left text-[13px] text-foreground hover:bg-zinc-100">
+									Unassigned
+								</button>
+								{assignableUsers.map((user) => {
+									const name = formatAssigneeName(user);
+									return (
+										<button
+											key={user.id}
+											type="button"
+											role="option"
+											disabled={isPending}
+											onClick={() => assign(user.id)}
+											className="block w-full truncate px-3 py-2 text-left text-[13px] text-foreground hover:bg-zinc-100">
+											{name}
+											{currentUserId === user.id ? " (you)" : ""}
+										</button>
+									);
+								})}
+							</div>
+						)}
+					</div>
+					<div className="relative z-20">
+						<button
+							type="button"
+							aria-haspopup="listbox"
+							aria-expanded={menu === "status"}
+							disabled={isPending || !hasTickets}
+							title={hasTickets ? undefined : "Only detected tickets can change status"}
+							onClick={() => setMenu((current) => (current === "status" ? null : "status"))}
+							className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
+							Status
+							<ChevronDownIcon className="h-3 w-3 opacity-60" />
+						</button>
+						{menu === "status" && (
+							<div
+								role="listbox"
+								aria-label="Change ticket status"
+								className="absolute bottom-full right-0 z-30 mb-2 w-[160px] overflow-hidden rounded-xl border border-zinc-200 bg-surface py-1.5 shadow-lg">
+								{STATUS_OPTIONS.map((status) => (
+									<button
+										key={status}
+										type="button"
+										role="option"
+										disabled={isPending}
+										onClick={() => changeStatus(status)}
+										className="block w-full px-3 py-2 text-left text-[13px] text-foreground hover:bg-zinc-100">
+										{queueStatusLabel(status)}
+									</button>
+								))}
+							</div>
+						)}
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
