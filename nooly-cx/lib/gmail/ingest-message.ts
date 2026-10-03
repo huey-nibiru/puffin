@@ -131,7 +131,7 @@ async function ingestSupportOutbound(
 	}
 
 	const ticket = await findTicketForGmailThread(parsed.gmailThreadId);
-	if (!ticket || ticket.status === "spam" || ticket.status === "trash") {
+	if (ticket?.status === "spam" || ticket?.status === "trash") {
 		return { status: "skipped" };
 	}
 
@@ -139,11 +139,12 @@ async function ingestSupportOutbound(
 	const inserted = await db
 		.insert(replies)
 		.values({
-			ticketId: ticket.id,
+			ticketId: ticket?.id ?? null,
+			gmailThreadId: parsed.gmailThreadId,
 			status: "sent",
 			gmailMessageId: parsed.gmailMessageId,
 			fromEmail: parsed.fromEmail,
-			toEmail: parsed.toEmail || ticket.customerEmail,
+			toEmail: parsed.toEmail || ticket?.customerEmail || parsed.fromEmail,
 			subject: parsed.subject,
 			bodyText: parsed.bodyText,
 			bodyHtml: parsed.bodyHtml,
@@ -162,6 +163,6 @@ async function ingestSupportOutbound(
 	return {
 		status: "ingested",
 		replyId: inserted[0].id,
-		ticketId: ticket.id,
+		ticketId: ticket?.id ?? null,
 	};
 }

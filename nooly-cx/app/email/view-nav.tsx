@@ -12,9 +12,13 @@ const VIEWS: { id: InboxView; label: string; countKey: keyof InboxCounts }[] = [
 export function ViewNav({
 	params,
 	counts,
+	toHref = inboxHref,
+	allLabel = "Inbox",
 }: {
 	params: InboxParams;
 	counts: InboxCounts;
+	toHref?: (params: InboxParams, patch?: Partial<InboxParams>) => string;
+	allLabel?: string;
 }) {
 	return (
 		<div className="flex gap-1.5 overflow-x-auto px-3 py-2">
@@ -23,7 +27,7 @@ export function ViewNav({
 				return (
 					<Link
 						key={view.id}
-						href={inboxHref(params, { view: view.id, page: 1 })}
+						href={toHref(params, { view: view.id, page: 1 })}
 						title={
 							view.id === "today"
 								? "Messages since 00:00 UTC"
@@ -36,7 +40,7 @@ export function ViewNav({
 								? "bg-zinc-200 text-foreground dark:bg-zinc-700"
 								: "text-zinc-600 hover:bg-surface/80"
 						}`}>
-						{view.label}
+						{view.id === "all" ? allLabel : view.label}
 						<span className="ml-1 text-zinc-400">{counts[view.countKey]}</span>
 					</Link>
 				);

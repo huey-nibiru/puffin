@@ -26,13 +26,18 @@ import {
 	Zap,
 } from "lucide-react";
 import { addTicketRemark } from "./add-ticket-remark";
-import { sendTicketReply } from "./send-ticket-reply";
+import { sendThreadReply, sendTicketReply } from "./send-ticket-reply";
 import { cn } from "./cn";
 
 type ComposerMode = "reply" | "remark";
 
 type TicketReplyComposerProps = {
-	ticketId: string;
+	ticketId?: string;
+	/** When set, send on this Gmail thread even if triage has not made a ticket. */
+	threadId?: string;
+	subject?: string | null;
+	/** Send & Close stays on assigned ticket edits. Thread replies can omit it. */
+	canClose?: boolean;
 	customerName: string | null;
 	customerEmail: string;
 	replyDraft: string | null;
@@ -128,6 +133,9 @@ const iconBtnClass =
 
 export function TicketReplyComposer({
 	ticketId,
+	threadId,
+	subject = null,
+	canClose = true,
 	customerName,
 	customerEmail,
 	replyDraft,
@@ -413,7 +421,8 @@ export function TicketReplyComposer({
 		if ((!body && files.length === 0) || isPending || !recipient) return;
 
 		const form = new FormData();
-		form.set("ticketId", ticketId);
+		if (ticketId) form.set("ticketId", ticketId);
+		if (threadId) form.set("threadId", threadId);
 		form.set("toEmail", recipient.email);
 		form.set("toName", recipient.name);
 		form.set("bodyText", body);
@@ -425,7 +434,9 @@ export function TicketReplyComposer({
 
 		setError(null);
 		startTransition(async () => {
-			const result = await sendTicketReply(form);
+			const result = threadId
+				? await sendThreadReply(form)
+				: await sendTicketReply(form);
 			if (!result.ok) {
 				setError(result.error);
 				return;
@@ -441,7 +452,7 @@ export function TicketReplyComposer({
 
 	function handleAddRemark() {
 		const body = draft.trim();
-		if (!body || isPending) return;
+		if (!body || isPending || !ticketId) return;
 
 		setError(null);
 		startTransition(async () => {
@@ -591,6 +602,12 @@ export function TicketReplyComposer({
 						</>
 					)}
 				</div>
+
+				{!isRemark && subject && (
+					<p className="truncate border-b border-zinc-100 px-3.5 py-1.5 text-[12px] text-zinc-500">
+						Subject: {/^re:/i.test(subject) ? subject : `Re: ${subject}`}
+					</p>
+				)}
 
 				{!isRemark && (
 				<div className="relative shrink-0 border-b border-zinc-200">
@@ -866,13 +883,15 @@ export function TicketReplyComposer({
 								className="cursor-pointer rounded-md bg-zinc-900 px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
 								{isPending ? "Sending…" : "Send"}
 							</button>
-							<button
-								type="button"
-								onClick={() => handleSend(true)}
-								disabled={isPending || !canSend}
-								className="cursor-pointer rounded-md border border-zinc-200 bg-surface px-3.5 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40">
-								Send & Close
-							</button>
+							{ticketId && canClose && (
+								<button
+									type="button"
+									onClick={() => handleSend(true)}
+									disabled={isPending || !canSend}
+									className="cursor-pointer rounded-md border border-zinc-200 bg-surface px-3.5 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40">
+									Send & Close
+								</button>
+							)}
 						</>
 					)}
 				</div>

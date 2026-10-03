@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { emails, replies, tickets } from "@/db/schema";
@@ -145,8 +145,9 @@ function snippetFrom(bodyText: string, bodyHtml: string): string {
 	return line.length > 140 ? `${line.slice(0, 139)}…` : line;
 }
 
-function listWhere(params: InboxParams) {
-	const conditions = [sql`TRUE`];
+function listWhere(params: InboxParams, scope: SQL | null) {
+	const conditions: SQL[] = [sql`TRUE`];
+	if (scope) conditions.push(scope);
 	if (params.q) {
 		const pattern = likePattern(params.q);
 		conditions.push(sql`(
@@ -186,34 +187,58 @@ function listWhere(params: InboxParams) {
 	return sql.join(conditions, sql` AND `);
 }
 
-async function loadCounts(tx: Tx): Promise<InboxCounts> {
-	return countsCache.get("inbox-counts", async () => {
-		const today = startOfUtcToday();
-		const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-		const result = await tx.execute(sql`
-			SELECT
-				count(DISTINCT gmail_thread_id)::int AS "all",
-				count(DISTINCT gmail_thread_id) FILTER (
-					WHERE received_at >= ${today}
-				)::int AS "today",
-				count(DISTINCT gmail_thread_id) FILTER (
-					WHERE received_at >= ${week}
-				)::int AS "week",
-				count(DISTINCT gmail_thread_id) FILTER (
-					WHERE EXISTS (
-						SELECT 1 FROM attachments a WHERE a.email_id = emails.id
-					)
-				)::int AS "attachments"
-			FROM emails
-		`);
-		const row = asRows(result)[0] ?? {};
-		return {
-			all: asInt(row.all),
-			today: asInt(row.today),
-			week: asInt(row.week),
-			attachments: asInt(row.attachments),
-		};
-	});
+function countsFrom(row: Record<string, unknown>): InboxCounts {
+	return {
+		all: asInt(row.all),
+		today: asInt(row.today),
+		week: asInt(row.week),
+		attachments: asInt(row.attachments),
+	};
+}
+
+async function loadCounts(tx: Tx, scope: SQL | null): Promise<InboxCounts> {
+	const today = startOfUtcToday();
+	const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+	if (!scope) {
+		return countsCache.get("inbox-counts", async () => {
+			const result = await tx.execute(sql`
+				SELECT
+					count(DISTINCT gmail_thread_id)::int AS "all",
+					count(DISTINCT gmail_thread_id) FILTER (
+						WHERE received_at >= ${today}
+					)::int AS "today",
+					count(DISTINCT gmail_thread_id) FILTER (
+						WHERE received_at >= ${week}
+					)::int AS "week",
+					count(DISTINCT gmail_thread_id) FILTER (
+						WHERE EXISTS (
+							SELECT 1 FROM attachments a WHERE a.email_id = emails.id
+						)
+					)::int AS "attachments"
+				FROM emails
+			`);
+			return countsFrom(asRows(result)[0] ?? {});
+		});
+	}
+
+	const result = await tx.execute(sql`
+		SELECT
+			count(DISTINCT e.gmail_thread_id)::int AS "all",
+			count(DISTINCT e.gmail_thread_id) FILTER (
+				WHERE e.received_at >= ${today}
+			)::int AS "today",
+			count(DISTINCT e.gmail_thread_id) FILTER (
+				WHERE e.received_at >= ${week}
+			)::int AS "week",
+			count(DISTINCT e.gmail_thread_id) FILTER (
+				WHERE EXISTS (
+					SELECT 1 FROM attachments a WHERE a.email_id = e.id
+				)
+			)::int AS "attachments"
+		FROM emails e
+		WHERE ${scope}
+	`);
+	return countsFrom(asRows(result)[0] ?? {});
 }
 
 function isClassification(value: string): value is ClassificationStatus {
@@ -226,14 +251,17 @@ function isClassification(value: string): value is ClassificationStatus {
 	);
 }
 
-export async function loadInbox(params: InboxParams): Promise<InboxPage> {
+export async function loadInbox(
+	params: InboxParams,
+	scope: SQL | null = null,
+): Promise<InboxPage> {
 	await requireAgent();
-	const where = listWhere(params);
+	const where = listWhere(params, scope);
 	const direction = params.sort === "oldest" ? sql`ASC` : sql`DESC`;
 	const offset = (params.page - 1) * PAGE_SIZE;
 
 	return readOnly(async (tx) => {
-		const counts = await loadCounts(tx);
+		const counts = await loadCounts(tx, scope);
 		const listResult = await tx.execute(sql`
 				WITH matched AS (
 					SELECT
@@ -394,6 +422,7 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 				bodyHtml: true,
 				receivedAt: true,
 				ticketId: true,
+				classificationStatus: true,
 				gmailMessageId: true,
 			},
 			with: {
@@ -423,8 +452,16 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 				ticketId: replies.ticketId,
 			})
 			.from(replies)
-			.innerJoin(tickets, eq(replies.ticketId, tickets.id))
-			.where(and(eq(tickets.gmailThreadId, threadId), eq(replies.status, "sent")))
+			.leftJoin(tickets, eq(replies.ticketId, tickets.id))
+			.where(
+				and(
+					eq(replies.status, "sent"),
+					or(
+						eq(replies.gmailThreadId, threadId),
+						eq(tickets.gmailThreadId, threadId),
+					),
+				),
+			)
 			.orderBy(desc(replies.sentAt))
 			.limit(THREAD_MESSAGE_CAP);
 		return { inbound, outbound };
@@ -494,10 +531,17 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 		messages.find((message) => message.subject?.trim())?.subject?.trim() ||
 		"(no subject)";
 
+	const latestStatus = loaded.inbound[0]?.classificationStatus ?? null;
+
 	return {
 		threadId,
 		subject,
 		ticketId,
+		classificationStatus: isClassification(latestStatus ?? "")
+			? latestStatus
+			: latestStatus
+				? "unclassified"
+				: null,
 		customerEmail: customer.email,
 		customerName: customer.name,
 		truncated:

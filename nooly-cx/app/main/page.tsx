@@ -1,28 +1,21 @@
-import { TicketQueueView } from "@/app/ticket-queue/ticket-queue-view";
+import { OpenMailView, threadIdForTicket } from "@/app/ticket-queue/open-mail-view";
 import {
-	isQueueSort,
-	isQueueView,
-	type QueueSort,
-	type QueueView,
-} from "@/app/ticket-queue/queue-types";
+	parseOpenMailSearchParams,
+	type MailListLocation,
+} from "@/app/ticket-queue/open-mail-params";
+import { isQueueView, type QueueView } from "@/app/ticket-queue/queue-types";
 import { readTicketViewQuery } from "@/app/ticket-queue/ticket-view-filters";
 import { auth } from "@/lib/auth";
 import { Sidebar } from "@/app/ticket-queue/sidebar";
 
 type MainPageProps = {
-	searchParams: Promise<{
-		ticket?: string;
-		view?: string;
-		sort?: string;
-		q?: string;
-		saved?: string;
-		name?: string;
-		assigned?: string;
-		priority?: string;
-		status?: string;
-		category?: string;
-	}>;
+	searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+function one(value: string | string[] | undefined): string | undefined {
+	if (Array.isArray(value)) return value[0];
+	return value;
+}
 
 export default async function MainPage({ searchParams }: MainPageProps) {
 	const session = await auth();
@@ -38,19 +31,31 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 	}
 
 	const params = await searchParams;
-	const search = params.q?.trim() ?? "";
-	const view: QueueView = isQueueView(params.view) ? params.view : "open";
-	const sort: QueueSort = isQueueSort(params.sort) ? params.sort : "newest";
+	const ticketId = one(params.ticket);
+	const search = one(params.q)?.trim() ?? "";
+	const viewParam = one(params.view);
+	const view: QueueView = isQueueView(viewParam) ? viewParam : "open";
 	const savedView = search
 		? null
 		: readTicketViewQuery({
-				saved: params.saved,
-				name: params.name,
-				assigned: params.assigned,
-				priority: params.priority,
-				status: params.status,
-				category: params.category,
+				saved: one(params.saved),
+				name: one(params.name),
+				assigned: one(params.assigned),
+				priority: one(params.priority),
+				status: one(params.status),
+				category: one(params.category),
 			});
+	let mailParams = parseOpenMailSearchParams(params);
+	if (!mailParams.thread && ticketId) {
+		const threadId = await threadIdForTicket(ticketId);
+		if (threadId) mailParams = { ...mailParams, thread: threadId };
+	}
+	const location: MailListLocation = {
+		queueView: view,
+		search,
+		saved: savedView?.query ?? null,
+		filter: savedView?.filter ?? null,
+	};
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
@@ -61,14 +66,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
-					<TicketQueueView
-						selectedTicketId={params.ticket}
-						view={view}
-						sort={sort}
-						search={search}
-						viewQuery={savedView?.query ?? null}
-						viewFilter={savedView?.filter ?? null}
-					/>
+					<OpenMailView params={mailParams} location={location} />
 				</main>
 			</div>
 		</div>

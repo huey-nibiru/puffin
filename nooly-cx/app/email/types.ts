@@ -83,6 +83,8 @@ export type EmailThread = {
 	threadId: string;
 	subject: string;
 	ticketId: string | null;
+	/** Classification of the latest inbound message. Null when the thread is replies only. */
+	classificationStatus: ClassificationStatus | null;
 	customerEmail: string | null;
 	customerName: string | null;
 	truncated: boolean;

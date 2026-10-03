@@ -460,22 +460,25 @@ export const getQueueStaff = cache(async (): Promise<{
 	};
 });
 
-export const getOpenTicketCount = cache(async (): Promise<number> => {
-	const [row] = await db
-		.select({ count: sql<number>`count(*)::int` })
-		.from(tickets)
-		.where(and(eq(tickets.status, "open"), isNull(tickets.assignedTo)));
-
-	return row?.count ?? 0;
-});
-
 export const getSidebarViewCounts = cache(async (): Promise<{
 	open: number;
 	snoozed: number;
 	closed: number;
 }> => {
-	const [open, snoozedRow, closedRow] = await Promise.all([
-		getOpenTicketCount(),
+	// Open lists every thread except ones whose ticket is closed.
+	const [openRow, snoozedRow, closedRow] = await Promise.all([
+		db
+			.select({
+				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
+			})
+			.from(emails)
+			.where(
+				sql`NOT EXISTS (
+					SELECT 1 FROM ${tickets}
+					WHERE ${tickets.gmailThreadId} = ${emails.gmailThreadId}
+						AND ${tickets.status} = 'closed'
+				)`,
+			),
 		db
 			.select({ count: sql<number>`count(*)::int` })
 			.from(tickets)
@@ -487,7 +490,7 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 	]);
 
 	return {
-		open,
+		open: openRow[0]?.count ?? 0,
 		snoozed: snoozedRow[0]?.count ?? 0,
 		closed: closedRow[0]?.count ?? 0,
 	};

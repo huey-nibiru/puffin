@@ -440,9 +440,13 @@ export const replies = pgTable(
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
 
-		ticketId: uuid("ticket_id")
-			.notNull()
-			.references(() => tickets.id, { onDelete: "cascade" }),
+		// Null when an agent replies on a thread that triage has not promoted
+		// to a ticket. The Gmail thread id still ties the message to the conversation.
+		ticketId: uuid("ticket_id").references(() => tickets.id, {
+			onDelete: "cascade",
+		}),
+
+		gmailThreadId: varchar("gmail_thread_id", { length: 255 }),
 
 		// Set when this reply was generated as a consequence of an approved
 		// action (e.g. the "your refund has been issued" email). Null for
@@ -477,6 +481,7 @@ export const replies = pgTable(
 	},
 	(table) => [
 		uniqueIndex("replies_gmail_message_id_idx").on(table.gmailMessageId),
+		index("replies_gmail_thread_id_idx").on(table.gmailThreadId),
 		index("replies_ticket_id_idx").on(table.ticketId),
 		index("replies_ticket_id_created_at_idx").on(table.ticketId, table.createdAt),
 		index("replies_ticket_id_status_idx").on(table.ticketId, table.status),

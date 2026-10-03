@@ -19,9 +19,11 @@ function PaperclipIcon({ className }: { className?: string }) {
 export function MessageList({
 	params,
 	inbox,
+	toHref = inboxHref,
 }: {
 	params: InboxParams;
 	inbox: InboxPage;
+	toHref?: (params: InboxParams, patch?: Partial<InboxParams>) => string;
 }) {
 	const pageCount = Math.max(1, Math.ceil(inbox.total / inbox.pageSize));
 	const hasFilters = Boolean(
@@ -50,7 +52,7 @@ export function MessageList({
 							return (
 								<li key={thread.threadId}>
 									<Link
-										href={inboxHref(params, { thread: thread.threadId })}
+										href={toHref(params, { thread: thread.threadId })}
 										aria-current={selected ? "true" : undefined}
 										className={`block border-b border-zinc-100 px-3 py-2.5 ${
 											selected ? "bg-selected" : "hover:bg-zinc-50"
@@ -80,12 +82,15 @@ export function MessageList({
 										<p className="mt-0.5 truncate text-[12px] text-zinc-500">
 											{thread.snippet || "No preview"}
 										</p>
-										{thread.classificationStatus !== "linked_to_ticket" && (
-											<p className="mt-1 text-[11px] text-zinc-400">
-												{STATUS_LABELS[thread.classificationStatus]}
-												{thread.messageCount > 1 ? ` · ${thread.messageCount}` : ""}
-											</p>
-										)}
+										<p
+											className={`mt-1 text-[11px] ${
+												thread.ticketId ? "text-emerald-600" : "text-zinc-400"
+											}`}>
+											{thread.ticketId
+												? "Ticket"
+												: STATUS_LABELS[thread.classificationStatus]}
+											{thread.messageCount > 1 ? ` · ${thread.messageCount}` : ""}
+										</p>
 									</Link>
 								</li>
 							);
@@ -97,7 +102,7 @@ export function MessageList({
 				<div className="flex items-center justify-between border-t border-zinc-200 px-3 py-2 text-[12px]">
 					{params.page > 1 ? (
 						<Link
-							href={inboxHref(params, { page: params.page - 1 })}
+							href={toHref(params, { page: params.page - 1 })}
 							className="font-medium text-foreground hover:underline">
 							Previous
 						</Link>
@@ -109,7 +114,7 @@ export function MessageList({
 					</span>
 					{params.page < pageCount ? (
 						<Link
-							href={inboxHref(params, { page: params.page + 1 })}
+							href={toHref(params, { page: params.page + 1 })}
 							className="font-medium text-foreground hover:underline">
 							Next
 						</Link>
