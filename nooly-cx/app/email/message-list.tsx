@@ -89,7 +89,6 @@ export function MessageList({
 											{thread.ticketId
 												? "Ticket"
 												: STATUS_LABELS[thread.classificationStatus]}
-											{thread.messageCount > 1 ? ` · ${thread.messageCount}` : ""}
 										</p>
 									</Link>
 								</li>

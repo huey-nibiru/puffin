@@ -17,6 +17,7 @@ import { OpenMailDetailsButton } from "./open-mail-details-button";
 import { OpenMailList } from "./open-mail-list";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
 import { OpenMailRemarks } from "./open-mail-remarks";
+import { ResizableReplyPane } from "./resizable-reply-pane";
 import { getQueueStaff, getTicketDetail, getTicketThread } from "./queries";
 import { MobileMenuButton } from "./sidebar";
 import { TicketAssignment } from "./ticket-assignment";
@@ -213,7 +214,7 @@ async function OpenThreadPane({
 				)}
 			</div>
 			{thread && recipient && !blocked && (
-				<div className="h-[300px] shrink-0 overflow-hidden border-t border-zinc-200 bg-surface">
+				<ResizableReplyPane>
 					<TicketReplyComposer
 						threadId={thread.threadId}
 						ticketId={ticket?.id}
@@ -223,7 +224,7 @@ async function OpenThreadPane({
 						customerEmail={recipient}
 						replyDraft={ticket?.replyDraft ?? null}
 					/>
-				</div>
+				</ResizableReplyPane>
 			)}
 			{thread && blocked && (
 				<div className="shrink-0 border-t border-zinc-200 bg-surface px-4 py-3">

@@ -227,7 +227,6 @@ function ThreadRow({
 						thread.ticketId ? "text-emerald-600" : "text-zinc-400"
 					}`}>
 					{thread.ticketId ? "Ticket" : STATUS_LABELS[thread.classificationStatus]}
-					{thread.messageCount > 1 ? ` · ${thread.messageCount}` : ""}
 				</p>
 			</Link>
 		</li>
