@@ -1047,7 +1047,7 @@ async function getCustomerProfile(
 	const email = customerEmail.toLowerCase();
 
 	const [orders, shopifyCustomer, ticketCountRows, resolutionRows] = await Promise.all([
-		findOrdersByEmail(email, { first: 12, detail: "history" }).catch((err) => {
+		findOrdersByEmail(email, { first: 50, detail: "history" }).catch((err) => {
 			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
 			return [] as ShopifyOrder[];
 		}),
@@ -1187,7 +1187,7 @@ function buildCustomerProfile({
 	if (recentOrders.length > 1) {
 		recentOrders.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 	}
-	if (recentOrders.length > 12) recentOrders.length = 12;
+	if (recentOrders.length > 50) recentOrders.length = 50;
 
 	const linkedOrderId = currentOrderId?.trim() || null;
 	let linkedIndex = -1;

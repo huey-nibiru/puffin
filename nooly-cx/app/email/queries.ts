@@ -600,7 +600,7 @@ export async function loadCustomerPanel(
 
 	const [customerResult, ordersResult] = await Promise.allSettled([
 		findCustomerByEmail(trimmed),
-		findOrdersByEmail(trimmed, { first: 8, detail: "history" }),
+		findOrdersByEmail(trimmed, { first: 50, detail: "history" }),
 	]);
 
 	const customer = customerResult.status === "fulfilled" ? customerResult.value : null;
@@ -613,8 +613,6 @@ export async function loadCustomerPanel(
 			ordersResult.status === "rejected" ? ordersResult.reason : null,
 		);
 	}
-
-	if (!customer && orders.length === 0 && !failed) return null;
 
 	const name =
 		customer?.displayName ||

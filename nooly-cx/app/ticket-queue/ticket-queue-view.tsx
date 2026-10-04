@@ -112,7 +112,10 @@ function SelectedTicketFallback() {
 
 function DetailPanelFallback() {
 	return (
-		<aside className="hidden h-full w-[380px] shrink-0 border-l border-zinc-200 bg-surface-muted lg:block" />
+		<div className="hidden h-full shrink-0 lg:flex">
+			<aside className="h-full w-[380px] border-l border-zinc-200 bg-surface-muted" />
+			<aside className="h-full w-[var(--sidebar-icon-bar)] border-l border-zinc-200 bg-surface" />
+		</div>
 	);
 }
 

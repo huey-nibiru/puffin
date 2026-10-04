@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { eq } from "drizzle-orm";
-import { CustomerPanelView } from "@/app/email/customer-panel";
 import { InboxListPane } from "@/app/email/inbox-list-pane";
 import { ThreadMessages } from "@/app/email/thread-messages";
 import { STATUS_LABELS } from "@/app/email/params";
 import { loadCustomerPanel, loadInbox, loadThread } from "@/app/email/queries";
+import { ThreadSideDetails } from "@/app/email/thread-side-details";
 import type { CustomerPanel, EmailThread, InboxParams } from "@/app/email/types";
 import { ViewNav } from "@/app/email/view-nav";
 import { db } from "@/db";
@@ -19,10 +18,9 @@ import { OpenMailList } from "./open-mail-list";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
 import { OpenMailRemarks } from "./open-mail-remarks";
 import { ResizableReplyPane } from "./resizable-reply-pane";
-import { getQueueStaff, getTicketDetail, getTicketThread } from "./queries";
+import { getQueueStaff, getTicketThread } from "./queries";
 import { MobileMenuButton } from "./sidebar";
 import { TicketAssignment } from "./ticket-assignment";
-import { TicketDetailPanel } from "./ticket-detail-panel";
 import { TicketMobileProvider } from "./ticket-mobile";
 import { TicketReplyComposer } from "./ticket-reply-composer";
 import { TicketStatusMenu } from "./ticket-status-menu";
@@ -141,6 +139,7 @@ async function OpenThreadPane({
 			})
 		: false;
 	const canEditContents = Boolean(canEdit && ticket && !blocked);
+	const showDetails = Boolean(thread);
 
 	const conversation = (
 		<section
@@ -166,21 +165,25 @@ async function OpenThreadPane({
 						</p>
 					)}
 				</div>
-				{ticket && staff && (
+				{thread && (
 					<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-						<TicketAssignment
-							ticketId={ticket.id}
-							assignedTo={ticket.assignedTo}
-							currentUserId={session?.user?.id ?? null}
-							currentUserRole={session?.role ?? null}
-							assignableUsers={staff.assignableUsers}
-						/>
-						<TicketStatusMenu
-							ticketId={ticket.id}
-							status={ticket.ticketStatus}
-							canEdit={canEdit}
-							assignedTo={ticket.assignedTo}
-						/>
+						{ticket && staff && (
+							<>
+								<TicketAssignment
+									ticketId={ticket.id}
+									assignedTo={ticket.assignedTo}
+									currentUserId={session?.user?.id ?? null}
+									currentUserRole={session?.role ?? null}
+									assignableUsers={staff.assignableUsers}
+								/>
+								<TicketStatusMenu
+									ticketId={ticket.id}
+									status={ticket.ticketStatus}
+									canEdit={canEdit}
+									assignedTo={ticket.assignedTo}
+								/>
+							</>
+						)}
 						<OpenMailDetailsButton />
 					</div>
 				)}
@@ -244,56 +247,18 @@ async function OpenThreadPane({
 					</p>
 				</div>
 			)}
-			{customer && !ticket && (
-				<CustomerPanelView
-					customer={customer}
-					className="max-h-80 shrink-0 border-t border-zinc-200 bg-surface xl:hidden"
-				/>
-			)}
 		</section>
 	);
 
-	if (!ticket) {
-		return (
-			<>
-				{conversation}
-				{customer && (
-					<CustomerPanelView
-						customer={customer}
-						className="hidden w-72 shrink-0 border-l border-zinc-200 bg-surface xl:flex"
-					/>
-				)}
-			</>
-		);
+	if (!showDetails || !thread) {
+		return conversation;
 	}
 
 	return (
 		<TicketMobileProvider>
 			{conversation}
-			<Suspense
-				fallback={
-					<aside className="hidden h-full w-[380px] shrink-0 border-l border-zinc-200 bg-surface-muted lg:block" />
-				}>
-				<OpenTicketDetails ticketId={ticket.id} canEdit={canEditContents} />
-			</Suspense>
+			<ThreadSideDetails thread={thread} customer={customer} />
 		</TicketMobileProvider>
-	);
-}
-
-async function OpenTicketDetails({
-	ticketId,
-	canEdit,
-}: {
-	ticketId: string;
-	canEdit: boolean;
-}) {
-	const [ticket, staff] = await Promise.all([
-		getTicketDetail(ticketId),
-		getQueueStaff(),
-	]);
-	if (!ticket) return null;
-	return (
-		<TicketDetailPanel ticket={ticket} admins={staff.admins} canEdit={canEdit} />
 	);
 }
 
