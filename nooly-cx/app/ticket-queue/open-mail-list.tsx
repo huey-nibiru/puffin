@@ -153,6 +153,13 @@ export function OpenMailList({
 		];
 	}
 
+	function openableThreadIdsForChecked(list: typeof threads, selected: string[]) {
+		const selectedSet = new Set(selected);
+		return list
+			.filter((thread) => selectedSet.has(thread.threadId) && !thread.ticketId)
+			.map((thread) => thread.threadId);
+	}
+
 	async function selectAllThreads() {
 		if (selectingAll) return;
 		if (done) {
@@ -197,6 +204,10 @@ export function OpenMailList({
 		loadedThreadIds.length > 0 &&
 		loadedThreadIds.every((id) => checkedIds.includes(id));
 	const selectedTicketIds = ticketIdsForChecked(threads, checkedIds);
+	const selectedOpenableThreadIds = openableThreadIdsForChecked(
+		threads,
+		checkedIds,
+	);
 
 	const hasFilters = Boolean(
 		params.q ||
@@ -261,6 +272,7 @@ export function OpenMailList({
 				<TicketSelectionBar
 					selectedCount={checkedIds.length}
 					ticketIds={selectedTicketIds}
+					openableThreadIds={selectedOpenableThreadIds}
 					assignableUsers={assignableUsers}
 					currentUserId={currentUserId}
 					allSelected={allSelected}

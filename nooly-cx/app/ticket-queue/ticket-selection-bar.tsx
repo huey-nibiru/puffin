@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { bulkAssignTickets, bulkSetTicketStatus } from "./bulk-ticket-actions";
+import {
+	bulkAssignTickets,
+	bulkOpenNewTickets,
+	bulkSetTicketStatus,
+} from "./bulk-ticket-actions";
 import { formatAssigneeName } from "./format";
 import { ChevronDownIcon } from "./icons";
 import type { TicketAssignee, TicketView } from "./queue-types";
@@ -16,6 +20,7 @@ const BAR_CLASS =
 export function TicketSelectionBar({
 	selectedCount,
 	ticketIds,
+	openableThreadIds,
 	assignableUsers,
 	currentUserId,
 	allSelected,
@@ -25,6 +30,7 @@ export function TicketSelectionBar({
 }: {
 	selectedCount: number;
 	ticketIds: string[];
+	openableThreadIds: string[];
 	assignableUsers: TicketAssignee[];
 	currentUserId: string | null;
 	allSelected: boolean;
@@ -38,6 +44,7 @@ export function TicketSelectionBar({
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 	const hasTickets = ticketIds.length > 0;
+	const hasOpenable = openableThreadIds.length > 0;
 
 	useEffect(() => {
 		if (!menu) return;
@@ -59,7 +66,10 @@ export function TicketSelectionBar({
 		if (!hasTickets) setMenu(null);
 	}, [hasTickets]);
 
-	function finish(result: { ok: boolean; updated: number; failed: number; error: string | null }) {
+	function finish(
+		result: { ok: boolean; updated: number; failed: number; error: string | null },
+		fallbackError = "Those tickets could not be changed.",
+	) {
 		setMenu(null);
 		if (result.failed === 0 && result.ok) {
 			setError(null);
@@ -71,7 +81,7 @@ export function TicketSelectionBar({
 		setError(
 			result.updated > 0
 				? `Updated ${result.updated}. ${result.failed} could not be changed.`
-				: (result.error ?? "Those tickets could not be changed."),
+				: (result.error ?? fallbackError),
 		);
 	}
 
@@ -88,6 +98,17 @@ export function TicketSelectionBar({
 		setError(null);
 		startTransition(async () => {
 			finish(await bulkSetTicketStatus(ticketIds, status));
+		});
+	}
+
+	function openNewTickets() {
+		if (isPending || !hasOpenable) return;
+		setError(null);
+		startTransition(async () => {
+			finish(
+				await bulkOpenNewTickets(openableThreadIds),
+				"Those emails could not be opened as tickets.",
+			);
 		});
 	}
 
@@ -114,6 +135,15 @@ export function TicketSelectionBar({
 						className="relative z-20 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
 						{selectingAll ? "Selecting…" : allSelected ? "Deselect all" : "Select all"}
 					</button>
+					{hasOpenable && (
+						<button
+							type="button"
+							disabled={isPending}
+							onClick={openNewTickets}
+							className="relative z-20 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
+							Open New Ticket
+						</button>
+					)}
 					<div className="relative z-20">
 						<button
 							type="button"
