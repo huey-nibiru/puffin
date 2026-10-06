@@ -2,7 +2,7 @@ import { eq, asc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { signOutAction } from "@/app/main/sign-out-action";
 import { InviteForm } from "./invite-form";
 import { AgentsTable } from "./agents-table";

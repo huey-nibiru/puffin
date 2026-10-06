@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { CreateOrderView } from "./create-order-view";
 
 export default async function CreateOrderPage() {

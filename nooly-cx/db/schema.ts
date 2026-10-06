@@ -336,6 +336,67 @@ export const emails = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*  ORDER UPDATES  (Shopify Flow / system notifications about orders. Agents  */
+/*  review these and optionally open a support ticket — not an email inbox.)  */
+/* -------------------------------------------------------------------------- */
+
+export const orderUpdateTypeEnum = pgEnum("order_update_type", [
+	"potential_damage",
+]);
+
+export const orderUpdateStatusEnum = pgEnum("order_update_status", [
+	"new",
+	"ticketed",
+	"dismissed",
+]);
+
+export const orderUpdates = pgTable(
+	"order_updates",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+
+		type: orderUpdateTypeEnum("type").notNull(),
+		status: orderUpdateStatusEnum("status").notNull().default("new"),
+
+		// Shopify order id (numeric string) when matched; null if lookup failed.
+		orderId: varchar("order_id", { length: 64 }),
+		orderName: varchar("order_name", { length: 64 }).notNull(),
+
+		customerEmail: varchar("customer_email", { length: 320 }),
+		customerName: varchar("customer_name", { length: 255 }),
+
+		summary: text("summary").notNull(),
+
+		// Source Flow email, when the alert arrived via Gmail.
+		emailId: uuid("email_id").references(() => emails.id, {
+			onDelete: "set null",
+		}),
+
+		// Set once an agent opens a ticket from this update.
+		ticketId: uuid("ticket_id").references(() => tickets.id, {
+			onDelete: "set null",
+		}),
+
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("order_updates_status_created_at_idx").on(
+			table.status,
+			table.createdAt,
+		),
+		index("order_updates_order_id_idx").on(table.orderId),
+		index("order_updates_email_id_idx").on(table.emailId),
+		index("order_updates_ticket_id_idx").on(table.ticketId),
+		uniqueIndex("order_updates_email_id_unique_idx").on(table.emailId),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
 /*  ATTACHMENTS  (files customers sent in — stored in S3, not on emails.     */
 /*  One row per file; pull via emailId, or via ticketId once promoted.)       */
 /* -------------------------------------------------------------------------- */
@@ -558,6 +619,21 @@ export const emailsRelations = relations(emails, ({ one, many }) => ({
 		references: [tickets.id],
 	}),
 	attachments: many(attachments),
+	orderUpdate: one(orderUpdates, {
+		fields: [emails.id],
+		references: [orderUpdates.emailId],
+	}),
+}));
+
+export const orderUpdatesRelations = relations(orderUpdates, ({ one }) => ({
+	email: one(emails, {
+		fields: [orderUpdates.emailId],
+		references: [emails.id],
+	}),
+	ticket: one(tickets, {
+		fields: [orderUpdates.ticketId],
+		references: [tickets.id],
+	}),
 }));
 
 export const attachmentsRelations = relations(attachments, ({ one }) => ({
@@ -617,6 +693,9 @@ export type NewTicket = typeof tickets.$inferInsert;
 
 export type Email = typeof emails.$inferSelect;
 export type NewEmail = typeof emails.$inferInsert;
+
+export type OrderUpdate = typeof orderUpdates.$inferSelect;
+export type NewOrderUpdate = typeof orderUpdates.$inferInsert;
 
 export type Attachment = typeof attachments.$inferSelect;
 export type NewAttachment = typeof attachments.$inferInsert;

@@ -29,6 +29,17 @@ export async function getTicketThreadSnapshot(
 				)
 			: eq(emails.ticketId, ticketId);
 
+	const replyFilter =
+		gmailThreadId && !isSyntheticGmailThreadId(gmailThreadId)
+			? and(
+					eq(replies.status, "sent"),
+					or(
+						eq(replies.ticketId, ticketId),
+						eq(replies.gmailThreadId, gmailThreadId),
+					),
+				)
+			: and(eq(replies.ticketId, ticketId), eq(replies.status, "sent"));
+
 	const [inbound, outbound] = await Promise.all([
 		db
 			.select({
@@ -43,7 +54,7 @@ export async function getTicketThreadSnapshot(
 				latestAt: sql<Date | null>`max(coalesce(${replies.sentAt}, ${replies.createdAt}))`,
 			})
 			.from(replies)
-			.where(and(eq(replies.ticketId, ticketId), eq(replies.status, "sent"))),
+			.where(replyFilter),
 	]);
 
 	const inboundCount = Number(inbound[0]?.messageCount ?? 0);

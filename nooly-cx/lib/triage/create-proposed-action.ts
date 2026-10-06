@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { actions, replies } from "@/db/schema";
-import type { ActionType } from "@/app/ticket-queue/action-types";
+import type { ActionType } from "@/app/ticket-queue/_shared/action-types";
 
 const SUPPORT_FROM_EMAIL = "hello@drinknooly.com";
 

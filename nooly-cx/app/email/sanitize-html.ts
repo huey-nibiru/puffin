@@ -2,7 +2,7 @@ import { stripQuotedHtml } from "@/lib/gmail/strip-quoted";
 import {
 	getLatestMessage,
 	getQuotedPreviousMessage,
-} from "@/app/ticket-queue/format";
+} from "@/app/ticket-queue/_shared/format";
 
 const BLOCKED_TAGS =
 	"script|style|iframe|object|embed|form|svg|math|link|meta|base|noscript|template|frame|frameset|applet";
@@ -131,8 +131,11 @@ function safeStyle(value: string): string | null {
 
 function stripBlocked(html: string): string {
 	let current = html.replace(/<!--[\s\S]*?-->/g, "");
+	// Require the same tag on open/close. A loose "(style|meta)…/(style|meta)"
+	// pattern matches <meta>…</style> and deletes the whole message body in
+	// Outlook HTML that carries a trailing empty <style></style>.
 	const paired = new RegExp(
-		`<\\s*(?:${BLOCKED_TAGS})\\b[^>]*>[\\s\\S]*?<\\s*/\\s*(?:${BLOCKED_TAGS})\\s*>`,
+		`<\\s*(${BLOCKED_TAGS})\\b[^>]*>[\\s\\S]*?<\\s*/\\s*\\1\\s*>`,
 		"gi",
 	);
 	const opener = new RegExp(`<\\s*(?:${BLOCKED_TAGS})\\b[^>]*>`, "gi");

@@ -65,23 +65,62 @@ async function syncGmailThreadNow(
 
 	const [knownEmails, knownReplies] = await Promise.all([
 		db
-			.select({ id: emails.gmailMessageId })
+			.select({
+				id: emails.id,
+				gmailMessageId: emails.gmailMessageId,
+				ticketId: emails.ticketId,
+			})
 			.from(emails)
 			.where(inArray(emails.gmailMessageId, remoteIds)),
 		db
-			.select({ id: replies.gmailMessageId })
+			.select({
+				id: replies.id,
+				gmailMessageId: replies.gmailMessageId,
+				ticketId: replies.ticketId,
+			})
 			.from(replies)
 			.where(inArray(replies.gmailMessageId, remoteIds)),
 	]);
 
 	const known = new Set<string>([
-		...knownEmails.map((row) => row.id),
+		...knownEmails.map((row) => row.gmailMessageId),
 		...knownReplies
-			.map((row) => row.id)
+			.map((row) => row.gmailMessageId)
 			.filter((id): id is string => Boolean(id)),
 	]);
+	const unlinkedMessageIds = [
+		...knownEmails
+			.filter((row) => !row.ticketId)
+			.map((row) => row.gmailMessageId),
+		...knownReplies
+			.filter((row) => !row.ticketId && row.gmailMessageId)
+			.map((row) => row.gmailMessageId as string),
+	];
 	const newIds = remoteIds.filter((id) => !known.has(id));
 	const result: SyncGmailThreadResult = { ingested: 0, errors: [] };
+
+	// Re-run ingest for rows that exist but never linked to a ticket so
+	// they can be promoted into the open conversation.
+	for (const messageId of unlinkedMessageIds) {
+		try {
+			const messageResponse = await gmail.users.messages.get({
+				userId: "me",
+				id: messageId,
+				format: "full",
+			});
+			const ingested = await ingestGmailMessage({
+				gmail,
+				message: messageResponse.data,
+			});
+			if (ingested.status === "ingested" || ingested.status === "exists") {
+				result.ingested += 1;
+			}
+		} catch (error) {
+			const messageText =
+				error instanceof Error ? error.message : "Unknown ingestion error";
+			result.errors.push(`${messageId}: ${messageText}`);
+		}
+	}
 
 	for (const messageId of newIds) {
 		try {

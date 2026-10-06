@@ -1,12 +1,13 @@
-import { OpenMailView, threadIdForTicket } from "@/app/ticket-queue/open-mail-view";
+import { OpenMailView, threadIdForTicket } from "@/app/ticket-queue/open-mail/open-mail-view";
 import {
 	parseOpenMailSearchParams,
 	type MailListLocation,
-} from "@/app/ticket-queue/open-mail-params";
-import { isQueueView, type QueueView } from "@/app/ticket-queue/queue-types";
-import { readTicketViewQuery } from "@/app/ticket-queue/ticket-view-filters";
+} from "@/app/ticket-queue/open-mail/open-mail-params";
+import { OrderUpdatesView } from "@/app/ticket-queue/order-updates/order-updates-view";
+import { isQueueView, type QueueView } from "@/app/ticket-queue/_shared/queue-types";
+import { readTicketViewQuery } from "@/app/ticket-queue/queue/ticket-view-filters";
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
 
 type MainPageProps = {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -51,7 +52,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		if (threadId) mailParams = { ...mailParams, thread: threadId };
 	}
 	const location: MailListLocation = {
-		queueView: view,
+		queueView: view === "order-updates" ? "open" : view,
 		search,
 		saved: savedView?.query ?? null,
 		filter: savedView?.filter ?? null,
@@ -66,7 +67,11 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
-					<OpenMailView params={mailParams} location={location} />
+					{view === "order-updates" ? (
+						<OrderUpdatesView />
+					) : (
+						<OpenMailView params={mailParams} location={location} />
+					)}
 				</main>
 			</div>
 		</div>

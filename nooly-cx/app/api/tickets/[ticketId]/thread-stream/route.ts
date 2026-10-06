@@ -4,7 +4,7 @@ import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { syncGmailThread } from "@/lib/gmail/sync-thread";
 import { getTicketThreadSnapshot } from "@/lib/gmail/thread-snapshot";
-import { invalidateTicketReadCache } from "@/app/ticket-queue/ticket-read-cache";
+import { invalidateTicketReadCache } from "@/app/ticket-queue/_shared/ticket-read-cache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,6 +63,7 @@ export async function GET(
 			};
 
 			let lastKey = "";
+			let firstPoll = true;
 			try {
 				while (!request.signal.aborted) {
 					const [current] = await db
@@ -84,25 +85,41 @@ export async function GET(
 						break;
 					}
 
+					const notifyThread = (snapshot: Awaited<
+						ReturnType<typeof getTicketThreadSnapshot>
+					>) => {
+						// Drop the warm ticket read so router.refresh() cannot
+						// repaint a stale thread after this event advances the cursor.
+						invalidateTicketReadCache(ticketId);
+						lastKey = snapshot.key;
+						send("thread", snapshot);
+					};
+
 					let snapshot = await getTicketThreadSnapshot(
 						current.id,
 						current.gmailThreadId,
 					);
 					if (snapshot.key !== lastKey) {
-						lastKey = snapshot.key;
-						send("thread", snapshot);
+						notifyThread(snapshot);
 					}
 
-					const sync = await syncGmailThread(current.gmailThreadId);
+					// Force a Gmail pull on connect so an open ticket catches up
+					// even if the 15s sync cache still holds a prior empty result.
+					const sync = await syncGmailThread(current.gmailThreadId, {
+						force: firstPoll,
+					});
+					firstPoll = false;
 					if (sync.ingested > 0) {
-						invalidateTicketReadCache(ticketId);
 						snapshot = await getTicketThreadSnapshot(
 							current.id,
 							current.gmailThreadId,
 						);
 						if (snapshot.key !== lastKey) {
-							lastKey = snapshot.key;
-							send("thread", snapshot);
+							notifyThread(snapshot);
+						} else {
+							// Attach-only updates may keep the same snapshot key;
+							// still drop the warm read so the next paint is fresh.
+							invalidateTicketReadCache(ticketId);
 						}
 					} else if (snapshot.key === lastKey) {
 						send("ping", { t: Date.now() });

@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { OpenMailDetailsButton } from "@/app/ticket-queue/open-mail-details-button";
-import { MobileMenuButton } from "@/app/ticket-queue/sidebar";
-import { TicketMobileProvider } from "@/app/ticket-queue/ticket-mobile";
+import { OpenMailDetailsButton } from "@/app/ticket-queue/open-mail/open-mail-details-button";
+import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar";
+import { TicketMobileProvider } from "@/app/ticket-queue/shell/ticket-mobile";
 import { FilterBar } from "./filter-bar";
 import { MessageList } from "./message-list";
 import { ThreadMessages } from "./thread-messages";

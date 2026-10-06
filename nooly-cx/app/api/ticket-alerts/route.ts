@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getTicketAlertSnapshot } from "@/app/ticket-queue/queries";
+import { getTicketAlertSnapshot } from "@/app/ticket-queue/queue/queries";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

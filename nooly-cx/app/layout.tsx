@@ -3,7 +3,7 @@ import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider, themeInitScript } from "@/app/theme-provider";
-import { TicketAlertsProvider } from "@/app/ticket-queue/ticket-alerts";
+import { TicketAlertsProvider } from "@/app/ticket-queue/shell/ticket-alerts";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

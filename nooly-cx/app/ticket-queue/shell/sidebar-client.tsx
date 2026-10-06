@@ -1,0 +1,1123 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+	Suspense,
+	useEffect,
+	useRef,
+	useState,
+	type CSSProperties,
+	type KeyboardEvent as ReactKeyboardEvent,
+	type PointerEvent as ReactPointerEvent,
+} from "react";
+import { CloseIcon, MenuIcon, SearchIcon } from "../_shared/icons";
+import type { QueueView, TicketAssignee } from "../_shared/queue-types";
+import { SidebarViews, type BuiltinViewCounts } from "./sidebar-views";
+import { ThemeToggle } from "./theme-toggle";
+
+export function MobileMenuButton({ className }: { className?: string }) {
+	return (
+		<button
+			type="button"
+			aria-label="Open menu"
+			onClick={() => window.dispatchEvent(new Event("nooly:open-sidebar"))}
+			className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-zinc-100 lg:hidden ${className ?? ""}`}>
+			<MenuIcon className="h-4 w-4" />
+		</button>
+	);
+}
+
+const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
+const SIDEBAR_WIDTH_KEY = "nooly-sidebar-width";
+const STORE_OPEN_KEY = "nooly-store-open";
+const INBOX_OPEN_KEY = "nooly-inbox-open";
+const ORDER_UPDATES_OPEN_KEY = "nooly-order-updates-open";
+
+/** Icon rail. Dragging narrower than the labeled minimum snaps here. */
+const SIDEBAR_COLLAPSED_WIDTH = 56;
+/** Narrowest width that still shows labels. */
+const SIDEBAR_MIN_WIDTH = 200;
+/** Widest the sidebar can be dragged. */
+const SIDEBAR_MAX_WIDTH = 400;
+const SIDEBAR_DEFAULT_WIDTH = 224;
+
+function clampSidebarWidth(value: number) {
+	return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, value));
+}
+
+function readStoredSidebarWidth() {
+	try {
+		const raw = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+		if (raw == null) return SIDEBAR_DEFAULT_WIDTH;
+		const stored = Number(raw);
+		if (Number.isFinite(stored)) return clampSidebarWidth(stored);
+	} catch {
+		// Ignore storage access errors (private browsing, etc).
+	}
+	return SIDEBAR_DEFAULT_WIDTH;
+}
+
+export type SidebarView =
+	| QueueView
+	| "settings"
+	| "create-order"
+	| "docs"
+	| "metrics"
+	| "customers"
+	| "products"
+	| "email";
+
+type NavItem = {
+	label: string;
+	href: string;
+	icon: (props: { className?: string }) => React.ReactNode;
+	view?: SidebarView;
+	badge?: number;
+};
+
+function MetricsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3.5 12.5V8.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M8 12.5V4.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M12.5 12.5V6.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function SpamIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M8 2.5L14.5 13.5H1.5L8 2.5Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M8 6.5V9.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<circle cx="8" cy="11.5" r="0.75" fill="currentColor" />
+		</svg>
+	);
+}
+function TrashIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="4"
+				y="6"
+				width="8"
+				height="6"
+				rx="1"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6.5 7.5V11"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M9.5 7.5V11"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3 6H13"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M6 4H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function SettingsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="8" cy="8" r="2" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M8 2.5V3.7M8 12.3V13.5M13.5 8H12.3M3.7 8H2.5M11.7 4.3L10.9 5.1M5.1 10.9L4.3 11.7M11.7 11.7L10.9 10.9M5.1 5.1L4.3 4.3"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function EmailIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="2"
+				y="3.5"
+				width="12"
+				height="9"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M3 5L8 8.5L13 5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function DamagedOrderIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3.5 5.5L8 3L12.5 5.5V10.5L8 13L3.5 10.5V5.5Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M8 7V9.2"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<circle cx="8" cy="10.6" r="0.7" fill="currentColor" />
+		</svg>
+	);
+}
+
+function CreateOrderIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="3"
+				y="2.5"
+				width="10"
+				height="11"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M6 8H10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M8 6V10"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function CustomersIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="6" cy="5.5" r="2" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M2.5 12.5C2.8 10.6 4.2 9.5 6 9.5S9.2 10.6 9.5 12.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<circle cx="11" cy="6" r="1.6" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M10.6 9.6C12.1 9.8 13.2 10.8 13.5 12.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function ProductsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<rect
+				x="2.5"
+				y="3.5"
+				width="11"
+				height="9"
+				rx="1.4"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M2.5 6.5H13.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+			/>
+			<path
+				d="M5.5 9H8"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function DocsIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M4 2.5H11.5C12.0523 2.5 12.5 2.94772 12.5 3.5V12.5C12.5 13.0523 12.0523 13.5 11.5 13.5H4.5C3.94772 13.5 3.5 13.0523 3.5 12.5V3.5"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M6 5.5H10.5M6 8H10.5M6 10.5H9"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
+function CollapseIcon({
+	className,
+	collapsed,
+}: {
+	className?: string;
+	collapsed: boolean;
+}) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d={collapsed ? "M6 4L10 8L6 12" : "M10 4L6 8L10 12"}
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+const TOP_NAV_ITEMS: NavItem[] = [
+	{ label: "My Metrics", href: "/metrics", icon: MetricsIcon, view: "metrics" },
+	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
+	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
+];
+
+const STORE_ITEMS: NavItem[] = [
+	{ label: "Customers", href: "/customers", icon: CustomersIcon, view: "customers" },
+	{ label: "Products", href: "/products", icon: ProductsIcon, view: "products" },
+];
+
+const INBOX_ITEMS: NavItem[] = [
+	{ label: "Email", href: "/email", icon: EmailIcon, view: "email" },
+];
+
+const ORDER_UPDATES_VIEW = "order-updates" as const;
+
+const BOTTOM_NAV_ITEMS: NavItem[] = [
+	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
+	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
+	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },
+];
+
+const STORE_VIEWS = new Set(
+	STORE_ITEMS.map((item) => item.view).filter(
+		(view): view is SidebarView => Boolean(view),
+	),
+);
+
+type SidebarProps = {
+	activeView?: SidebarView | null;
+	activeSavedViewId?: string | null;
+	openTicketCount?: number;
+	viewCounts?: BuiltinViewCounts;
+	assignees?: TicketAssignee[];
+};
+
+function TicketSearchFallback({ collapsed }: { collapsed: boolean }) {
+	if (collapsed) return <div className="h-9" />;
+	return <div className="mb-1.5 h-8 rounded-lg border border-zinc-200 bg-surface" />;
+}
+
+function TicketSearch({
+	collapsed,
+	onExpand,
+	onNavigate,
+}: {
+	collapsed: boolean;
+	onExpand: () => void;
+	onNavigate?: () => void;
+}) {
+	const router = useRouter();
+	const searchParams = useSearchParams();
+	const query = searchParams.get("q") ?? "";
+	const [value, setValue] = useState(query);
+	const [focusOnExpand, setFocusOnExpand] = useState(false);
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		setValue(query);
+	}, [query]);
+
+	useEffect(() => {
+		if (!collapsed && focusOnExpand) {
+			inputRef.current?.focus();
+			setFocusOnExpand(false);
+		}
+	}, [collapsed, focusOnExpand]);
+
+	function goToSearch(next: string) {
+		onNavigate?.();
+		if (!next) {
+			if (query) router.push("/main");
+			return;
+		}
+		if (next === query) return;
+		const params = new URLSearchParams();
+		params.set("q", next);
+		router.push(`/main?${params.toString()}`);
+	}
+
+	if (collapsed) {
+		return (
+			<button
+				type="button"
+				title={query ? `Search tickets (${query})` : "Search tickets"}
+				aria-label={query ? `Search tickets, ${query}` : "Search tickets"}
+				onClick={() => {
+					onExpand();
+					setFocusOnExpand(true);
+				}}
+				className={`flex w-full items-center justify-center rounded-lg py-2 transition-colors ${
+					query
+						? "bg-surface text-foreground"
+						: "text-foreground hover:bg-surface/60"
+				}`}>
+				<SearchIcon className="h-4 w-4" />
+			</button>
+		);
+	}
+
+	return (
+		<form
+			className="mb-1.5"
+			onSubmit={(event) => {
+				event.preventDefault();
+				goToSearch(value.trim());
+			}}>
+			<label className="relative block">
+				<span className="sr-only">
+					Search tickets by id, email, or Shopify order number
+				</span>
+				<SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+				<input
+					ref={inputRef}
+					type="search"
+					value={value}
+					onChange={(event) => setValue(event.target.value)}
+					placeholder="ID, email, or order"
+					autoComplete="off"
+					spellCheck={false}
+					enterKeyHint="search"
+					title="Search by ticket ID, email, or Shopify order number"
+					className={`w-full rounded-md border border-zinc-200 bg-surface py-1.5 pl-8 text-[13px] text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400 [&::-webkit-search-cancel-button]:hidden ${
+						value ? "pr-7" : "pr-2.5"
+					}`}
+				/>
+				{value ? (
+					<button
+						type="button"
+						aria-label="Clear ticket search"
+						onClick={() => {
+							setValue("");
+							goToSearch("");
+						}}
+						className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-zinc-400 hover:text-foreground">
+						<CloseIcon className="h-3 w-3" />
+					</button>
+				) : null}
+			</label>
+		</form>
+	);
+}
+
+export function SidebarClient({
+	activeView = "open",
+	activeSavedViewId = null,
+	openTicketCount = 0,
+	viewCounts,
+	assignees = [],
+}: SidebarProps) {
+	const [collapsed, setCollapsed] = useState(false);
+	const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+	const [dragWidth, setDragWidth] = useState<number | null>(null);
+	const [dragging, setDragging] = useState(false);
+	const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+	const [mobileOpen, setMobileOpen] = useState(false);
+	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
+	const inboxActive = activeView === "email";
+	const orderUpdatesActive = activeView === ORDER_UPDATES_VIEW;
+	const [storeOpen, setStoreOpen] = useState(storeActive);
+	const [inboxOpen, setInboxOpen] = useState(true);
+	const [orderUpdatesOpen, setOrderUpdatesOpen] = useState(true);
+	const orderUpdatesCount = viewCounts?.orderUpdates ?? 0;
+	const orderUpdatesItems: NavItem[] = [
+		{
+			label: "Order updates",
+			href: `/main?view=${ORDER_UPDATES_VIEW}`,
+			icon: DamagedOrderIcon,
+			view: ORDER_UPDATES_VIEW,
+			badge: orderUpdatesCount,
+		},
+	];
+	const renderedWidth =
+		dragWidth ??
+		(collapsed && !mobileOpen ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth);
+	const compact = !mobileOpen && renderedWidth < SIDEBAR_MIN_WIDTH;
+
+	useEffect(() => {
+		const html = document.documentElement;
+		const body = document.body;
+		const previousHtmlOverflow = html.style.overflow;
+		const previousBodyOverflow = body.style.overflow;
+		html.style.overflow = "hidden";
+		body.style.overflow = "hidden";
+		return () => {
+			html.style.overflow = previousHtmlOverflow;
+			body.style.overflow = previousBodyOverflow;
+		};
+	}, []);
+
+	useEffect(() => {
+		function onOpen() {
+			setMobileOpen(true);
+		}
+		window.addEventListener("nooly:open-sidebar", onOpen);
+		return () => window.removeEventListener("nooly:open-sidebar", onOpen);
+	}, []);
+
+	useEffect(() => {
+		if (!mobileOpen) return;
+		function onKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") setMobileOpen(false);
+		}
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [mobileOpen]);
+
+	useEffect(() => {
+		try {
+			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
+			setSidebarWidth(readStoredSidebarWidth());
+			const storedStore = localStorage.getItem(STORE_OPEN_KEY);
+			if (storedStore === "false" && !storeActive) {
+				setStoreOpen(false);
+			} else if (storedStore === "true" || storeActive) {
+				setStoreOpen(true);
+			}
+			const storedInbox = localStorage.getItem(INBOX_OPEN_KEY);
+			if (storedInbox === "false" && !inboxActive) {
+				setInboxOpen(false);
+			} else if (storedInbox === "true" || inboxActive) {
+				setInboxOpen(true);
+			}
+			const storedOrderUpdates = localStorage.getItem(ORDER_UPDATES_OPEN_KEY);
+			if (storedOrderUpdates === "false" && !orderUpdatesActive) {
+				setOrderUpdatesOpen(false);
+			} else if (storedOrderUpdates === "true" || orderUpdatesActive) {
+				setOrderUpdatesOpen(true);
+			}
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+	}, [storeActive, inboxActive, orderUpdatesActive]);
+
+	function expandSidebar() {
+		setCollapsed(false);
+		try {
+			localStorage.setItem(SIDEBAR_COLLAPSED_KEY, "false");
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+	}
+
+	function toggleCollapsed() {
+		setCollapsed((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleStore() {
+		setStoreOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(STORE_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleInbox() {
+		setInboxOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(INBOX_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleOrderUpdates() {
+		setOrderUpdatesOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(ORDER_UPDATES_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function closeMobile() {
+		setMobileOpen(false);
+	}
+
+	function persistCollapsed(next: boolean) {
+		try {
+			localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+	}
+
+	function persistWidth(next: number) {
+		const clamped = clampSidebarWidth(next);
+		setSidebarWidth(clamped);
+		try {
+			localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
+		return clamped;
+	}
+
+	function handleResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+		event.preventDefault();
+		dragRef.current = { startX: event.clientX, startWidth: renderedWidth };
+		setDragging(true);
+		setDragWidth(renderedWidth);
+		event.currentTarget.setPointerCapture(event.pointerId);
+		document.body.style.cursor = "ew-resize";
+		document.body.style.userSelect = "none";
+	}
+
+	function handleResizePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+		if (!dragRef.current) return;
+		const raw =
+			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
+		const next = Math.min(
+			SIDEBAR_MAX_WIDTH,
+			Math.max(SIDEBAR_COLLAPSED_WIDTH, raw),
+		);
+		setDragWidth(next);
+	}
+
+	function finishResize(event: ReactPointerEvent<HTMLDivElement>) {
+		if (!dragRef.current) return;
+		const raw =
+			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
+		const next = Math.min(
+			SIDEBAR_MAX_WIDTH,
+			Math.max(SIDEBAR_COLLAPSED_WIDTH, raw),
+		);
+		dragRef.current = null;
+		setDragging(false);
+		setDragWidth(null);
+		if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+			event.currentTarget.releasePointerCapture(event.pointerId);
+		}
+		document.body.style.cursor = "";
+		document.body.style.userSelect = "";
+		if (next < SIDEBAR_MIN_WIDTH) {
+			setCollapsed(true);
+			persistCollapsed(true);
+			return;
+		}
+		setCollapsed(false);
+		persistCollapsed(false);
+		persistWidth(next);
+	}
+
+	function handleResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+		if (event.key === "ArrowRight") {
+			event.preventDefault();
+			setCollapsed(false);
+			persistCollapsed(false);
+			persistWidth(renderedWidth + 16);
+		}
+		if (event.key === "ArrowLeft") {
+			event.preventDefault();
+			const next = renderedWidth - 16;
+			if (next < SIDEBAR_MIN_WIDTH) {
+				setCollapsed(true);
+				persistCollapsed(true);
+				return;
+			}
+			persistWidth(next);
+		}
+	}
+
+	function handleResizeDoubleClick() {
+		setCollapsed(false);
+		persistCollapsed(false);
+		persistWidth(SIDEBAR_DEFAULT_WIDTH);
+	}
+
+	return (
+		<>
+		{mobileOpen && (
+			<button
+				type="button"
+				aria-label="Close menu"
+				className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+				onClick={closeMobile}
+			/>
+		)}
+		<aside
+			style={{ "--sidebar-width": `${renderedWidth}px` } as CSSProperties}
+			className={`relative flex h-full shrink-0 flex-col bg-surface-muted max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-56 max-lg:transition-transform max-lg:duration-200 lg:z-20 lg:w-[var(--sidebar-width)] ${
+				dragging ? "" : "lg:transition-[width] lg:duration-200"
+			} ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
+			<div
+				className={`flex py-4 ${
+					compact
+						? "flex-col items-center gap-1 px-2"
+						: "items-center gap-2 px-4"
+				}`}>
+				<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-bold text-white">
+					N
+				</span>
+				<button
+					type="button"
+					onClick={toggleCollapsed}
+					aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+					title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+					className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-surface/60 lg:flex">
+					<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
+				</button>
+				{!compact && (
+					<span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+						Nooly Support
+					</span>
+				)}
+				<button
+					type="button"
+					onClick={closeMobile}
+					aria-label="Close menu"
+					className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-surface/60 lg:hidden">
+					<CloseIcon className="h-4 w-4" />
+				</button>
+			</div>
+
+			<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
+				<Suspense fallback={<TicketSearchFallback collapsed={compact} />}>
+					<TicketSearch
+						collapsed={compact}
+						onExpand={expandSidebar}
+						onNavigate={closeMobile}
+					/>
+				</Suspense>
+				{TOP_NAV_ITEMS.map((item) => (
+					<NavLink
+						key={item.label}
+						item={item}
+						activeView={activeView}
+						collapsed={compact}
+						onNavigate={closeMobile}
+					/>
+				))}
+
+				<SidebarViews
+					collapsed={compact}
+					activeView={activeView}
+					activeSavedViewId={activeSavedViewId}
+					counts={
+						viewCounts ?? {
+							open: openTicketCount,
+							snoozed: 0,
+							closed: 0,
+							orderUpdates: 0,
+						}
+					}
+					assignees={assignees}
+					onNavigate={closeMobile}
+				/>
+
+				<SidebarFolder
+					label="Tools"
+					listId="sidebar-order-updates-list"
+					open={orderUpdatesOpen}
+					onToggle={toggleOrderUpdates}
+					items={orderUpdatesItems}
+					activeView={activeView}
+					collapsed={compact}
+					onNavigate={closeMobile}
+				/>
+
+				<SidebarFolder
+					label="Store"
+					listId="sidebar-store-list"
+					open={storeOpen}
+					onToggle={toggleStore}
+					items={STORE_ITEMS}
+					activeView={activeView}
+					collapsed={compact}
+					onNavigate={closeMobile}
+				/>
+				<SidebarFolder
+					label="Inbox"
+					listId="sidebar-inbox-list"
+					open={inboxOpen}
+					onToggle={toggleInbox}
+					items={INBOX_ITEMS}
+					activeView={activeView}
+					collapsed={compact}
+					onNavigate={closeMobile}
+				/>
+
+				<div className="mt-1">
+					{BOTTOM_NAV_ITEMS.map((item) => (
+						<NavLink
+							key={item.label}
+							item={item}
+							activeView={activeView}
+							collapsed={compact}
+							onNavigate={closeMobile}
+						/>
+					))}
+				</div>
+
+				<div className="mt-auto">
+					<ThemeToggle collapsed={compact} />
+				</div>
+			</nav>
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="Resize sidebar"
+				aria-valuemin={SIDEBAR_COLLAPSED_WIDTH}
+				aria-valuemax={SIDEBAR_MAX_WIDTH}
+				aria-valuenow={Math.round(renderedWidth)}
+				tabIndex={0}
+				onPointerDown={handleResizePointerDown}
+				onPointerMove={handleResizePointerMove}
+				onPointerUp={finishResize}
+				onPointerCancel={finishResize}
+				onDoubleClick={handleResizeDoubleClick}
+				onKeyDown={handleResizeKeyDown}
+				title="Drag to resize"
+				className={`group absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-ew-resize touch-none lg:block ${
+					dragging ? "bg-zinc-300/80" : "hover:bg-zinc-300/70"
+				}`}>
+				<span
+					className={`pointer-events-none absolute left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+						dragging ? "bg-zinc-500" : "bg-transparent group-hover:bg-zinc-400"
+					}`}
+				/>
+			</div>
+		</aside>
+		</>
+	);
+}
+
+function SidebarFolder({
+	label,
+	listId,
+	open,
+	onToggle,
+	items,
+	activeView,
+	collapsed,
+	onNavigate,
+}: {
+	label: string;
+	listId: string;
+	open: boolean;
+	onToggle: () => void;
+	items: NavItem[];
+	activeView: SidebarView | null;
+	collapsed: boolean;
+	onNavigate?: () => void;
+}) {
+	if (collapsed) {
+		return (
+			<div className="mt-1 flex flex-col gap-0.5">
+				{items.map((item) => (
+					<FolderLink
+						key={item.label}
+						item={item}
+						active={item.view === activeView}
+						collapsed
+						onNavigate={onNavigate}
+					/>
+				))}
+			</div>
+		);
+	}
+
+	return (
+		<div className="group/folder mt-3">
+			<div className="flex items-center rounded-md transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.05]">
+				<button
+					type="button"
+					onClick={onToggle}
+					aria-expanded={open}
+					aria-controls={listId}
+					className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-[5px] text-left">
+					<SectionCaret open={open} className="h-3 w-3 text-zinc-400" />
+					<span className="truncate text-[13px] font-semibold text-zinc-500 transition-colors group-hover/folder:text-zinc-700 dark:group-hover/folder:text-zinc-300">
+						{label}
+					</span>
+				</button>
+			</div>
+			<div
+				className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+					open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+				}`}>
+				<div className="overflow-hidden">
+					<div
+						id={listId}
+						role="group"
+						aria-label={label}
+						inert={open ? undefined : true}
+						className="flex flex-col gap-px py-0.5">
+						{items.map((item) => (
+							<FolderLink
+								key={item.label}
+								item={item}
+								active={item.view === activeView}
+								onNavigate={onNavigate}
+							/>
+						))}
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function FolderLink({
+	item,
+	active,
+	collapsed = false,
+	onNavigate,
+}: {
+	item: NavItem;
+	active: boolean;
+	collapsed?: boolean;
+	onNavigate?: () => void;
+}) {
+	const Icon = item.icon;
+	const badgeCount = item.badge ?? 0;
+	const showBadge = badgeCount > 0;
+	const title = collapsed
+		? showBadge
+			? `${item.label} (${badgeCount})`
+			: item.label
+		: undefined;
+
+	return (
+		<Link
+			href={item.href}
+			onClick={onNavigate}
+			title={title}
+			aria-label={
+				showBadge ? `${item.label}, ${badgeCount}` : undefined
+			}
+			className={`flex items-center rounded-md text-[13px] font-medium transition-colors ${
+				collapsed
+					? "relative justify-center px-0 py-2"
+					: "gap-2 py-[5px] pl-[22px] pr-2"
+			} ${
+				active
+					? "bg-surface text-foreground"
+					: "text-foreground/90 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+			}`}>
+			<span className="relative shrink-0 text-zinc-500">
+				<Icon className="h-4 w-4" />
+				{collapsed && showBadge && (
+					<OpenCountBadge count={badgeCount} compact />
+				)}
+			</span>
+			{!collapsed && (
+				<>
+					<span className="min-w-0 flex-1 truncate">{item.label}</span>
+					{showBadge && <OpenCountBadge count={badgeCount} />}
+				</>
+			)}
+		</Link>
+	);
+}
+
+function SectionCaret({
+	open,
+	className,
+}: {
+	open: boolean;
+	className?: string;
+}) {
+	return (
+		<svg
+			viewBox="0 0 16 16"
+			fill="none"
+			aria-hidden
+			className={`${className ?? ""} origin-center transition-transform duration-200 ease-out ${
+				open ? "rotate-0" : "-rotate-90"
+			}`}>
+			<path
+				d="M3.5 6L8 10.5L12.5 6"
+				stroke="currentColor"
+				strokeWidth="1.6"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+function NavLink({
+	item,
+	activeView,
+	collapsed,
+	badge,
+	badgeTone = "gold",
+	badgeNoun = "open",
+	onNavigate,
+}: {
+	item: NavItem;
+	activeView: SidebarView | null;
+	collapsed: boolean;
+	badge?: number;
+	badgeTone?: "gold" | "purple";
+	badgeNoun?: "open" | "new";
+	onNavigate?: () => void;
+}) {
+	const isActive = item.view === activeView;
+	const Icon = item.icon;
+	const badgeCount = badge ?? 0;
+	const showBadge = badgeCount > 0;
+	const title = collapsed
+		? showBadge
+			? `${item.label} (${badgeCount} ${badgeNoun})`
+			: item.label
+		: undefined;
+
+	return (
+		<Link
+			href={item.href}
+			onClick={onNavigate}
+			title={title}
+			aria-label={
+				showBadge ? `${item.label}, ${badgeCount} ${badgeNoun}` : undefined
+			}
+			className={`flex items-center rounded-md text-[13px] font-medium transition-colors ${
+				collapsed
+					? "relative justify-center px-0 py-2"
+					: "gap-2 py-[5px] pl-[22px] pr-2"
+			} ${
+				isActive
+					? "bg-surface text-foreground"
+					: "text-foreground/90 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+			}`}>
+			<span className="relative shrink-0 text-zinc-500">
+				<Icon className="h-4 w-4" />
+				{collapsed && showBadge && (
+					<OpenCountBadge count={badgeCount} compact tone={badgeTone} />
+				)}
+			</span>
+			{!collapsed && (
+				<>
+					<span className="min-w-0 flex-1 truncate">{item.label}</span>
+					{showBadge && (
+						<OpenCountBadge count={badgeCount} tone={badgeTone} />
+					)}
+				</>
+			)}
+		</Link>
+	);
+}
+
+function OpenCountBadge({
+	count,
+	compact = false,
+	tone = "gold",
+}: {
+	count: number;
+	compact?: boolean;
+	tone?: "gold" | "purple";
+}) {
+	const label = count > 99 ? "99+" : String(count);
+	const toneClass =
+		tone === "purple"
+			? "bg-violet-200 text-violet-900"
+			: "bg-accent-soft text-accent";
+
+	return (
+		<span
+			aria-hidden
+			className={
+				compact
+					? `absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full ${toneClass} px-1 text-[9px] font-bold leading-none`
+					: `shrink-0 rounded-full ${toneClass} px-1.5 py-0.5 text-[11px] font-bold leading-none`
+			}>
+			{label}
+		</span>
+	);
+}
+

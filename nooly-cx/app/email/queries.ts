@@ -2,7 +2,7 @@ import { and, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { emails, replies, tickets } from "@/db/schema";
-import { getLatestMessage } from "@/app/ticket-queue/format";
+import { getLatestMessage } from "@/app/ticket-queue/_shared/format";
 import {
 	customerIdentityForEmail,
 	isShopifyContactMailer,
@@ -14,8 +14,8 @@ import { createTtlCache } from "@/lib/ttl-cache";
 import { findCustomerByEmail } from "@/lib/shopify/customers";
 import { findOrdersByEmail, type ShopifyOrder } from "@/lib/shopify/orders";
 import { orderDisplayTotal } from "@/lib/shopify/order-display-total";
-import { shopifyAdminOrderUrl } from "@/app/ticket-queue/shopify-order";
-import { formatCurrency, formatShopifyStatus } from "@/app/ticket-queue/format";
+import { shopifyAdminOrderUrl } from "@/app/ticket-queue/_shared/shopify-order";
+import { formatCurrency, formatShopifyStatus } from "@/app/ticket-queue/_shared/format";
 import { splitEmailBodies } from "./sanitize-html";
 import type {
 	ClassificationStatus,

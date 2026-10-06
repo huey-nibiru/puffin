@@ -4,7 +4,7 @@ import {
 	type ProductListDirection,
 	type ProductListSort,
 } from "@/lib/shopify/products";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { ProductsTable } from "./products-table";
 
 type ProductsPageProps = {

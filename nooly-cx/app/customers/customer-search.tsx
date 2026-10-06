@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SearchIcon } from "@/app/ticket-queue/icons";
+import { SearchIcon } from "@/app/ticket-queue/_shared/icons";
 import type {
 	CustomerListDirection,
 	CustomerListSort,

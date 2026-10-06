@@ -57,11 +57,22 @@ function Frame({
 			referrerPolicy="no-referrer"
 			srcDoc={documentFor(html, loadImages)}
 			className="w-full border-0"
-			style={{ height: 120 }}
+			style={{ height: 80 }}
 			onLoad={(event) => {
 				const frame = event.currentTarget;
-				const height = frame.contentDocument?.documentElement.scrollHeight;
-				if (height) frame.style.height = `${Math.min(height, 8000)}px`;
+				const doc = frame.contentDocument;
+				if (!doc) return;
+				const resize = () => {
+					const height = Math.max(
+						doc.documentElement?.scrollHeight ?? 0,
+						doc.body?.scrollHeight ?? 0,
+					);
+					if (height > 0) frame.style.height = `${Math.min(height + 4, 8000)}px`;
+				};
+				resize();
+				// Images / web fonts can change height after the first paint.
+				requestAnimationFrame(resize);
+				window.setTimeout(resize, 100);
 			}}
 		/>
 	);

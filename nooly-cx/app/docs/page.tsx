@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { auth } from "@/lib/auth";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { MarkdownDocument } from "./markdown";
 
 export default async function DocsPage() {

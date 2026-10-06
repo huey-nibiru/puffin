@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SearchIcon } from "@/app/ticket-queue/icons";
+import { SearchIcon } from "@/app/ticket-queue/_shared/icons";
 import { CLASSIFICATION_STATUSES } from "./types";
 import { STATUS_LABELS, inboxHref } from "./params";
 import type { InboxParams } from "./types";

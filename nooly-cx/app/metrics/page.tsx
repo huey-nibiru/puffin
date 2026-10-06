@@ -2,11 +2,11 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import {
 	formatCurrency,
 	formatHandleMinutes,
-} from "@/app/ticket-queue/format";
+} from "@/app/ticket-queue/_shared/format";
 
 export default async function MetricsPage() {
 	const session = await auth();

@@ -21,6 +21,15 @@ interface PromoteOptions {
 	priority?: "low" | "normal" | "high" | "urgent";
 	aiSummary?: string | null;
 	aiCategoryConfidence?: number | null;
+	/** Override customer when the From address is a store/Flow notifier. */
+	customerEmail?: string | null;
+	customerName?: string | null;
+	orderId?: string | null;
+	orderMatchConfidence?: number | null;
+	message?: string | null;
+	/** Link to an existing ticket (e.g. prior damaged-order alert for same order). */
+	existingTicketId?: string | null;
+	source?: string;
 }
 
 /**
@@ -49,7 +58,26 @@ export async function promoteEmailToTicket(
 
 		if (!email) throw new Error(`Email ${emailId} not found`);
 
-		const customer = customerIdentityForEmail(email);
+		const identity = customerIdentityForEmail(email);
+		const customer = {
+			email: options.customerEmail?.trim().toLowerCase() || identity.email,
+			name:
+				options.customerName !== undefined
+					? options.customerName?.trim() || null
+					: identity.name,
+		};
+		const orderId =
+			options.orderId !== undefined
+				? options.orderId
+				: email.candidateOrderId;
+		const orderMatchConfidence =
+			options.orderMatchConfidence !== undefined
+				? options.orderMatchConfidence?.toFixed(3) ?? null
+				: email.orderMatchConfidence;
+		const message =
+			options.message !== undefined
+				? options.message
+				: emailBodyForTriage(email.bodyText, email.bodyHtml) || null;
 
 		if (email.ticketId) {
 			const [existing] = await tx
@@ -68,6 +96,34 @@ export async function promoteEmailToTicket(
 						})
 						.where(eq(emails.id, emailId));
 				}
+				return {
+					ticket,
+					gmailMessageId: email.gmailMessageId,
+					gmailThreadId: email.gmailThreadId,
+				};
+			}
+		}
+
+		if (options.existingTicketId) {
+			const [existingTicket] = await tx
+				.select()
+				.from(tickets)
+				.where(eq(tickets.id, options.existingTicketId))
+				.limit(1);
+			if (existingTicket) {
+				const ticket = await applyContactFormCustomer(tx, existingTicket, customer);
+				await tx
+					.update(emails)
+					.set({
+						ticketId: ticket.id,
+						classificationStatus: "linked_to_ticket",
+						updatedAt: new Date(),
+					})
+					.where(eq(emails.id, emailId));
+				await tx
+					.update(attachments)
+					.set({ ticketId: ticket.id })
+					.where(eq(attachments.emailId, emailId));
 				return {
 					ticket,
 					gmailMessageId: email.gmailMessageId,
@@ -122,11 +178,11 @@ export async function promoteEmailToTicket(
 					gmailThreadId: email.gmailThreadId,
 					customerEmail: customer.email,
 					customerName: customer.name,
-					message: emailBodyForTriage(email.bodyText, email.bodyHtml) || null,
+					message,
 					category: (options.category ?? null) as Ticket["category"],
 					priority: options.priority ?? "normal",
-					orderId: email.candidateOrderId,
-					orderMatchConfidence: email.orderMatchConfidence,
+					orderId,
+					orderMatchConfidence,
 					aiSummary: options.aiSummary ?? null,
 					aiCategoryConfidence: options.aiCategoryConfidence?.toFixed(3),
 					openedAt: email.receivedAt,
@@ -139,7 +195,7 @@ export async function promoteEmailToTicket(
 				event: "ticket.created",
 				actorType: "system",
 				metadata: {
-					source: "email_triage",
+					source: options.source ?? "email_triage",
 					originatingEmailId: email.id,
 				},
 			});

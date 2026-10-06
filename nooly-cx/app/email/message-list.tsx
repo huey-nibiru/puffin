@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatWaitingSince } from "@/app/ticket-queue/format";
+import { formatWaitingSince } from "@/app/ticket-queue/_shared/format";
 import { STATUS_LABELS, inboxHref } from "./params";
 import type { InboxPage, InboxParams } from "./types";
 

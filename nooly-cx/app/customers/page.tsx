@@ -4,7 +4,7 @@ import {
 	type CustomerListDirection,
 	type CustomerListSort,
 } from "@/lib/shopify/customers";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/sidebar";
+import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { CustomerSearch } from "./customer-search";
 import { CustomersTable } from "./customers-table";
 

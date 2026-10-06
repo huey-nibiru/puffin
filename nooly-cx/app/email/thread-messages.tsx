@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatReceivedAt } from "@/app/ticket-queue/format";
+import { formatReceivedAt } from "@/app/ticket-queue/_shared/format";
 import { MessageBody } from "./message-body";
 import type { ThreadMessage } from "./types";
 
@@ -79,8 +79,15 @@ function MessageCard({ message, showSubject }: { message: ThreadMessage; showSub
 	);
 }
 
-export function ThreadMessages({ messages }: { messages: ThreadMessage[] }) {
-	const [expanded, setExpanded] = useState(false);
+export function ThreadMessages({
+	messages,
+	defaultExpanded = true,
+}: {
+	messages: ThreadMessage[];
+	/** When false, hide all but the latest message until expanded. Default shows the full thread. */
+	defaultExpanded?: boolean;
+}) {
+	const [expanded, setExpanded] = useState(defaultExpanded);
 	const collapse = !expanded && messages.length > 2;
 	const hidden = collapse ? messages.slice(0, -1) : [];
 	const visible = collapse ? messages.slice(-1) : messages;

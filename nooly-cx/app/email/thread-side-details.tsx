@@ -1,14 +1,14 @@
 import { Suspense } from "react";
 import { auth } from "@/lib/auth";
-import { canEditTicket } from "@/app/ticket-queue/can-edit-ticket";
-import { EmailDetailPanel } from "@/app/ticket-queue/email-detail-panel";
+import { canEditTicket } from "@/app/ticket-queue/_shared/can-edit-ticket";
+import { EmailDetailPanel } from "@/app/ticket-queue/detail/email-detail-panel";
 import {
 	getQueueStaff,
 	getTicketDetail,
 	getTicketThread,
-} from "@/app/ticket-queue/queries";
-import type { ShopifyOrderListItem } from "@/app/ticket-queue/shopify-orders-panel";
-import { TicketDetailPanel } from "@/app/ticket-queue/ticket-detail-panel";
+} from "@/app/ticket-queue/queue/queries";
+import type { ShopifyOrderListItem } from "@/app/ticket-queue/action-cards/shopify-orders-panel";
+import { TicketDetailPanel } from "@/app/ticket-queue/detail/ticket-detail-panel";
 import type { CustomerPanel, EmailThread } from "./types";
 
 export function ThreadSideDetails({

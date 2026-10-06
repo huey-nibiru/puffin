@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatShortDate } from "@/app/ticket-queue/format";
+import { formatShortDate } from "@/app/ticket-queue/_shared/format";
 import type { CustomerPanel } from "./types";
 
 export function CustomerPanelView({

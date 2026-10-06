@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/sidebar";
+import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { EmailInbox } from "./inbox";
 import { parseInboxSearchParams } from "./params";
 import { loadCustomerPanel, loadInbox, loadThread } from "./queries";

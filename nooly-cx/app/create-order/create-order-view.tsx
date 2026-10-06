@@ -13,7 +13,7 @@ import {
 } from "./catalog";
 import { createOrderLink, type OrderLinkDraft } from "./create-order-link";
 import { calculateOrderTotals, formatMoney } from "./pricing";
-import { MobileMenuButton } from "@/app/ticket-queue/sidebar-client";
+import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar-client";
 
 function todayIsoDate() {
 	const now = new Date();

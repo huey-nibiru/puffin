@@ -121,17 +121,36 @@ export async function ingestGmailMessage(options: {
 async function ingestSupportOutbound(
 	parsed: ParsedInboundEmail,
 ): Promise<IngestGmailMessageResult> {
+	const ticket = await findTicketForGmailThread(parsed.gmailThreadId);
+	if (ticket?.status === "spam" || ticket?.status === "trash") {
+		return { status: "skipped" };
+	}
+
 	const [existingReply] = await db
-		.select({ id: replies.id })
+		.select({
+			id: replies.id,
+			ticketId: replies.ticketId,
+			gmailThreadId: replies.gmailThreadId,
+		})
 		.from(replies)
 		.where(eq(replies.gmailMessageId, parsed.gmailMessageId))
 		.limit(1);
 	if (existingReply) {
-		return { status: "skipped" };
-	}
-
-	const ticket = await findTicketForGmailThread(parsed.gmailThreadId);
-	if (ticket?.status === "spam" || ticket?.status === "trash") {
+		const needsLink =
+			Boolean(ticket) &&
+			(!existingReply.ticketId ||
+				existingReply.gmailThreadId !== parsed.gmailThreadId);
+		if (needsLink && ticket) {
+			await db
+				.update(replies)
+				.set({
+					ticketId: ticket.id,
+					gmailThreadId: parsed.gmailThreadId,
+					updatedAt: new Date(),
+				})
+				.where(eq(replies.id, existingReply.id));
+			return { status: "exists", emailId: existingReply.id };
+		}
 		return { status: "skipped" };
 	}
 

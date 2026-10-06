@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatCurrency } from "@/app/ticket-queue/format";
+import { formatCurrency } from "@/app/ticket-queue/_shared/format";
 import type {
 	CustomerListDirection,
 	CustomerListSort,

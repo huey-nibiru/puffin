@@ -9,13 +9,14 @@ import {
 	ACTION_TYPES,
 	isActionType,
 	type ActionType,
-} from "@/app/ticket-queue/action-types";
+} from "@/app/ticket-queue/_shared/action-types";
 import {
 	attachInboundEmailToExistingTicket,
 	findTicketForGmailThread,
 } from "@/lib/gmail/attach-to-ticket";
 import type { ShopifyOrder } from "@/lib/shopify/orders";
 import { customerIdentityForEmail } from "./contact-form";
+import { classifyDamagedOrderAlert } from "./damaged-order-alert";
 import { emailBodyForTriage } from "./email-body";
 import { findCandidateOrders } from "./find-candidate-orders";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
@@ -175,6 +176,18 @@ export async function classifyEmail(emailId: string): Promise<{
 		};
 	}
 
+	const damagedAlert = await classifyDamagedOrderAlert(email);
+	if (damagedAlert) {
+		const [final] = await db
+			.select()
+			.from(emails)
+			.where(eq(emails.id, emailId))
+			.limit(1);
+		if (!final)
+			throw new Error(`Email ${emailId} not found after damaged-order triage`);
+		return { email: final, classification: damagedAlert };
+	}
+
 	await db
 		.update(emails)
 		.set({ classificationStatus: "processing", updatedAt: new Date() })
@@ -304,6 +317,9 @@ async function runClassifier(
 					"(receipts, marketing, spam, vendor mail, autoreplies). Be conservative: if genuinely " +
 					"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
 					"rather than forcing a high-confidence answer either way.",
+				"Emails whose subject is 'Action needed: potential damaged order for #…' are Shopify Flow " +
+					"damage alerts. Treat those as support requests with category damaged_item and " +
+					"proposed_action issue_replacement. Match the order number in the subject.",
 				"When it is a support request, pick proposed_action from the playbook for that ticket type, " +
 					"then write reply_draft as the email an agent would send after approving that action. " +
 					"Use cancel_order when the customer wants the whole Shopify order cancelled (not a partial refund, replacement, or subscription). " +
