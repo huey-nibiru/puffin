@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, inArray, isNull, max, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import type { TicketViewFilter } from "./ticket-view-filters";
 import { ticketViewWhere } from "./ticket-view-query";
 import { getOrderUpdateCount } from "../order-updates/queries";
@@ -502,6 +502,24 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 		closed: closedRow[0]?.count ?? 0,
 		orderUpdates,
 	};
+});
+
+/** Ticket totals for each assignee, matching the Team queue (any status). */
+export const getAssigneeTicketCounts = cache(async (): Promise<Record<string, number>> => {
+	const rows = await db
+		.select({
+			assignedTo: tickets.assignedTo,
+			count: sql<number>`count(*)::int`,
+		})
+		.from(tickets)
+		.where(isNotNull(tickets.assignedTo))
+		.groupBy(tickets.assignedTo);
+
+	const counts: Record<string, number> = {};
+	for (const row of rows) {
+		if (row.assignedTo) counts[row.assignedTo] = row.count ?? 0;
+	}
+	return counts;
 });
 
 export const getTicketAlertSnapshot = cache(async (): Promise<TicketAlertSnapshot | null> => {

@@ -40,8 +40,35 @@ import {
 
 const VIEWS_STORAGE_KEY = "nooly-ticket-views";
 const BUILTIN_STORAGE_KEY = "nooly-ticket-view-builtins";
-const VIEWS_OPEN_KEY = "nooly-views-section-open";
+const INBOX_OPEN_KEY = "nooly-views-section-open";
+const TEAM_OPEN_KEY = "nooly-team-section-open";
 const MAX_SAVED_VIEWS = 24;
+
+const INBOX_ITEMS: {
+	id: "open" | "closed" | "snoozed" | "spam" | "trash";
+	label: string;
+	href: string;
+	icon: TicketViewIcon;
+	countKey?: "open" | "snoozed" | "closed";
+}[] = [
+	{ id: "open", label: "Open", href: "/main?view=open", icon: "open", countKey: "open" },
+	{
+		id: "closed",
+		label: "Closed",
+		href: "/main?view=closed",
+		icon: "closed",
+		countKey: "closed",
+	},
+	{
+		id: "snoozed",
+		label: "Snooze",
+		href: "/main?view=snoozed",
+		icon: "snoozed",
+		countKey: "snoozed",
+	},
+	{ id: "spam", label: "Spam", href: "/main?view=spam", icon: "spam" },
+	{ id: "trash", label: "Trash", href: "/main?view=trash", icon: "trash" },
+];
 
 const BUILTIN_IDS = ["open", "snoozed", "closed"] as const;
 type BuiltinId = (typeof BUILTIN_IDS)[number];
@@ -72,51 +99,6 @@ type ViewSave = SavedTicketView & { builtin: boolean };
 
 const EMPTY_BUILTIN_STATE: BuiltinState = { hidden: [], overrides: {} };
 
-const BUILTIN_VIEWS: {
-	id: BuiltinId;
-	label: string;
-	href: string;
-	icon: TicketViewIcon;
-	filter: TicketViewFilter;
-}[] = [
-	{
-		id: "open",
-		label: "Open tickets",
-		href: "/main?view=open",
-		icon: "open",
-		filter: {
-			assigned_to: "unassigned",
-			priority: "any",
-			status: "open",
-			category: "any",
-		},
-	},
-	{
-		id: "snoozed",
-		label: "Snoozed",
-		href: "/main?view=snoozed",
-		icon: "snoozed",
-		filter: {
-			assigned_to: "any",
-			priority: "any",
-			status: "snoozed",
-			category: "any",
-		},
-	},
-	{
-		id: "closed",
-		label: "Closed tickets",
-		href: "/main?view=closed",
-		icon: "closed",
-		filter: {
-			assigned_to: "any",
-			priority: "any",
-			status: "closed",
-			category: "any",
-		},
-	},
-];
-
 export type BuiltinViewCounts = {
 	open: number;
 	snoozed: number;
@@ -130,6 +112,7 @@ type SidebarViewsProps = {
 	activeSavedViewId?: string | null;
 	counts: BuiltinViewCounts;
 	assignees: TicketAssignee[];
+	assigneeCounts?: Record<string, number>;
 	onNavigate?: () => void;
 };
 
@@ -230,12 +213,14 @@ export function SidebarViews({
 	activeSavedViewId = null,
 	counts,
 	assignees,
+	assigneeCounts = {},
 	onNavigate,
 }: SidebarViewsProps) {
 	const router = useRouter();
-	const [expanded, setExpanded] = useState(true);
+	const [inboxOpen, setInboxOpen] = useState(true);
+	const [teamOpen, setTeamOpen] = useState(true);
 	const [customViews, setCustomViews] = useState<SavedTicketView[]>([]);
-	const [builtinState, setBuiltinState] = useState<BuiltinState>(EMPTY_BUILTIN_STATE);
+	const [, setBuiltinState] = useState<BuiltinState>(EMPTY_BUILTIN_STATE);
 	const [editor, setEditor] = useState<EditorState | null>(null);
 	const [ready, setReady] = useState(false);
 
@@ -245,7 +230,8 @@ export function SidebarViews({
 		setCustomViews(stored);
 		setBuiltinState(storedBuiltins);
 		try {
-			if (localStorage.getItem(VIEWS_OPEN_KEY) === "false") setExpanded(false);
+			if (localStorage.getItem(INBOX_OPEN_KEY) === "false") setInboxOpen(false);
+			if (localStorage.getItem(TEAM_OPEN_KEY) === "false") setTeamOpen(false);
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
@@ -292,16 +278,18 @@ export function SidebarViews({
 		};
 	}, []);
 
-	function toggleExpanded() {
-		setExpanded((prev) => {
-			const next = !prev;
-			try {
-				localStorage.setItem(VIEWS_OPEN_KEY, String(next));
-			} catch {
-				// Ignore storage access errors (private browsing, etc).
-			}
-			return next;
-		});
+	function toggleSection(
+		current: boolean,
+		setOpen: (value: boolean) => void,
+		storageKey: string,
+	) {
+		const next = !current;
+		setOpen(next);
+		try {
+			localStorage.setItem(storageKey, String(next));
+		} catch {
+			// Ignore storage access errors (private browsing, etc).
+		}
 	}
 
 	function saveView(view: ViewSave) {
@@ -339,9 +327,9 @@ export function SidebarViews({
 				return next;
 			});
 		}
-		setExpanded(true);
+		setTeamOpen(true);
 		try {
-			localStorage.setItem(VIEWS_OPEN_KEY, "true");
+			localStorage.setItem(TEAM_OPEN_KEY, "true");
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
@@ -378,138 +366,99 @@ export function SidebarViews({
 		}
 	}
 
-	const builtins = BUILTIN_VIEWS.filter((item) => !builtinState.hidden.includes(item.id)).map(
-		(item) => {
-			const override = builtinState.overrides[item.id];
-			if (!override) {
-				const count = counts[item.id];
-				return {
-					...item,
-					count,
-					showCount: true,
-					active: !activeSavedViewId && activeView === item.id,
-				};
-			}
-			return {
-				id: item.id,
-				label: override.label,
-				href: hrefForSavedView({
-					id: item.id,
-					label: override.label,
-					filter: override.filter,
-				}),
-				icon: override.icon,
-				filter: override.filter,
-				count: override.count,
-				showCount: true,
-				active: activeSavedViewId === item.id,
-			};
-		},
-	);
-
 	return (
-		<div className={collapsed ? (customViews.length > 0 ? "mt-1" : "") : "mt-3"}>
+		<div className={collapsed ? "mt-1" : "mt-3"}>
 			{collapsed ? (
-				customViews.length > 0 ? (
-					<div className="flex flex-col gap-0.5">
-						{customViews.map((view) => (
+				<div className="flex flex-col gap-0.5">
+					{INBOX_ITEMS.map((item) => (
+						<ViewLink
+							key={item.id}
+							href={item.href}
+							label={item.label}
+							icon={item.icon}
+							count={item.countKey ? counts[item.countKey] : 0}
+							showCount={Boolean(item.countKey)}
+							active={!activeSavedViewId && activeView === item.id}
+							collapsed
+							onNavigate={onNavigate}
+						/>
+					))}
+				</div>
+			) : (
+				<>
+					<SidebarSection
+						label="Inbox"
+						listId="sidebar-inbox-queues"
+						expanded={inboxOpen}
+						onToggle={() => toggleSection(inboxOpen, setInboxOpen, INBOX_OPEN_KEY)}>
+						{INBOX_ITEMS.map((item) => (
 							<ViewLink
-								key={view.id}
-								href={hrefForSavedView(view)}
-								label={view.label}
-								icon={view.icon}
-								count={view.count}
-								showCount
-								active={view.id === activeSavedViewId}
-								collapsed
+								key={item.id}
+								href={item.href}
+								label={item.label}
+								icon={item.icon}
+								count={item.countKey ? counts[item.countKey] : 0}
+								showCount={Boolean(item.countKey)}
+								active={!activeSavedViewId && activeView === item.id}
 								onNavigate={onNavigate}
 							/>
 						))}
-					</div>
-				) : null
-			) : (
-				<div className="group/views">
-					<div className="flex items-center gap-0.5 rounded-md pr-1 slack-row">
-						<button
-							type="button"
-							onClick={toggleExpanded}
-							aria-expanded={expanded}
-							aria-controls="sidebar-views-list"
-							className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-2 py-[5px] text-left">
-							<CaretIcon expanded={expanded} className="slack-section-label h-3 w-3" />
-							<span className="slack-section-label truncate text-[13px] font-bold">
-								Channels
-							</span>
-						</button>
-						<button
-							type="button"
-							aria-label="Create view"
-							title="Create view"
-							onClick={() => setEditor({ mode: "create" })}
-							className="slack-icon-btn flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px]">
-							<PlusIcon className="h-3 w-3" />
-						</button>
-					</div>
-					<div
-						className={`grid transition-[grid-template-rows] duration-200 ease-out ${
-							expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-						}`}>
-						<div className="overflow-hidden">
-							<div
-								id="sidebar-views-list"
-								role="group"
-								aria-label="Views"
-								inert={expanded ? undefined : true}
-								className="flex flex-col gap-px py-0.5">
-								{builtins.map((view) => (
-									<ViewLink
-										key={view.id}
-										href={view.href}
-										label={view.label}
-										icon={view.icon}
-										count={view.count}
-										showCount={view.showCount}
-										active={view.active}
-										onNavigate={onNavigate}
-										onEdit={() =>
-											setEditor({
-												mode: "edit",
-												id: view.id,
-												builtin: true,
-												name: view.label,
-												filter: view.filter,
-											})
-										}
-										onDelete={() => deleteView({ id: view.id, builtin: true })}
-									/>
-								))}
-								{ready &&
-									customViews.map((view) => (
-										<ViewLink
-											key={view.id}
-											href={hrefForSavedView(view)}
-											label={view.label}
-											icon={view.icon}
-											count={view.count}
-											showCount
-											active={view.id === activeSavedViewId}
-											onNavigate={onNavigate}
-											onEdit={() =>
-												setEditor({
-													mode: "edit",
-													id: view.id,
-													builtin: false,
-													name: view.label,
-													filter: view.filter,
-												})
-											}
-											onDelete={() => deleteView({ id: view.id, builtin: false })}
-										/>
-									))}
-							</div>
-						</div>
-					</div>
-				</div>
+					</SidebarSection>
+					<SidebarSection
+						label="Team"
+						listId="sidebar-team-queues"
+						expanded={teamOpen}
+						onToggle={() => toggleSection(teamOpen, setTeamOpen, TEAM_OPEN_KEY)}
+						onCreate={() => setEditor({ mode: "create" })}>
+						{assignees.map((user) => {
+							const label = formatAssigneeName(user);
+							return (
+								<ViewLink
+									key={user.id}
+									href={hrefForSavedView({
+										id: user.id,
+										label,
+										filter: {
+											assigned_to: user.id,
+											priority: "any",
+											status: "any",
+											category: "any",
+										},
+									})}
+									label={label}
+									icon="assignee"
+									count={assigneeCounts[user.id] ?? 0}
+									showCount
+									active={activeSavedViewId === user.id}
+									onNavigate={onNavigate}
+								/>
+							);
+						})}
+						{ready &&
+							customViews.map((view) => (
+								<ViewLink
+									key={view.id}
+									href={hrefForSavedView(view)}
+									label={view.label}
+									icon={view.icon}
+									count={view.count}
+									showCount
+									active={view.id === activeSavedViewId}
+									onNavigate={onNavigate}
+									onEdit={() =>
+										setEditor({
+											mode: "edit",
+											id: view.id,
+											builtin: false,
+											name: view.label,
+											filter: view.filter,
+										})
+									}
+									onDelete={() => deleteView({ id: view.id, builtin: false })}
+								/>
+							))}
+					</SidebarSection>
+				</>
 			)}
 			<CreateViewModal
 				open={editor !== null}
@@ -519,6 +468,65 @@ export function SidebarViews({
 				onClose={() => setEditor(null)}
 				onSave={saveView}
 			/>
+		</div>
+	);
+}
+
+function SidebarSection({
+	label,
+	listId,
+	expanded,
+	onToggle,
+	onCreate,
+	children,
+}: {
+	label: string;
+	listId: string;
+	expanded: boolean;
+	onToggle: () => void;
+	onCreate?: () => void;
+	children: ReactNode;
+}) {
+	return (
+		<div className="mt-3 first:mt-0">
+			<div className="flex items-center gap-0.5 rounded-md pr-1 slack-row">
+				<button
+					type="button"
+					onClick={onToggle}
+					aria-expanded={expanded}
+					aria-controls={listId}
+					className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-2 py-[5px] text-left">
+					<CaretIcon expanded={expanded} className="slack-section-label h-3 w-3" />
+					<span className="slack-section-label truncate text-[13px] font-bold">
+						{label}
+					</span>
+				</button>
+				{onCreate && (
+					<button
+						type="button"
+						aria-label="Create view"
+						title="Create view"
+						onClick={onCreate}
+						className="slack-icon-btn flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px]">
+						<PlusIcon className="h-3 w-3" />
+					</button>
+				)}
+			</div>
+			<div
+				className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+					expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+				}`}>
+				<div className="overflow-hidden">
+					<div
+						id={listId}
+						role="group"
+						aria-label={label}
+						inert={expanded ? undefined : true}
+						className="flex flex-col gap-px py-0.5">
+						{children}
+					</div>
+				</div>
+			</div>
 		</div>
 	);
 }

@@ -1,4 +1,8 @@
-import { getQueueStaff, getSidebarViewCounts } from "../queue/queries";
+import {
+	getAssigneeTicketCounts,
+	getQueueStaff,
+	getSidebarViewCounts,
+} from "../queue/queries";
 import { SidebarClient, type SidebarView } from "./sidebar-client";
 
 export { MobileMenuButton } from "./sidebar-client";
@@ -12,9 +16,10 @@ export async function Sidebar({
 	activeView = "open",
 	activeSavedViewId = null,
 }: SidebarProps) {
-	const [viewCounts, staff] = await Promise.all([
+	const [viewCounts, staff, assigneeCounts] = await Promise.all([
 		getSidebarViewCounts(),
 		getQueueStaff(),
+		getAssigneeTicketCounts(),
 	]);
 	return (
 		<SidebarClient
@@ -23,6 +28,7 @@ export async function Sidebar({
 			openTicketCount={viewCounts.open}
 			viewCounts={viewCounts}
 			assignees={staff.assignableUsers}
+			assigneeCounts={assigneeCounts}
 		/>
 	);
 }

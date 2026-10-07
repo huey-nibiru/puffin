@@ -405,6 +405,7 @@ type SidebarProps = {
 	openTicketCount?: number;
 	viewCounts?: BuiltinViewCounts;
 	assignees?: TicketAssignee[];
+	assigneeCounts?: Record<string, number>;
 };
 
 function TicketSearchFallback({ collapsed }: { collapsed: boolean }) {
@@ -525,6 +526,7 @@ export function SidebarClient({
 	openTicketCount = 0,
 	viewCounts,
 	assignees = [],
+	assigneeCounts = {},
 }: SidebarProps) {
 	const [collapsed, setCollapsed] = useState(false);
 	const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
@@ -872,19 +874,9 @@ export function SidebarClient({
 									}
 								}
 								assignees={assignees}
+								assigneeCounts={assigneeCounts}
 								onNavigate={closeMobile}
 							/>
-							{TOP_NAV_ITEMS.filter(
-								(item) => item.view === "spam" || item.view === "trash",
-							).map((item) => (
-								<NavLink
-									key={item.label}
-									item={item}
-									activeView={activeView}
-									collapsed={false}
-									onNavigate={closeMobile}
-								/>
-							))}
 							<SidebarFolder
 								label="Tools"
 								listId="sidebar-order-updates-list"
