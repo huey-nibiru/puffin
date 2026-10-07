@@ -319,7 +319,7 @@ function ThreadRow({
 				className="flex min-w-0 flex-1 gap-2 py-2.5 pr-3">
 				<span
 					aria-hidden
-					className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-[12px] font-bold text-white">
+					className="glass-avatar mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold">
 					{initial}
 				</span>
 				<span className="min-w-0 flex-1">
