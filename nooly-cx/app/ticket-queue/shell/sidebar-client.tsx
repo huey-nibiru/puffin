@@ -187,6 +187,25 @@ function SettingsIcon({ className }: { className?: string }) {
 	);
 }
 
+function MessageIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
+			<path
+				d="M3 3.25h10A1.25 1.25 0 0 1 14.25 4.5v5.75A1.25 1.25 0 0 1 13 11.5H8.4L5.25 13.6V11.5H3A1.25 1.25 0 0 1 1.75 10.25V4.5A1.25 1.25 0 0 1 3 3.25Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+			<path
+				d="M4.4 6.15h7.2M4.4 8.35h4.6"
+				stroke="currentColor"
+				strokeWidth="1.3"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 function EmailIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -388,7 +407,7 @@ const RAIL_ITEMS: {
 	icon: (props: { className?: string }) => React.ReactNode;
 }[] = [
 	{ id: "home", label: "Home", href: "/main", icon: HomeIcon },
-	{ id: "inbox", label: "Inbox", href: "/email", icon: EmailIcon },
+	{ id: "inbox", label: "Communication channels", href: "/email", icon: MessageIcon },
 	{ id: "store", label: "Store", href: "/customers", icon: ProductsIcon },
 	{ id: "more", label: "Settings", href: "/settings", icon: SettingsIcon },
 ];
