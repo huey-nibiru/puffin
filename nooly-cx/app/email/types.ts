@@ -4,6 +4,70 @@ export type InboxView = (typeof INBOX_VIEWS)[number];
 export const INBOX_SORTS = ["newest", "oldest"] as const;
 export type InboxSort = (typeof INBOX_SORTS)[number];
 
+/** Which timestamp or rank the ticket list orders by. Direction is InboxSort. */
+export const MAIL_SORT_FIELDS = [
+	"activity",
+	"message",
+	"created",
+	"priority",
+	"pending",
+] as const;
+export type MailSortField = (typeof MAIL_SORT_FIELDS)[number];
+
+export const MAIL_SORT_FIELD_LABELS: Record<MailSortField, string> = {
+	activity: "Last Activity",
+	message: "Last Message",
+	created: "Created At",
+	priority: "Priority",
+	pending: "Pending Response",
+};
+
+export const MAIL_IGNORE_REASONS = [
+	"any",
+	"order_confirmation",
+	"marketing",
+	"spam",
+	"vendor",
+	"out_of_office",
+	"duplicate",
+	"other",
+] as const;
+export type MailIgnoreReason = (typeof MAIL_IGNORE_REASONS)[number];
+
+export const MAIL_PRESENCE = ["any", "yes", "no"] as const;
+export type MailPresence = (typeof MAIL_PRESENCE)[number];
+
+/**
+ * List filters for the ticket queue. Enumerated ticket and email attributes
+ * only — primary keys and foreign keys are not filterable.
+ */
+export type MailTicketFilter = {
+	priority: "any" | "low" | "normal" | "high" | "urgent";
+	status: "any" | "open" | "snoozed" | "closed" | "spam" | "trash";
+	category:
+		| "any"
+		| "damaged_item"
+		| "refund_request"
+		| "wismo"
+		| "missing_item"
+		| "general_inquiry"
+		| "other";
+	classification: "any" | ClassificationStatus;
+	ignoreReason: MailIgnoreReason;
+	attachments: MailPresence;
+	order: MailPresence;
+};
+
+export const EMPTY_MAIL_TICKET_FILTER: MailTicketFilter = {
+	priority: "any",
+	status: "any",
+	category: "any",
+	classification: "any",
+	ignoreReason: "any",
+	attachments: "any",
+	order: "any",
+};
+
 export const CLASSIFICATION_STATUSES = [
 	"unclassified",
 	"processing",
@@ -21,6 +85,10 @@ export type InboxParams = {
 	fromDate: string;
 	toDate: string;
 	sort: InboxSort;
+	/** Ticket-queue sort column. The email inbox leaves this unset. */
+	sortBy?: MailSortField;
+	/** Ticket-queue attribute filter. The email inbox leaves this unset. */
+	ticketFilter?: MailTicketFilter;
 	page: number;
 	thread: string;
 };

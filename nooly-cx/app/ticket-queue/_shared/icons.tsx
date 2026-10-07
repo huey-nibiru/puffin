@@ -88,6 +88,33 @@ export function TagIcon({ className }: IconProps) {
 	);
 }
 
+export function SortIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
+			<path
+				d="M4.5 3.5V12.5M4.5 3.5L2.25 5.75M4.5 3.5L6.75 5.75M11.5 12.5V3.5M11.5 12.5L9.25 10.25M11.5 12.5L13.75 10.25"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
+export function FilterIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
+			<path
+				d="M2.25 3.25H13.75L9.5 8.15V12.25L6.5 13.5V8.15L2.25 3.25Z"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	);
+}
+
 export function ChevronDownIcon({ className }: IconProps) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>

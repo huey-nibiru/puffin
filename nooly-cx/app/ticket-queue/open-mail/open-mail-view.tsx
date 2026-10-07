@@ -6,7 +6,6 @@ import { STATUS_LABELS } from "@/app/email/params";
 import { loadCustomerPanel, loadInbox, loadThread } from "@/app/email/queries";
 import { ThreadSideDetails } from "@/app/email/thread-side-details";
 import type { CustomerPanel, EmailThread, InboxParams } from "@/app/email/types";
-import { ViewNav } from "@/app/email/view-nav";
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -15,6 +14,7 @@ import { canEditTicket } from "../_shared/can-edit-ticket";
 import { mailThreadScope } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
 import { OpenMailList } from "./open-mail-list";
+import { MailListControls } from "./mail-list-controls";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
 import { OpenMailRemarks } from "./open-mail-remarks";
 import { ResizableReplyPane } from "../detail/resizable-reply-pane";
@@ -74,24 +74,17 @@ export async function OpenMailView({
 		? await loadCustomerPanel(thread.customerEmail, thread.customerName)
 		: null;
 	const threadOpen = Boolean(params.thread);
-	const toHref = (current: InboxParams, patch?: Partial<InboxParams>) =>
-		mailListHref(location, current, patch);
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1">
 			<InboxListPane threadOpen={threadOpen}>
-				<div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2.5 lg:hidden">
+				<div className="relative flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-2.5">
 					<MobileMenuButton />
-					<h1 className="truncate text-sm font-semibold text-foreground">
+					<h1 className="min-w-0 truncate text-sm font-semibold text-foreground">
 						{mailTitle(location)}
 					</h1>
+					<MailListControls params={params} location={location} />
 				</div>
-				<ViewNav
-					params={params}
-					counts={inbox.counts}
-					toHref={toHref}
-					allLabel="All"
-				/>
 				<OpenMailList
 					params={{ ...params, page: 1 }}
 					inbox={inbox}

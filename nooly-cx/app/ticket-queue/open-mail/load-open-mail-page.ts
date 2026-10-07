@@ -12,7 +12,11 @@ import {
 	type ThreadListItem,
 } from "@/app/email/types";
 import { mailThreadScope, type MailScopeInput } from "./mail-scope";
-import type { MailListLocation } from "./open-mail-params";
+import {
+	parseMailSortField,
+	sanitizeMailTicketFilter,
+	type MailListLocation,
+} from "./open-mail-params";
 import { isQueueView, type QueueView } from "../_shared/queue-types";
 import { isTicketViewFilter } from "../queue/ticket-view-filters";
 
@@ -67,6 +71,8 @@ export async function loadOpenMailPage(
 			fromDate: /^\d{4}-\d{2}-\d{2}$/.test(input.fromDate) ? input.fromDate : "",
 			toDate: /^\d{4}-\d{2}-\d{2}$/.test(input.toDate) ? input.toDate : "",
 			sort: isSort(input.sort) ? input.sort : "newest",
+			sortBy: parseMailSortField(input.sortBy ?? "message"),
+			ticketFilter: sanitizeMailTicketFilter(input.ticketFilter),
 			page,
 			thread: "",
 		},

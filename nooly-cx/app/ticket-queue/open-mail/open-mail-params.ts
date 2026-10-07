@@ -1,14 +1,23 @@
 import {
 	CLASSIFICATION_STATUSES,
+	EMPTY_MAIL_TICKET_FILTER,
 	INBOX_SORTS,
 	INBOX_VIEWS,
+	MAIL_IGNORE_REASONS,
+	MAIL_PRESENCE,
+	MAIL_SORT_FIELDS,
 	type ClassificationStatus,
 	type InboxParams,
 	type InboxSort,
 	type InboxView,
+	type MailSortField,
+	type MailTicketFilter,
 } from "@/app/email/types";
 import { isTicketView, type QueueView } from "../_shared/queue-types";
 import {
+	VIEW_CATEGORIES,
+	VIEW_PRIORITIES,
+	VIEW_STATUSES,
 	appendTicketViewQuery,
 	type TicketViewFilter,
 	type TicketViewQuery,
@@ -45,6 +54,64 @@ function day(value: string): string {
 	return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
 }
 
+function oneOf<T extends string>(values: readonly T[], value: string, fallback: T): T {
+	return (values as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
+export function parseMailSortField(value: string): MailSortField {
+	return oneOf(MAIL_SORT_FIELDS, value, "message");
+}
+
+export function sanitizeMailTicketFilter(
+	filter: MailTicketFilter | null | undefined,
+): MailTicketFilter {
+	if (!filter) return { ...EMPTY_MAIL_TICKET_FILTER };
+	return {
+		priority: oneOf(VIEW_PRIORITIES, filter.priority, "any"),
+		status: oneOf(VIEW_STATUSES, filter.status, "any"),
+		category: oneOf(VIEW_CATEGORIES, filter.category, "any"),
+		classification: oneOf(
+			["any", ...CLASSIFICATION_STATUSES] as const,
+			filter.classification,
+			"any",
+		),
+		ignoreReason: oneOf(MAIL_IGNORE_REASONS, filter.ignoreReason, "any"),
+		attachments: oneOf(MAIL_PRESENCE, filter.attachments, "any"),
+		order: oneOf(MAIL_PRESENCE, filter.order, "any"),
+	};
+}
+
+export function parseMailTicketFilter(
+	raw: Record<string, string | string[] | undefined>,
+): MailTicketFilter {
+	return {
+		priority: oneOf(VIEW_PRIORITIES, first(raw.fp), "any"),
+		status: oneOf(VIEW_STATUSES, first(raw.fs), "any"),
+		category: oneOf(VIEW_CATEGORIES, first(raw.fc), "any"),
+		classification: oneOf(
+			["any", ...CLASSIFICATION_STATUSES] as const,
+			first(raw.fclass),
+			"any",
+		),
+		ignoreReason: oneOf(MAIL_IGNORE_REASONS, first(raw.fignore), "any"),
+		attachments: oneOf(MAIL_PRESENCE, first(raw.fatt), "any"),
+		order: oneOf(MAIL_PRESENCE, first(raw.forder), "any"),
+	};
+}
+
+export function mailTicketFilterActive(filter: MailTicketFilter | undefined): boolean {
+	if (!filter) return false;
+	return (
+		filter.priority !== "any" ||
+		filter.status !== "any" ||
+		filter.category !== "any" ||
+		filter.classification !== "any" ||
+		filter.ignoreReason !== "any" ||
+		filter.attachments !== "any" ||
+		filter.order !== "any"
+	);
+}
+
 /** Mail filters on /main use their own query keys so they don't collide with ticket search. */
 export function parseOpenMailSearchParams(
 	raw: Record<string, string | string[] | undefined>,
@@ -60,6 +127,8 @@ export function parseOpenMailSearchParams(
 		fromDate: day(first(raw.fromDate)),
 		toDate: day(first(raw.toDate)),
 		sort: isInboxSort(first(raw.msort)) ? (first(raw.msort) as InboxSort) : "newest",
+		sortBy: parseMailSortField(first(raw.sby)),
+		ticketFilter: parseMailTicketFilter(raw),
 		page: Number.isFinite(page) ? Math.min(PAGE_MAX, Math.max(1, page)) : 1,
 		thread: first(raw.thread).trim().slice(0, 255),
 	};
@@ -93,6 +162,19 @@ export function mailListHref(
 	if (next.fromDate) search.set("fromDate", next.fromDate);
 	if (next.toDate) search.set("toDate", next.toDate);
 	if (next.sort !== "newest") search.set("msort", next.sort);
+	if (next.sortBy && next.sortBy !== "message") search.set("sby", next.sortBy);
+	const filter = next.ticketFilter;
+	if (filter?.priority && filter.priority !== "any") search.set("fp", filter.priority);
+	if (filter?.status && filter.status !== "any") search.set("fs", filter.status);
+	if (filter?.category && filter.category !== "any") search.set("fc", filter.category);
+	if (filter?.classification && filter.classification !== "any") {
+		search.set("fclass", filter.classification);
+	}
+	if (filter?.ignoreReason && filter.ignoreReason !== "any") {
+		search.set("fignore", filter.ignoreReason);
+	}
+	if (filter?.attachments && filter.attachments !== "any") search.set("fatt", filter.attachments);
+	if (filter?.order && filter.order !== "any") search.set("forder", filter.order);
 	if (next.page > 1) search.set("page", String(next.page));
 	if (next.thread) search.set("thread", next.thread);
 	const qs = search.toString();

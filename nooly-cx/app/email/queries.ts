@@ -8,7 +8,7 @@ import {
 	isShopifyContactMailer,
 } from "@/lib/triage/contact-form";
 import { htmlToPlainText } from "@/lib/triage/email-body";
-import { isSupportFromEmail } from "@/lib/gmail/send-reply";
+import { isSupportFromEmail, SUPPORT_FROM_EMAIL } from "@/lib/gmail/send-reply";
 import { getObjectUrl } from "@/lib/s3/client";
 import { createTtlCache } from "@/lib/ttl-cache";
 import { findCustomerByEmail } from "@/lib/shopify/customers";
@@ -24,6 +24,8 @@ import type {
 	InboxCounts,
 	InboxPage,
 	InboxParams,
+	MailSortField,
+	MailTicketFilter,
 	ThreadListItem,
 	ThreadMessage,
 } from "./types";
@@ -191,10 +193,149 @@ function listWhere(params: InboxParams, scope: SQL | null) {
 		)`);
 	} else if (params.view === "today") {
 		conditions.push(sql`e.received_at >= ${startOfUtcToday()}`);
-	} else if (params.view === "week") {
+	} else 	if (params.view === "week") {
 		conditions.push(sql`e.received_at >= ${new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)}`);
 	}
+	appendTicketFilter(conditions, params.ticketFilter);
 	return sql.join(conditions, sql` AND `);
+}
+
+function appendTicketFilter(conditions: SQL[], filter: MailTicketFilter | undefined) {
+	if (!filter) return;
+	const ticket: SQL[] = [];
+	if (filter.priority !== "any") {
+		ticket.push(sql`t.priority::text = ${filter.priority}`);
+	}
+	if (filter.status !== "any") {
+		ticket.push(sql`t.status::text = ${filter.status}`);
+	}
+	if (filter.category !== "any") {
+		ticket.push(sql`t.category::text = ${filter.category}`);
+	}
+	if (filter.order === "yes") {
+		ticket.push(sql`nullif(t.order_id, '') IS NOT NULL`);
+	}
+	const unmatchedOnly = filter.order === "no" && ticket.length === 0;
+	if (filter.order === "no" && !unmatchedOnly) {
+		ticket.push(sql`nullif(t.order_id, '') IS NULL`);
+	}
+	if (ticket.length > 0) {
+		conditions.push(sql`EXISTS (
+			SELECT 1 FROM tickets t
+			WHERE t.gmail_thread_id = e.gmail_thread_id
+				AND ${sql.join(ticket, sql` AND `)}
+		)`);
+	} else if (unmatchedOnly) {
+		conditions.push(sql`NOT EXISTS (
+			SELECT 1 FROM tickets t
+			WHERE t.gmail_thread_id = e.gmail_thread_id
+				AND nullif(t.order_id, '') IS NOT NULL
+		)`);
+	}
+	if (filter.classification !== "any") {
+		conditions.push(sql`EXISTS (
+			SELECT 1 FROM emails classified
+			WHERE classified.gmail_thread_id = e.gmail_thread_id
+				AND classified.classification_status::text = ${filter.classification}
+		)`);
+	}
+	if (filter.ignoreReason !== "any") {
+		conditions.push(sql`EXISTS (
+			SELECT 1 FROM emails ignored
+			WHERE ignored.gmail_thread_id = e.gmail_thread_id
+				AND ignored.ignore_reason::text = ${filter.ignoreReason}
+		)`);
+	}
+	if (filter.attachments === "yes") {
+		conditions.push(sql`EXISTS (
+			SELECT 1 FROM emails attached
+			JOIN attachments a ON a.email_id = attached.id
+			WHERE attached.gmail_thread_id = e.gmail_thread_id
+		)`);
+	} else if (filter.attachments === "no") {
+		conditions.push(sql`NOT EXISTS (
+			SELECT 1 FROM emails attached
+			JOIN attachments a ON a.email_id = attached.id
+			WHERE attached.gmail_thread_id = e.gmail_thread_id
+		)`);
+	}
+}
+
+/** Sort expression over the `latest` inbox alias. Nulls sort last. */
+function threadSortKey(field: MailSortField): SQL {
+	const support = SUPPORT_FROM_EMAIL.toLowerCase();
+	switch (field) {
+		case "activity":
+			return sql`GREATEST(
+				latest.received_at,
+				COALESCE((
+					SELECT max(r.sent_at) FROM replies r
+					WHERE r.gmail_thread_id = latest.gmail_thread_id AND r.status = 'sent'
+				), latest.received_at),
+				COALESCE((
+					SELECT max(t.updated_at) FROM tickets t
+					WHERE t.gmail_thread_id = latest.gmail_thread_id
+				), latest.received_at)
+			)`;
+		case "created":
+			return sql`COALESCE(
+				(SELECT min(t.created_at) FROM tickets t WHERE t.gmail_thread_id = latest.gmail_thread_id),
+				(SELECT min(e2.received_at) FROM emails e2 WHERE e2.gmail_thread_id = latest.gmail_thread_id)
+			)`;
+		case "priority":
+			return sql`(
+				SELECT CASE t.priority::text
+					WHEN 'urgent' THEN 4
+					WHEN 'high' THEN 3
+					WHEN 'normal' THEN 2
+					WHEN 'low' THEN 1
+					ELSE NULL
+				END
+				FROM tickets t
+				WHERE t.gmail_thread_id = latest.gmail_thread_id
+				ORDER BY t.updated_at DESC
+				LIMIT 1
+			)`;
+		case "pending":
+			return sql`(
+				SELECT CASE
+					WHEN customer_at IS NOT NULL
+						AND (support_at IS NULL OR customer_at > support_at)
+					THEN customer_at
+					ELSE NULL
+				END
+				FROM (
+					SELECT
+						(
+							SELECT max(e2.received_at)
+							FROM emails e2
+							WHERE e2.gmail_thread_id = latest.gmail_thread_id
+								AND lower(e2.from_email) <> ${support}
+						) AS customer_at,
+						(
+							SELECT max(ts) FROM (
+								SELECT max(e2.received_at) AS ts
+								FROM emails e2
+								WHERE e2.gmail_thread_id = latest.gmail_thread_id
+									AND lower(e2.from_email) = ${support}
+								UNION ALL
+								SELECT max(r.sent_at)
+								FROM replies r
+								WHERE r.gmail_thread_id = latest.gmail_thread_id
+									AND r.status = 'sent'
+							) times
+						) AS support_at
+				) pending
+			)`;
+		case "message":
+			return sql`GREATEST(
+				latest.received_at,
+				COALESCE((
+					SELECT max(r.sent_at) FROM replies r
+					WHERE r.gmail_thread_id = latest.gmail_thread_id AND r.status = 'sent'
+				), latest.received_at)
+			)`;
+	}
 }
 
 function countsFrom(row: Record<string, unknown>): InboxCounts {
@@ -283,6 +424,7 @@ export async function loadInbox(
 	await requireAgent();
 	const where = listWhere(params, scope);
 	const direction = params.sort === "oldest" ? sql`ASC` : sql`DESC`;
+	const sortKey = params.sortBy ? threadSortKey(params.sortBy) : sql`latest.received_at`;
 	const offset = (params.page - 1) * PAGE_SIZE;
 
 	return readOnly(async (tx) => {
@@ -346,7 +488,7 @@ export async function loadInbox(
 						LIMIT 1
 					) AS "ticketId"
 				FROM latest
-				ORDER BY latest.received_at ${direction}, latest.gmail_thread_id ${direction}
+				ORDER BY ${sortKey} ${direction} NULLS LAST, latest.gmail_thread_id ${direction}
 				LIMIT ${PAGE_SIZE}
 				OFFSET ${offset}
 			`);

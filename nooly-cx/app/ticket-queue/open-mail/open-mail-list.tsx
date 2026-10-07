@@ -30,6 +30,14 @@ function listKey(params: InboxParams, location: MailListLocation): string {
 		params.fromDate,
 		params.toDate,
 		params.sort,
+		params.sortBy ?? "",
+		params.ticketFilter?.priority ?? "",
+		params.ticketFilter?.status ?? "",
+		params.ticketFilter?.category ?? "",
+		params.ticketFilter?.classification ?? "",
+		params.ticketFilter?.ignoreReason ?? "",
+		params.ticketFilter?.attachments ?? "",
+		params.ticketFilter?.order ?? "",
 	].join("\u0000");
 }
 
