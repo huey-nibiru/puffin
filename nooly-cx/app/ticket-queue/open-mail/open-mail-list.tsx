@@ -60,7 +60,14 @@ export function OpenMailList({
 	currentUserId: string | null;
 }) {
 	const filterKey = listKey(params, location);
-	const [seenKey, setSeenKey] = useState(filterKey);
+	const serverPageKey = [
+		filterKey,
+		inbox.total,
+		inbox.threads
+			.map((thread) => `${thread.threadId}:${thread.ticketId ?? ""}`)
+			.join("\u0000"),
+	].join("\u0001");
+	const [seenKey, setSeenKey] = useState(serverPageKey);
 	const [threads, setThreads] = useState(inbox.threads);
 	const [page, setPage] = useState(1);
 	const [done, setDone] = useState(inbox.threads.length >= inbox.total);
@@ -71,8 +78,8 @@ export function OpenMailList({
 	const sentinelRef = useRef<HTMLDivElement>(null);
 	const loadingRef = useRef(false);
 
-	if (seenKey !== filterKey) {
-		setSeenKey(filterKey);
+	if (seenKey !== serverPageKey) {
+		setSeenKey(serverPageKey);
 		setThreads(inbox.threads);
 		setPage(1);
 		setDone(inbox.threads.length >= inbox.total);

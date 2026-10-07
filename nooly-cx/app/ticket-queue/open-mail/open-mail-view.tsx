@@ -172,24 +172,23 @@ async function OpenThreadPane({
 				{thread && (
 					<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
 						{ticket && staff && (
-							<>
-								<TicketAssignment
-									ticketId={ticket.id}
-									assignedTo={ticket.assignedTo}
-									currentUserId={session?.user?.id ?? null}
-									currentUserRole={session?.role ?? null}
-									assignableUsers={staff.assignableUsers}
-								/>
-								<TicketStatusMenu
-									ticketId={ticket.id}
-									status={ticket.ticketStatus}
-									assignedTo={ticket.assignedTo}
-									currentUserId={session?.user?.id ?? null}
-									currentUserRole={session?.role ?? null}
-								/>
-								<CopyTicketLinkButton ticketId={ticket.id} />
-							</>
+							<TicketAssignment
+								ticketId={ticket.id}
+								assignedTo={ticket.assignedTo}
+								currentUserId={session?.user?.id ?? null}
+								currentUserRole={session?.role ?? null}
+								assignableUsers={staff.assignableUsers}
+							/>
 						)}
+						<TicketStatusMenu
+							ticketId={ticket?.id ?? null}
+							threadId={thread.threadId}
+							status={ticket?.ticketStatus ?? null}
+							assignedTo={ticket?.assignedTo ?? null}
+							currentUserId={session?.user?.id ?? null}
+							currentUserRole={session?.role ?? null}
+						/>
+						{ticket && <CopyTicketLinkButton ticketId={ticket.id} />}
 						<GmailThreadLink threadId={thread.threadId} label="Open in Gmail" />
 						<OpenMailDetailsButton />
 					</div>

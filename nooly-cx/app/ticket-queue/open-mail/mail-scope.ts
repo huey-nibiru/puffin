@@ -72,6 +72,18 @@ function threadsFor(predicate: SQL): SQL {
 	)`;
 }
 
+/**
+ * Open holds mail that has not been filed, plus tickets whose status is open.
+ * Snoozed, closed, spam, and trash live only in those sections.
+ */
+export function threadsInOpenSection(gmailThreadId: SQL): SQL {
+	return sql`NOT EXISTS (
+		SELECT 1 FROM tickets
+		WHERE tickets.gmail_thread_id = ${gmailThreadId}
+			AND tickets.status <> 'open'
+	)`;
+}
+
 async function searchPredicate(parsed: TicketSearch): Promise<SQL> {
 	if (parsed.kind === "email") {
 		const pattern = `%${escapeLike(parsed.email)}%`;
@@ -114,8 +126,9 @@ async function searchPredicate(parsed: TicketSearch): Promise<SQL> {
 }
 
 /**
- * SQL restriction for the mail list. Open tickets is every thread except
- * ones whose ticket is closed. The fragment references the `e` emails alias.
+ * SQL restriction for the mail list. Each status section lists threads whose
+ * ticket has that status. Open also includes threads that are not tickets yet.
+ * The fragment references the `e` emails alias.
  */
 export async function mailThreadScope(
 	input: MailScopeInput | null | undefined,
@@ -138,11 +151,7 @@ export async function mailThreadScope(
 	}
 
 	if (view === "open") {
-		return sql`NOT EXISTS (
-			SELECT 1 FROM tickets
-			WHERE tickets.gmail_thread_id = e.gmail_thread_id
-				AND tickets.status = 'closed'
-		)`;
+		return threadsInOpenSection(sql`e.gmail_thread_id`);
 	}
 
 	if (view === "mine") {

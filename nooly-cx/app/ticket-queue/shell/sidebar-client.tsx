@@ -15,6 +15,7 @@ import { CloseIcon, MenuIcon, SearchIcon } from "../_shared/icons";
 import type { QueueView, TicketAssignee } from "../_shared/queue-types";
 import { SidebarViews, type BuiltinViewCounts } from "./sidebar-views";
 import { ThemeToggle } from "./theme-toggle";
+import { INTEGRATIONS, type IntegrationGroup } from "@/app/integrations/catalog";
 
 export function MobileMenuButton({ className }: { className?: string }) {
 	return (
@@ -31,7 +32,8 @@ export function MobileMenuButton({ className }: { className?: string }) {
 const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
 const SIDEBAR_WIDTH_KEY = "nooly-sidebar-width";
 const STORE_OPEN_KEY = "nooly-store-open";
-const INBOX_OPEN_KEY = "nooly-inbox-open";
+const APPS_OPEN_KEY = "nooly-integration-apps-open";
+const CHANNELS_OPEN_KEY = "nooly-sales-channels-open";
 const ORDER_UPDATES_OPEN_KEY = "nooly-order-updates-open";
 
 /** Workspace icon rail. Always visible; collapsing hides the channel column. */
@@ -44,10 +46,10 @@ const SIDEBAR_MIN_WIDTH = RAIL_WIDTH + 180;
 const SIDEBAR_MAX_WIDTH = RAIL_WIDTH + 320;
 const SIDEBAR_DEFAULT_WIDTH = RAIL_WIDTH + 208;
 
-type RailSection = "home" | "inbox" | "store" | "more";
+type RailSection = "home" | "integrations" | "store" | "more";
 
 function railSectionFor(view: SidebarView | null): RailSection {
-	if (view === "email") return "inbox";
+	if (view === "integrations") return "integrations";
 	if (view === "customers" || view === "products" || view === "create-order") {
 		return "store";
 	}
@@ -79,7 +81,8 @@ export type SidebarView =
 	| "metrics"
 	| "customers"
 	| "products"
-	| "email";
+	| "email"
+	| "integrations";
 
 type NavItem = {
 	label: string;
@@ -187,43 +190,26 @@ function SettingsIcon({ className }: { className?: string }) {
 	);
 }
 
-function MessageIcon({ className }: { className?: string }) {
+function PlugIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
 			<path
-				d="M3 3.25h10A1.25 1.25 0 0 1 14.25 4.5v5.75A1.25 1.25 0 0 1 13 11.5H8.4L5.25 13.6V11.5H3A1.25 1.25 0 0 1 1.75 10.25V4.5A1.25 1.25 0 0 1 3 3.25Z"
+				d="M6 1.75V4.25M10 1.75V4.25"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M3.75 4.25h8.5v3.1a4.25 4.25 0 0 1-8.5 0v-3.1Z"
 				stroke="currentColor"
 				strokeWidth="1.4"
 				strokeLinejoin="round"
 			/>
 			<path
-				d="M4.4 6.15h7.2M4.4 8.35h4.6"
-				stroke="currentColor"
-				strokeWidth="1.3"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
-function EmailIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<rect
-				x="2"
-				y="3.5"
-				width="12"
-				height="9"
-				rx="1.4"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-			<path
-				d="M3 5L8 8.5L13 5"
+				d="M8 11.6v2.65"
 				stroke="currentColor"
 				strokeWidth="1.4"
 				strokeLinecap="round"
-				strokeLinejoin="round"
 			/>
 		</svg>
 	);
@@ -388,9 +374,16 @@ const STORE_ITEMS: NavItem[] = [
 	{ label: "Products", href: "/products", icon: ProductsIcon, view: "products" },
 ];
 
-const INBOX_ITEMS: NavItem[] = [
-	{ label: "Email", href: "/email", icon: EmailIcon, view: "email" },
-];
+function integrationNavItems(group: IntegrationGroup): NavItem[] {
+	return INTEGRATIONS.filter((item) => item.group === group).map((item) => ({
+		label: item.name,
+		href: `/integrations?app=${item.id}`,
+		icon: PlugIcon,
+	}));
+}
+
+const INTEGRATION_APP_ITEMS = integrationNavItems("Applications");
+const SALES_CHANNEL_ITEMS = integrationNavItems("Sales channels");
 
 const ORDER_UPDATES_VIEW = "order-updates" as const;
 
@@ -407,7 +400,7 @@ const RAIL_ITEMS: {
 	icon: (props: { className?: string }) => React.ReactNode;
 }[] = [
 	{ id: "home", label: "Home", href: "/main", icon: HomeIcon },
-	{ id: "inbox", label: "Communication channels", href: "/email", icon: MessageIcon },
+	{ id: "integrations", label: "Integrations", href: "/integrations", icon: PlugIcon },
 	{ id: "store", label: "Store", href: "/customers", icon: ProductsIcon },
 	{ id: "more", label: "Settings", href: "/settings", icon: SettingsIcon },
 ];
@@ -556,10 +549,10 @@ export function SidebarClient({
 	const section = railSectionFor(activeView);
 	const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
 	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
-	const inboxActive = activeView === "email";
 	const orderUpdatesActive = activeView === ORDER_UPDATES_VIEW;
 	const [storeOpen, setStoreOpen] = useState(storeActive);
-	const [inboxOpen, setInboxOpen] = useState(true);
+	const [appsOpen, setAppsOpen] = useState(true);
+	const [channelsOpen, setChannelsOpen] = useState(true);
 	const [orderUpdatesOpen, setOrderUpdatesOpen] = useState(true);
 	const orderUpdatesCount = viewCounts?.orderUpdates ?? 0;
 	const orderUpdatesItems: NavItem[] = [
@@ -616,12 +609,8 @@ export function SidebarClient({
 			} else if (storedStore === "true" || storeActive) {
 				setStoreOpen(true);
 			}
-			const storedInbox = localStorage.getItem(INBOX_OPEN_KEY);
-			if (storedInbox === "false" && !inboxActive) {
-				setInboxOpen(false);
-			} else if (storedInbox === "true" || inboxActive) {
-				setInboxOpen(true);
-			}
+			if (localStorage.getItem(APPS_OPEN_KEY) === "false") setAppsOpen(false);
+			if (localStorage.getItem(CHANNELS_OPEN_KEY) === "false") setChannelsOpen(false);
 			const storedOrderUpdates = localStorage.getItem(ORDER_UPDATES_OPEN_KEY);
 			if (storedOrderUpdates === "false" && !orderUpdatesActive) {
 				setOrderUpdatesOpen(false);
@@ -631,7 +620,7 @@ export function SidebarClient({
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
-	}, [storeActive, inboxActive, orderUpdatesActive]);
+	}, [storeActive, orderUpdatesActive]);
 
 	function expandSidebar() {
 		setCollapsed(false);
@@ -666,11 +655,23 @@ export function SidebarClient({
 		});
 	}
 
-	function toggleInbox() {
-		setInboxOpen((prev) => {
+	function toggleApps() {
+		setAppsOpen((prev) => {
 			const next = !prev;
 			try {
-				localStorage.setItem(INBOX_OPEN_KEY, String(next));
+				localStorage.setItem(APPS_OPEN_KEY, String(next));
+			} catch {
+				// Ignore storage access errors (private browsing, etc).
+			}
+			return next;
+		});
+	}
+
+	function toggleChannels() {
+		setChannelsOpen((prev) => {
+			const next = !prev;
+			try {
+				localStorage.setItem(CHANNELS_OPEN_KEY, String(next));
 			} catch {
 				// Ignore storage access errors (private browsing, etc).
 			}
@@ -909,17 +910,29 @@ export function SidebarClient({
 						</>
 					)}
 
-					{section === "inbox" && (
-						<SidebarFolder
-							label="Inbox"
-							listId="sidebar-inbox-list"
-							open={inboxOpen}
-							onToggle={toggleInbox}
-							items={INBOX_ITEMS}
-							activeView={activeView}
-							collapsed={false}
-							onNavigate={closeMobile}
-						/>
+					{section === "integrations" && (
+						<>
+							<SidebarFolder
+								label="Applications"
+								listId="sidebar-integration-apps"
+								open={appsOpen}
+								onToggle={toggleApps}
+								items={INTEGRATION_APP_ITEMS}
+								activeView={activeView}
+								collapsed={false}
+								onNavigate={closeMobile}
+							/>
+							<SidebarFolder
+								label="Sales channels"
+								listId="sidebar-sales-channels"
+								open={channelsOpen}
+								onToggle={toggleChannels}
+								items={SALES_CHANNEL_ITEMS}
+								activeView={activeView}
+								collapsed={false}
+								onNavigate={closeMobile}
+							/>
+						</>
 					)}
 
 					{section === "store" && (

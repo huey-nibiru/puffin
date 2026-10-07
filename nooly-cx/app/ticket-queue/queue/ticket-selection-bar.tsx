@@ -45,6 +45,7 @@ export function TicketSelectionBar({
 	const [isPending, startTransition] = useTransition();
 	const hasTickets = ticketIds.length > 0;
 	const hasOpenable = openableThreadIds.length > 0;
+	const canSetStatus = hasTickets || hasOpenable;
 
 	useEffect(() => {
 		if (!menu) return;
@@ -63,8 +64,9 @@ export function TicketSelectionBar({
 	}, [menu]);
 
 	useEffect(() => {
-		if (!hasTickets) setMenu(null);
-	}, [hasTickets]);
+		if (menu === "assign" && !hasTickets) setMenu(null);
+		if (menu === "status" && !canSetStatus) setMenu(null);
+	}, [menu, hasTickets, canSetStatus]);
 
 	function finish(
 		result: { ok: boolean; updated: number; failed: number; error: string | null },
@@ -94,10 +96,10 @@ export function TicketSelectionBar({
 	}
 
 	function changeStatus(status: TicketView) {
-		if (isPending || !hasTickets) return;
+		if (isPending || !canSetStatus) return;
 		setError(null);
 		startTransition(async () => {
-			finish(await bulkSetTicketStatus(ticketIds, status));
+			finish(await bulkSetTicketStatus(ticketIds, status, openableThreadIds));
 		});
 	}
 
@@ -192,8 +194,7 @@ export function TicketSelectionBar({
 							type="button"
 							aria-haspopup="listbox"
 							aria-expanded={menu === "status"}
-							disabled={isPending || !hasTickets}
-							title={hasTickets ? undefined : "Only detected tickets can change status"}
+							disabled={isPending || !canSetStatus}
 							onClick={() => setMenu((current) => (current === "status" ? null : "status"))}
 							className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
 							Status

@@ -1,6 +1,7 @@
 import { and, asc, eq, ilike, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import type { TicketViewFilter } from "./ticket-view-filters";
 import { ticketViewWhere } from "./ticket-view-query";
+import { threadsInOpenSection } from "../open-mail/mail-scope";
 import { getOrderUpdateCount } from "../order-updates/queries";
 import { cache } from "react";
 import { db } from "@/db";
@@ -471,20 +472,14 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 	closed: number;
 	orderUpdates: number;
 }> => {
-	// Open lists every thread except ones whose ticket is closed.
+	// Open matches the inbox: unfiled mail plus tickets whose status is open.
 	const [openRow, snoozedRow, closedRow, orderUpdates] = await Promise.all([
 		db
 			.select({
 				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
 			})
 			.from(emails)
-			.where(
-				sql`NOT EXISTS (
-					SELECT 1 FROM ${tickets}
-					WHERE ${tickets.gmailThreadId} = ${emails.gmailThreadId}
-						AND ${tickets.status} = 'closed'
-				)`,
-			),
+			.where(threadsInOpenSection(emails.gmailThreadId)),
 		db
 			.select({ count: sql<number>`count(*)::int` })
 			.from(tickets)

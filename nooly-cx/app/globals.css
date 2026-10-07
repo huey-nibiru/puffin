@@ -233,7 +233,40 @@ body {
   box-shadow: none;
 }
 
-.dark .glass-avatar {
+.glass-button {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.42),
+    rgba(67, 78, 196, 0.72) 42%,
+    rgba(52, 32, 112, 0.86)
+  );
+  color: #fff;
+  backdrop-filter: blur(14px) saturate(1.65);
+  -webkit-backdrop-filter: blur(14px) saturate(1.65);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 1px 2px rgba(49, 46, 129, 0.2);
+  text-shadow: 0 1px 1px rgba(30, 27, 75, 0.28);
+}
+
+.glass-button:hover {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.55),
+    rgba(79, 90, 214, 0.8) 42%,
+    rgba(52, 32, 112, 0.92)
+  );
+}
+
+.glass-button[aria-pressed="true"] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 2px rgba(79, 107, 237, 0.35);
+}
+
+.dark .glass-avatar,
+.dark .glass-button {
   background: linear-gradient(
     160deg,
     rgba(255, 255, 255, 0.16),
@@ -244,6 +277,15 @@ body {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.32),
     0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.dark .glass-button:hover {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.24),
+    rgba(88, 78, 188, 0.58) 42%,
+    rgba(28, 18, 52, 0.88)
+  );
 }
 
 .dark .slack-sidebar input[type="search"] {

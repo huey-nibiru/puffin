@@ -6,6 +6,7 @@ import { canChangeTicketStatus } from "../_shared/can-edit-ticket";
 import { cn } from "../_shared/cn";
 import { ChevronDownIcon } from "../_shared/icons";
 import type { TicketAssignee, TicketView } from "../_shared/queue-types";
+import { applyConversationStatus } from "../actions/bulk-ticket-actions";
 import { setTicketStatus } from "../actions/update-ticket-status";
 
 const STATUS_OPTIONS: TicketView[] = [
@@ -17,8 +18,10 @@ const STATUS_OPTIONS: TicketView[] = [
 ];
 
 type TicketStatusMenuProps = {
-	ticketId: string;
-	status: TicketView;
+	ticketId: string | null;
+	/** Used when the conversation has not been detected as a ticket yet. */
+	threadId?: string | null;
+	status: TicketView | null;
 	assignedTo: TicketAssignee | null;
 	currentUserId: string | null;
 	currentUserRole: "admin" | "agent" | null;
@@ -26,27 +29,30 @@ type TicketStatusMenuProps = {
 
 export function TicketStatusMenu({
 	ticketId,
+	threadId = null,
 	status,
 	assignedTo,
 	currentUserId,
 	currentUserRole,
 }: TicketStatusMenuProps) {
-	const canChangeStatus = canChangeTicketStatus({
-		assignedToId: assignedTo?.id,
-		userId: currentUserId,
-		role: currentUserRole,
-	});
+	const canChangeStatus = ticketId
+		? canChangeTicketStatus({
+				assignedToId: assignedTo?.id,
+				userId: currentUserId,
+				role: currentUserRole,
+			})
+		: Boolean(threadId && currentUserId && currentUserRole);
 	const router = useRouter();
 	const rootRef = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
-	const label = queueStatusLabel(status);
+	const label = status ? queueStatusLabel(status) : "Status";
 
 	useEffect(() => {
 		setOpen(false);
 		setError(null);
-	}, [ticketId]);
+	}, [ticketId, threadId]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -68,19 +74,23 @@ export function TicketStatusMenu({
 
 	function handleStatus(next: TicketView) {
 		if (!canChangeStatus || isPending) return;
-		if (next === status) {
+		if (ticketId && next === status) {
 			setOpen(false);
 			return;
 		}
 		setError(null);
 		startTransition(async () => {
-			const result = await setTicketStatus(ticketId, next);
+			const result = ticketId
+				? await setTicketStatus(ticketId, next).then((value) =>
+						value.ok ? { ok: true as const, ticketId } : value,
+					)
+				: await applyConversationStatus(next, { gmailThreadId: threadId });
 			if (!result.ok) {
 				setError(result.error);
 				return;
 			}
 			setOpen(false);
-			router.push(`/main?view=${next}&ticket=${ticketId}`);
+			router.push(`/main?view=${next}&ticket=${result.ticketId}`);
 		});
 	}
 
@@ -90,12 +100,14 @@ export function TicketStatusMenu({
 				type="button"
 				aria-haspopup="listbox"
 				aria-expanded={open}
-				aria-label={`Status: ${label}`}
+				aria-label={status ? `Status: ${label}` : "Set status"}
 				disabled={!canChangeStatus || isPending}
 				title={
 					canChangeStatus
 						? label
-						: "Only the assigned agent or an admin can change this ticket."
+						: ticketId
+							? "Only the assigned agent or an admin can change this ticket."
+							: "You do not have permission to change this conversation."
 				}
 				onClick={() => setOpen((current) => !current)}
 				className="inline-flex items-center gap-1 rounded-[5px] border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-[12px] font-medium text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60">
