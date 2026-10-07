@@ -1,5 +1,4 @@
 {
-	"name": "NoolyCX-Deploy-Testing",
 	"crons": [
 		{
 			"path": "/api/cron/poll-gmail",

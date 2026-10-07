@@ -479,7 +479,7 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
 			})
 			.from(emails)
-			.where(threadsInOpenSection(emails.gmailThreadId)),
+			.where(threadsInOpenSection(sql`${emails.gmailThreadId}`)),
 		db
 			.select({ count: sql<number>`count(*)::int` })
 			.from(tickets)
