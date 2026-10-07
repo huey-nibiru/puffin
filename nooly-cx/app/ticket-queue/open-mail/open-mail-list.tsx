@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { formatWaitingSince } from "@/app/ticket-queue/_shared/format";
+import { GmailThreadLink } from "@/app/ticket-queue/_shared/gmail-thread-link";
 import type { InboxPage, InboxParams, ThreadListItem } from "@/app/email/types";
 import { loadOpenMailPage } from "./load-open-mail-page";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
@@ -316,7 +317,7 @@ function ThreadRow({
 			<Link
 				href={href}
 				aria-current={selected ? "true" : undefined}
-				className="flex min-w-0 flex-1 gap-2 py-2.5 pr-3">
+				className="flex min-w-0 flex-1 gap-2 py-2.5 pr-2">
 				<span
 					aria-hidden
 					className="glass-avatar mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold">
@@ -350,6 +351,10 @@ function ThreadRow({
 					</span>
 				</span>
 			</Link>
+			<GmailThreadLink
+				threadId={thread.threadId}
+				className="mr-1 mt-1.5 self-start"
+			/>
 		</li>
 	);
 }

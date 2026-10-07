@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatWaitingSince } from "@/app/ticket-queue/_shared/format";
+import { GmailThreadLink } from "@/app/ticket-queue/_shared/gmail-thread-link";
 import { inboxHref } from "./params";
 import type { InboxPage, InboxParams } from "./types";
 
@@ -51,13 +52,15 @@ export function MessageList({
 							const sender = thread.fromName?.trim() || thread.fromEmail;
 							const initial = sender.trim().charAt(0).toUpperCase() || "?";
 							return (
-								<li key={thread.threadId}>
+								<li
+									key={thread.threadId}
+									className={`flex items-stretch border-b border-zinc-100 ${
+										selected ? "bg-selected" : "hover:bg-zinc-50"
+									}`}>
 									<Link
 										href={toHref(params, { thread: thread.threadId })}
 										aria-current={selected ? "true" : undefined}
-										className={`flex gap-2 border-b border-zinc-100 px-3 py-2.5 ${
-											selected ? "bg-selected" : "hover:bg-zinc-50"
-										}`}>
+										className="flex min-w-0 flex-1 gap-2 px-3 py-2.5">
 										<span
 											aria-hidden
 											className="glass-avatar mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold">
@@ -91,6 +94,10 @@ export function MessageList({
 											</span>
 										</span>
 									</Link>
+									<GmailThreadLink
+										threadId={thread.threadId}
+										className="mr-2 mt-1.5 self-start"
+									/>
 								</li>
 							);
 						})}

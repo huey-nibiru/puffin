@@ -34,8 +34,8 @@ import { getObjectUrl } from "@/lib/s3/client";
 import {
 	isSupportFromEmail,
 	isSyntheticGmailThreadId,
-	SUPPORT_FROM_EMAIL,
 } from "@/lib/gmail/send-reply";
+import { gmailThreadUrl } from "@/lib/gmail/thread-url";
 import { omitPreviousMessageTimestamp, stripQuotedHtml } from "@/lib/gmail/strip-quoted";
 import { syncGmailThread } from "@/lib/gmail/sync-thread";
 import {
@@ -1830,10 +1830,7 @@ async function assembleTicketDetail(
 				}
 			: null,
 		ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
-		gmailUrl:
-			ticket.gmailThreadId && !isSyntheticGmailThreadId(ticket.gmailThreadId)
-				? `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(SUPPORT_FROM_EMAIL)}#all/${ticket.gmailThreadId}`
-				: null,
+		gmailUrl: gmailThreadUrl(ticket.gmailThreadId),
 		orderResolutions: toOrderResolutions(ticket.actions as Action[]),
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};

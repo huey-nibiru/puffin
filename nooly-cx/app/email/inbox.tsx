@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GmailThreadLink } from "@/app/ticket-queue/_shared/gmail-thread-link";
 import { OpenMailDetailsButton } from "@/app/ticket-queue/open-mail/open-mail-details-button";
 import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar";
 import { TicketMobileProvider } from "@/app/ticket-queue/shell/ticket-mobile";
@@ -56,6 +57,7 @@ export function EmailInbox({
 						</div>
 						{thread && (
 							<div className="flex shrink-0 items-center gap-2">
+								<GmailThreadLink threadId={thread.threadId} label="Open in Gmail" />
 								{thread.ticketId && (
 									<Link
 										href={`/main?ticket=${thread.ticketId}`}

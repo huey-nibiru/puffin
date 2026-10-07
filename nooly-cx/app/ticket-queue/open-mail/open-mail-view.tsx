@@ -21,6 +21,7 @@ import { ResizableReplyPane } from "../detail/resizable-reply-pane";
 import { getQueueStaff, getTicketThread } from "../queue/queries";
 import { MobileMenuButton } from "../shell/sidebar";
 import { CopyTicketLinkButton } from "../detail/copy-ticket-link-button";
+import { GmailThreadLink } from "../_shared/gmail-thread-link";
 import { TicketAssignment } from "../detail/ticket-assignment";
 import { TicketMobileProvider } from "../shell/ticket-mobile";
 import { TicketReplyComposer } from "../detail/ticket-reply-composer";
@@ -189,6 +190,7 @@ async function OpenThreadPane({
 								<CopyTicketLinkButton ticketId={ticket.id} />
 							</>
 						)}
+						<GmailThreadLink threadId={thread.threadId} label="Open in Gmail" />
 						<OpenMailDetailsButton />
 					</div>
 				)}
