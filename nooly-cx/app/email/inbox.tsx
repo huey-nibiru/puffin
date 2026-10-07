@@ -38,7 +38,7 @@ export function EmailInbox({
 
 			<TicketMobileProvider>
 				<section
-					className={`min-h-0 min-w-0 flex-1 flex-col bg-canvas ${
+					className={`min-h-0 min-w-0 flex-1 flex-col bg-surface ${
 						threadOpen ? "flex" : "hidden lg:flex"
 					}`}>
 					<header className="flex items-center gap-2 border-b border-zinc-200 bg-surface px-3 py-2.5 sm:px-4">
@@ -48,7 +48,8 @@ export function EmailInbox({
 							Back
 						</Link>
 						<div className="min-w-0 flex-1">
-							<h2 className="truncate text-sm font-semibold text-foreground">
+							<h2 className="truncate text-[15px] font-bold text-foreground">
+								<span className="mr-1 font-medium text-zinc-400">#</span>
 								{thread?.subject ??
 									(threadOpen ? "Conversation" : "No conversation selected")}
 							</h2>
@@ -81,7 +82,7 @@ export function EmailInbox({
 							</div>
 						)}
 						{thread && (
-							<div className="mx-auto flex max-w-3xl flex-col gap-4">
+							<div className="mx-auto flex w-full max-w-3xl flex-col gap-1">
 								{thread.truncated && (
 									<p className="text-[12px] text-zinc-500">
 										Showing the latest 200 messages in this conversation.

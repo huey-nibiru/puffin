@@ -429,16 +429,16 @@ export function SidebarViews({
 				) : null
 			) : (
 				<div className="group/views">
-					<div className="flex items-center gap-0.5 rounded-md pr-1 transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.05]">
+					<div className="flex items-center gap-0.5 rounded-md pr-1 slack-row">
 						<button
 							type="button"
 							onClick={toggleExpanded}
 							aria-expanded={expanded}
 							aria-controls="sidebar-views-list"
-							className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-[5px] text-left">
-							<CaretIcon expanded={expanded} className="h-3 w-3 text-zinc-400" />
-							<span className="truncate text-[13px] font-semibold text-zinc-500 transition-colors group-hover/views:text-zinc-700 dark:group-hover/views:text-zinc-300">
-								Views
+							className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-2 py-[5px] text-left">
+							<CaretIcon expanded={expanded} className="slack-section-label h-3 w-3" />
+							<span className="slack-section-label truncate text-[13px] font-bold">
+								Channels
 							</span>
 						</button>
 						<button
@@ -446,7 +446,7 @@ export function SidebarViews({
 							aria-label="Create view"
 							title="Create view"
 							onClick={() => setEditor({ mode: "create" })}
-							className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] bg-black/[0.04] text-zinc-500 opacity-80 transition-colors hover:bg-black/[0.08] hover:text-zinc-800 group-hover/views:bg-black/[0.06] group-hover/views:text-zinc-700 group-hover/views:opacity-100 focus-visible:opacity-100 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:group-hover/views:bg-white/[0.1] dark:group-hover/views:text-zinc-200">
+							className="slack-icon-btn flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px]">
 							<PlusIcon className="h-3 w-3" />
 						</button>
 					</div>
@@ -551,16 +551,22 @@ function ViewLink({
 
 	const content = (
 		<>
-			<span className="relative shrink-0 text-zinc-500">
-				<ViewGlyph icon={icon} className="h-4 w-4" />
-				{collapsed && badge && (
-					<span
-						aria-hidden
-						className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-zinc-200 px-1 text-[9px] font-bold leading-none text-zinc-700">
-						{badge}
-					</span>
-				)}
-			</span>
+			{collapsed ? (
+				<span className="relative shrink-0">
+					<ViewGlyph icon={icon} className="h-4 w-4" />
+					{badge && (
+						<span
+							aria-hidden
+							className="slack-count absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none">
+							{badge}
+						</span>
+					)}
+				</span>
+			) : (
+				<span aria-hidden className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
+					#
+				</span>
+			)}
 			{!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
 		</>
 	);
@@ -573,15 +579,11 @@ function ViewLink({
 				title={collapsed ? (badge ? `${label} (${badge})` : label) : label}
 				aria-current={active ? "page" : undefined}
 				aria-label={badge ? `${label}, ${badge}` : undefined}
-				className={`flex items-center rounded-md text-[13px] font-medium transition-colors ${
+				className={`flex items-center rounded-md text-[15px] font-medium transition-colors slack-row ${
 					collapsed
 						? "relative justify-center px-0 py-2"
-						: "gap-2 py-[5px] pl-[22px] pr-2"
-				} ${
-					active
-						? "bg-surface text-foreground"
-						: "text-foreground/90 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
-				}`}>
+						: "gap-2 py-[3px] pl-2 pr-2"
+				} ${active ? "slack-row-active" : ""}`}>
 				{content}
 				{!collapsed && badge && <CountPill value={badge} />}
 			</Link>
@@ -590,10 +592,8 @@ function ViewLink({
 
 	return (
 		<div
-			className={`group/row relative flex items-center rounded-md text-[13px] font-medium transition-colors ${
-				active
-					? "bg-surface text-foreground"
-					: "text-foreground/90 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+			className={`group/row relative flex items-center rounded-md text-[15px] font-medium transition-colors slack-row ${
+				active ? "slack-row-active" : ""
 			}`}>
 			<Link
 				href={href}
@@ -601,7 +601,7 @@ function ViewLink({
 				title={label}
 				aria-current={active ? "page" : undefined}
 				aria-label={badge ? `${label}, ${badge}` : undefined}
-				className="flex min-w-0 flex-1 items-center gap-2 py-[5px] pl-[22px]">
+				className="flex min-w-0 flex-1 items-center gap-2 py-[3px] pl-2">
 				{content}
 			</Link>
 			<span className="flex shrink-0 items-center gap-0.5 pr-2">
@@ -693,7 +693,7 @@ function ViewRowMenu({
 				aria-haspopup="menu"
 				aria-expanded={open}
 				onClick={toggle}
-				className={`flex h-5 min-w-0 shrink-0 items-center justify-center overflow-hidden rounded text-zinc-500 hover:bg-black/10 hover:text-foreground dark:hover:bg-white/10 ${
+				className={`flex h-5 min-w-0 shrink-0 items-center justify-center overflow-hidden rounded text-foreground/50 hover:bg-white/50 hover:text-foreground dark:hover:bg-white/10 ${
 					open
 						? "pointer-events-auto !w-5 !opacity-100"
 						: "pointer-events-none w-0 opacity-0 group-hover/row:pointer-events-auto group-hover/row:!w-5 group-hover/row:!opacity-100 focus-visible:pointer-events-auto focus-visible:!w-5 focus-visible:!opacity-100"
@@ -738,7 +738,7 @@ function CountPill({ value }: { value: string }) {
 	return (
 		<span
 			aria-hidden
-			className="ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-zinc-200/90 px-1.5 text-[11px] font-semibold tabular-nums leading-none text-zinc-600 dark:bg-zinc-700/80 dark:text-zinc-200">
+			className="ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums leading-none slack-count">
 			{value}
 		</span>
 	);

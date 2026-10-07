@@ -17,64 +17,82 @@ function senderLabel(message: ThreadMessage): string {
 	return message.fromName?.trim() || message.fromEmail;
 }
 
+function senderInitial(message: ThreadMessage): string {
+	const label = senderLabel(message);
+	const letter = label.trim().charAt(0).toUpperCase();
+	return letter || "?";
+}
+
 function MessageCard({ message, showSubject }: { message: ThreadMessage; showSubject: boolean }) {
+	const support = message.fromSupport;
 	return (
-		<article className="rounded-xl border border-zinc-200 bg-surface px-4 py-3">
-			<header className="mb-3 space-y-0.5 text-[12px] text-zinc-500">
-				<div className="flex items-baseline justify-between gap-3">
-					<p className="min-w-0 truncate text-[13px] font-medium text-foreground">
+		<article className="group flex gap-2 rounded-lg px-2 py-1.5 hover:bg-zinc-100/80 dark:hover:bg-white/[0.04]">
+			<span
+				aria-hidden
+				className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white ${
+					support ? "bg-[#3f0e40]" : "bg-accent"
+				}`}>
+				{senderInitial(message)}
+			</span>
+			<div className="min-w-0 flex-1">
+				<header className="flex items-baseline gap-2">
+					<p className="min-w-0 truncate text-[15px] font-bold text-foreground">
 						{senderLabel(message)}
-						{message.fromName && !message.fromSupport && (
-							<span className="ml-1.5 font-normal text-zinc-500">
-								{message.fromEmail}
-							</span>
-						)}
 					</p>
-					<time dateTime={message.sentAt} className="shrink-0">
+					{message.fromName && !support && (
+						<span className="hidden min-w-0 truncate text-[12px] text-zinc-500 sm:inline">
+							{message.fromEmail}
+						</span>
+					)}
+					<time dateTime={message.sentAt} className="shrink-0 text-[12px] text-zinc-500">
 						{formatReceivedAt(message.sentAt)}
 					</time>
-				</div>
-				{message.toEmail && <p className="truncate">To: {message.toEmail}</p>}
-				{showSubject && message.subject && (
-					<p className="truncate text-foreground">Subject: {message.subject}</p>
+				</header>
+				{message.toEmail && (
+					<p className="truncate text-[12px] text-zinc-500">To: {message.toEmail}</p>
 				)}
-			</header>
-			<MessageBody
-				text={message.text}
-				quotedText={message.quotedText}
-				html={message.html}
-				quotedHtml={message.quotedHtml}
-				hasRemoteImages={message.hasRemoteImages}
-			/>
-			{message.attachments.length > 0 && (
-				<ul className="mt-3 space-y-1.5 border-t border-zinc-100 pt-3">
-					{message.attachments.map((file) => {
-						const size = formatBytes(file.sizeBytes);
-						const meta = [file.contentType, size].filter(Boolean).join(" · ");
-						return (
-							<li key={file.id} className="flex items-center justify-between gap-3 text-[12px]">
-								<span className="min-w-0">
-									<span className="block truncate font-medium text-foreground">
-										{file.filename}
+				{showSubject && message.subject && (
+					<p className="truncate text-[13px] text-foreground">Subject: {message.subject}</p>
+				)}
+				<div className="mt-0.5 text-[15px] leading-6 text-foreground">
+					<MessageBody
+						text={message.text}
+						quotedText={message.quotedText}
+						html={message.html}
+						quotedHtml={message.quotedHtml}
+						hasRemoteImages={message.hasRemoteImages}
+					/>
+				</div>
+				{message.attachments.length > 0 && (
+					<ul className="mt-2 space-y-1.5">
+						{message.attachments.map((file) => {
+							const size = formatBytes(file.sizeBytes);
+							const meta = [file.contentType, size].filter(Boolean).join(" · ");
+							return (
+								<li key={file.id} className="flex items-center justify-between gap-3 text-[12px]">
+									<span className="min-w-0">
+										<span className="block truncate font-medium text-foreground">
+											{file.filename}
+										</span>
+										<span className="text-zinc-500">{meta}</span>
 									</span>
-									<span className="text-zinc-500">{meta}</span>
-								</span>
-								{file.url ? (
-									<a
-										href={file.url}
-										target="_blank"
-										rel="noreferrer"
-										className="shrink-0 font-medium text-accent hover:underline">
-										{file.contentType.startsWith("image/") ? "Preview" : "Download"}
-									</a>
-								) : (
-									<span className="shrink-0 text-zinc-400">Unavailable</span>
-								)}
-							</li>
-						);
-					})}
-				</ul>
-			)}
+									{file.url ? (
+										<a
+											href={file.url}
+											target="_blank"
+											rel="noreferrer"
+											className="shrink-0 font-medium text-accent hover:underline">
+											{file.contentType.startsWith("image/") ? "Preview" : "Download"}
+										</a>
+									) : (
+										<span className="shrink-0 text-zinc-400">Unavailable</span>
+									)}
+								</li>
+							);
+						})}
+					</ul>
+				)}
+			</div>
 		</article>
 	);
 }
@@ -94,7 +112,7 @@ export function ThreadMessages({
 	const firstSubject = messages.find((message) => message.subject)?.subject ?? null;
 
 	return (
-		<div className="space-y-3">
+		<div className="space-y-1">
 			{hidden.length > 0 && (
 				<button
 					type="button"

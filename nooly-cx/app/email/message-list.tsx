@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatWaitingSince } from "@/app/ticket-queue/_shared/format";
-import { STATUS_LABELS, inboxHref } from "./params";
+import { inboxHref } from "./params";
 import type { InboxPage, InboxParams } from "./types";
 
 function PaperclipIcon({ className }: { className?: string }) {
@@ -49,47 +49,47 @@ export function MessageList({
 						{inbox.threads.map((thread) => {
 							const selected = params.thread === thread.threadId;
 							const sender = thread.fromName?.trim() || thread.fromEmail;
+							const initial = sender.trim().charAt(0).toUpperCase() || "?";
 							return (
 								<li key={thread.threadId}>
 									<Link
 										href={toHref(params, { thread: thread.threadId })}
 										aria-current={selected ? "true" : undefined}
-										className={`block border-b border-zinc-100 px-3 py-2.5 ${
+										className={`flex gap-2 border-b border-zinc-100 px-3 py-2.5 ${
 											selected ? "bg-selected" : "hover:bg-zinc-50"
 										}`}>
-										<div className="flex items-baseline justify-between gap-2">
-											<p className="min-w-0 truncate text-[13px] font-medium text-foreground">
-												{sender}
-											</p>
-											<time
-												dateTime={thread.receivedAt}
-												className="shrink-0 text-[11px] text-zinc-400"
-												title={new Date(thread.receivedAt).toLocaleString()}>
-												{formatWaitingSince(thread.receivedAt)}
-											</time>
-										</div>
-										<div className="mt-0.5 flex items-center gap-1">
-											<p className="min-w-0 flex-1 truncate text-[13px] text-foreground">
-												{thread.subject}
-											</p>
-											{thread.hasAttachments && (
-												<>
-													<PaperclipIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-													<span className="sr-only">Has attachments</span>
-												</>
-											)}
-										</div>
-										<p className="mt-0.5 truncate text-[12px] text-zinc-500">
-											{thread.snippet || "No preview"}
-										</p>
-										<p
-											className={`mt-1 text-[11px] ${
-												thread.ticketId ? "text-emerald-600" : "text-zinc-400"
-											}`}>
-											{thread.ticketId
-												? "Ticket"
-												: STATUS_LABELS[thread.classificationStatus]}
-										</p>
+										<span
+											aria-hidden
+											className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-[12px] font-bold text-white">
+											{initial}
+										</span>
+										<span className="min-w-0 flex-1">
+											<span className="flex items-baseline justify-between gap-2">
+												<span className="min-w-0 truncate text-[13px] font-bold text-foreground">
+													{sender}
+												</span>
+												<time
+													dateTime={thread.receivedAt}
+													className="shrink-0 text-[11px] text-zinc-400"
+													title={thread.receivedAt}>
+													{formatWaitingSince(thread.receivedAt)}
+												</time>
+											</span>
+											<span className="mt-0.5 flex items-center gap-1">
+												<span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
+													{thread.subject}
+												</span>
+												{thread.hasAttachments && (
+													<>
+														<PaperclipIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+														<span className="sr-only">Has attachments</span>
+													</>
+												)}
+											</span>
+											<span className="mt-0.5 block truncate text-[12px] text-zinc-500">
+												{thread.snippet || "No preview"}
+											</span>
+										</span>
 									</Link>
 								</li>
 							);

@@ -65,6 +65,170 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Frosted workspace sidebar. The wash sits behind the blurred panes. */
+.glass-workspace {
+  background-image:
+    linear-gradient(180deg, rgba(108, 96, 168, 0.9), rgba(16, 14, 26, 0.94) 46%, rgba(72, 52, 118, 0.9)),
+    radial-gradient(130% 70% at 0% 0%, rgba(139, 151, 255, 0.42), transparent 52%),
+    radial-gradient(90% 80% at 80% 100%, rgba(196, 181, 253, 0.38), transparent 48%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(247, 248, 250, 0.2));
+  background-size: 64px 100%, auto, auto, auto;
+  background-repeat: no-repeat;
+}
+
+.dark .glass-workspace {
+  background-image:
+    linear-gradient(180deg, rgba(72, 62, 120, 0.85), rgba(8, 8, 14, 0.94) 48%, rgba(48, 32, 82, 0.88)),
+    radial-gradient(130% 70% at 0% 0%, rgba(79, 107, 237, 0.32), transparent 54%),
+    radial-gradient(90% 80% at 90% 100%, rgba(88, 28, 135, 0.28), transparent 50%),
+    #101114;
+  background-size: 64px 100%, auto, auto, auto;
+  background-repeat: no-repeat;
+}
+
+.slack-sidebar {
+  background: rgba(255, 255, 255, 0.42);
+  color: #1c1c21;
+  backdrop-filter: blur(22px) saturate(1.65);
+  -webkit-backdrop-filter: blur(22px) saturate(1.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  border-right: 1px solid rgba(255, 255, 255, 0.42);
+}
+
+.slack-rail {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(18, 14, 28, 0.22) 18%, rgba(10, 8, 16, 0.34));
+  color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(26px) saturate(1.7);
+  -webkit-backdrop-filter: blur(26px) saturate(1.7);
+  border-right: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.dark .slack-sidebar {
+  background: rgba(20, 20, 24, 0.48);
+  color: rgba(255, 255, 255, 0.9);
+  border-right-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.dark .slack-rail {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(8, 8, 14, 0.28) 20%, rgba(6, 6, 12, 0.4));
+  border-right-color: rgba(255, 255, 255, 0.14);
+}
+
+.slack-row {
+  color: rgba(24, 24, 27, 0.82);
+}
+
+.slack-row:hover {
+  background: rgba(255, 255, 255, 0.48);
+  color: #18181b;
+}
+
+.slack-row-active,
+.slack-row-active:hover {
+  background: rgba(79, 107, 237, 0.16);
+  color: #3146c4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.slack-section-label {
+  color: rgba(24, 24, 27, 0.52);
+}
+
+.slack-hash {
+  color: rgba(24, 24, 27, 0.38);
+}
+
+.slack-icon-btn {
+  background: rgba(255, 255, 255, 0.5);
+  color: rgba(24, 24, 27, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.slack-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.72);
+  color: #18181b;
+}
+
+.slack-count {
+  background: rgba(255, 255, 255, 0.55);
+  color: rgba(24, 24, 27, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.slack-sidebar input[type="search"] {
+  background: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.65);
+  color: #18181b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.slack-sidebar input[type="search"]::placeholder {
+  color: rgba(24, 24, 27, 0.4);
+}
+
+.slack-sidebar form svg,
+.slack-sidebar form button {
+  color: rgba(24, 24, 27, 0.45);
+}
+
+.dark .slack-row {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.dark .slack-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.dark .slack-row-active,
+.dark .slack-row-active:hover {
+  background: rgba(107, 124, 255, 0.28);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.dark .slack-section-label {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.dark .slack-hash {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dark .slack-icon-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.8);
+  box-shadow: none;
+}
+
+.dark .slack-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.dark .slack-count {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.88);
+  box-shadow: none;
+}
+
+.dark .slack-sidebar input[type="search"] {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  box-shadow: none;
+}
+
+.dark .slack-sidebar input[type="search"]::placeholder,
+.dark .slack-sidebar form svg,
+.dark .slack-sidebar form button {
+  color: rgba(255, 255, 255, 0.45);
+}
+
 /* Email HTML sets its own dark text colors. Force ticket panels white in dark mode. */
 .dark .ticket-message-panel,
 .dark .ticket-message-panel *,
