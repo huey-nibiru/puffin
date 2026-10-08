@@ -68,8 +68,8 @@ export async function bulkAssignTickets(
 }
 
 /**
- * Sets status on existing tickets and on emails that were never detected as
- * tickets. Those emails are opened as tickets first, then given the status.
+ * Sets status on existing tickets. Emails that are not tickets are filed
+ * into that section without opening a ticket.
  */
 export async function bulkSetTicketStatus(
 	ids: string[],
@@ -95,19 +95,19 @@ export async function bulkSetTicketStatus(
 		throw new Error("Unauthorized");
 	}
 
-	const targets = [...knownTickets];
-	let error: string | null = null;
-	for (const threadId of threads) {
-		const opened = await openTicketFromThread(threadId, session.user.id, {
-			ifExists: "reuse",
-		});
-		if (opened.ok) targets.push(opened.ticketId);
-		else if (!error) error = opened.error;
-	}
-
 	let updated = 0;
-	for (const ticketId of targets) {
+	let error: string | null = null;
+	for (const ticketId of knownTickets) {
 		const result = await setTicketStatus(ticketId, status as TicketStatusAction);
+		if (result.ok) updated += 1;
+		else if (!error) error = result.error;
+	}
+	for (const threadId of threads) {
+		const result = await assignEmailThreadStatus(
+			threadId,
+			status as TicketStatusAction,
+			session.user.id,
+		);
 		if (result.ok) updated += 1;
 		else if (!error) error = result.error;
 	}
@@ -121,11 +121,11 @@ export async function bulkSetTicketStatus(
 	};
 }
 
-/** Gives one open conversation a ticket status, creating the ticket when needed. */
+/** Gives one conversation a status. Existing tickets are updated; other mail is filed as-is. */
 export async function applyConversationStatus(
 	status: string,
 	target: { ticketId?: string | null; gmailThreadId?: string | null },
-): Promise<{ ok: true; ticketId: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; ticketId: string | null } | { ok: false; error: string }> {
 	if (!(STATUSES as readonly string[]).includes(status)) {
 		return { ok: false, error: "That status is not available." };
 	}
@@ -135,27 +135,30 @@ export async function applyConversationStatus(
 		throw new Error("Unauthorized");
 	}
 
-	let ticketId =
+	const ticketId =
 		target.ticketId && TICKET_UUID_RE.test(target.ticketId) ? target.ticketId : null;
-	if (!ticketId) {
-		const threadId =
-			target.gmailThreadId && THREAD_ID_RE.test(target.gmailThreadId)
-				? target.gmailThreadId
-				: null;
-		if (!threadId) {
-			return { ok: false, error: "That conversation could not be found." };
-		}
-		const opened = await openTicketFromThread(threadId, session.user.id, {
-			ifExists: "reuse",
-		});
-		if (!opened.ok) return opened;
-		ticketId = opened.ticketId;
+	if (ticketId) {
+		const result = await setTicketStatus(ticketId, status as TicketStatusAction);
+		if (!result.ok) return result;
+		revalidatePath("/main");
+		return { ok: true, ticketId };
 	}
 
-	const result = await setTicketStatus(ticketId, status as TicketStatusAction);
-	if (!result.ok) return result;
+	const threadId =
+		target.gmailThreadId && THREAD_ID_RE.test(target.gmailThreadId)
+			? target.gmailThreadId
+			: null;
+	if (!threadId) {
+		return { ok: false, error: "That conversation could not be found." };
+	}
+	const filed = await assignEmailThreadStatus(
+		threadId,
+		status as TicketStatusAction,
+		session.user.id,
+	);
+	if (!filed.ok) return filed;
 	revalidatePath("/main");
-	return { ok: true, ticketId };
+	return filed;
 }
 
 /**
@@ -195,6 +198,48 @@ export async function bulkOpenNewTickets(
 		failed: threads.length - updated,
 		error,
 	};
+}
+
+async function assignEmailThreadStatus(
+	threadId: string,
+	status: TicketStatusAction,
+	actorId: string,
+): Promise<{ ok: true; ticketId: string | null } | { ok: false; error: string }> {
+	const [existingTicket] = await db
+		.select({ id: tickets.id })
+		.from(tickets)
+		.where(eq(tickets.gmailThreadId, threadId))
+		.limit(1);
+	if (existingTicket) {
+		const result = await setTicketStatus(existingTicket.id, status);
+		if (!result.ok) return result;
+		return { ok: true, ticketId: existingTicket.id };
+	}
+
+	const [latest] = await db
+		.select({ id: emails.id })
+		.from(emails)
+		.where(eq(emails.gmailThreadId, threadId))
+		.orderBy(desc(emails.receivedAt))
+		.limit(1);
+	if (!latest) {
+		return { ok: false, error: "That conversation could not be found." };
+	}
+
+	const now = new Date();
+	await db
+		.update(emails)
+		.set({ queueStatus: status, updatedAt: now })
+		.where(eq(emails.gmailThreadId, threadId));
+	await db.insert(auditLog).values({
+		entityType: "email",
+		entityId: latest.id,
+		event: "email.status_set",
+		actorType: "user",
+		actorId,
+		metadata: { status, gmailThreadId: threadId },
+	});
+	return { ok: true, ticketId: null };
 }
 
 async function openTicketFromThread(

@@ -174,8 +174,10 @@ async function SelectedTicketPanes({
 		userId: currentUserId,
 		role: currentUserRole,
 	});
+	const closed = ticket.ticketStatus === "closed";
+	const canMutate = canEdit && !closed;
 	const canEditContents =
-		canEdit &&
+		canMutate &&
 		ticket.ticketStatus !== "spam" &&
 		ticket.ticketStatus !== "trash";
 
@@ -189,7 +191,7 @@ async function SelectedTicketPanes({
 				threadRich={threadRich}
 				remarks={ticket.remarks}
 				replyDraft={ticket.replyDraft}
-				canEdit={canEdit}
+				canEdit={canMutate}
 				assignedTo={ticket.assignedTo}
 				currentUserId={currentUserId}
 				currentUserRole={currentUserRole}

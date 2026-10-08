@@ -64,7 +64,12 @@ async function TicketSideDetails({
 		userId: session?.user?.id ?? null,
 		role: session?.role ?? null,
 	});
-	const canEditContents = Boolean(canEdit && ticketThread && !blocked);
+	const canEditContents = Boolean(
+		canEdit &&
+			ticketThread &&
+			!blocked &&
+			ticketThread.ticketStatus !== "closed",
+	);
 
 	return (
 		<TicketDetailPanel

@@ -604,6 +604,7 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 				receivedAt: true,
 				ticketId: true,
 				classificationStatus: true,
+				queueStatus: true,
 				gmailMessageId: true,
 			},
 			with: {
@@ -713,6 +714,8 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 		"(no subject)";
 
 	const latestStatus = loaded.inbound[0]?.classificationStatus ?? null;
+	const queueStatus =
+		loaded.inbound.find((email) => email.queueStatus)?.queueStatus ?? null;
 
 	return {
 		threadId,
@@ -729,6 +732,14 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 			loaded.inbound.length >= THREAD_MESSAGE_CAP ||
 			loaded.outbound.length >= THREAD_MESSAGE_CAP,
 		messages,
+		queueStatus:
+			queueStatus === "open" ||
+			queueStatus === "closed" ||
+			queueStatus === "snoozed" ||
+			queueStatus === "spam" ||
+			queueStatus === "trash"
+				? queueStatus
+				: null,
 	};
 }
 

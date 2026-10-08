@@ -16,3 +16,9 @@ export function canChangeTicketStatus(options: TicketAccessOptions): boolean {
 	if (!options.assignedToId) return true;
 	return options.role === "admin" || options.assignedToId === options.userId;
 }
+
+/** Only the assignee can reply. Unassigned tickets cannot be answered. */
+export function canReplyToAssignedTicket(options: TicketAccessOptions): boolean {
+	if (!options.userId || !options.role || !options.assignedToId) return false;
+	return options.assignedToId === options.userId;
+}

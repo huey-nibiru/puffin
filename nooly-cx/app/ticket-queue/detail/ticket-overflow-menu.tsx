@@ -202,7 +202,9 @@ export function TicketOverflowMenu({
 			setOpen(false);
 			if (userId && currentUserId && userId === currentUserId) {
 				router.push(`/main?view=mine&ticket=${ticketId}`);
+				return;
 			}
+			router.refresh();
 		});
 	}
 

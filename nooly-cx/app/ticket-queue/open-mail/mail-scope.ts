@@ -73,14 +73,29 @@ function threadsFor(predicate: SQL): SQL {
 }
 
 /**
- * Open holds mail that has not been filed, plus tickets whose status is open.
+ * Open holds mail that has not been filed, plus open tickets with no assignee.
+ * An assigned ticket leaves Open and is listed under that agent in Team.
  * Snoozed, closed, spam, and trash live only in those sections.
+ * An email can be filed into a section without opening a ticket.
  */
 export function threadsInOpenSection(gmailThreadId: SQL): SQL {
 	return sql`NOT EXISTS (
 		SELECT 1 FROM tickets
 		WHERE tickets.gmail_thread_id = ${gmailThreadId}
-			AND tickets.status <> 'open'
+			AND (
+				tickets.status <> 'open'
+				OR tickets.assigned_to IS NOT NULL
+			)
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM emails filed
+		WHERE filed.gmail_thread_id = ${gmailThreadId}
+			AND filed.queue_status IS NOT NULL
+			AND filed.queue_status <> 'open'
+			AND NOT EXISTS (
+				SELECT 1 FROM tickets
+				WHERE tickets.gmail_thread_id = ${gmailThreadId}
+			)
 	)`;
 }
 
@@ -170,5 +185,22 @@ export async function mailThreadScope(
 	}
 
 	if (!isTicketView(view)) return sql`false`;
-	return threadsFor(eq(tickets.status, view));
+	return sql`(
+		EXISTS (
+			SELECT 1 FROM tickets
+			WHERE tickets.gmail_thread_id = e.gmail_thread_id
+				AND tickets.status = ${view}
+		)
+		OR (
+			NOT EXISTS (
+				SELECT 1 FROM tickets
+				WHERE tickets.gmail_thread_id = e.gmail_thread_id
+			)
+			AND EXISTS (
+				SELECT 1 FROM emails filed
+				WHERE filed.gmail_thread_id = e.gmail_thread_id
+					AND filed.queue_status = ${view}
+			)
+		)
+	)`;
 }

@@ -286,6 +286,9 @@ export const emails = pgTable(
 			.notNull()
 			.default("unclassified"),
 		ignoreReason: emailIgnoreReasonEnum("ignore_reason"),
+		// Queue section for mail that has not been opened as a ticket.
+		// Null stays in Open. A ticket on the thread still owns the section.
+		queueStatus: ticketStatusEnum("queue_status"),
 
 		// Why the AI made the ignore/ticket call — kept even for ignored emails
 		// so false negatives can be audited and the classifier tuned over time.
@@ -332,6 +335,10 @@ export const emails = pgTable(
 			table.receivedAt,
 		),
 		index("emails_from_email_idx").on(table.fromEmail),
+		index("emails_queue_status_thread_idx").on(
+			table.queueStatus,
+			table.gmailThreadId,
+		),
 	],
 );
 

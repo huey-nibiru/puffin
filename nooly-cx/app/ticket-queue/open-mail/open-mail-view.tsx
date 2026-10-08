@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { InboxListPane } from "@/app/email/inbox-list-pane";
 import { ThreadMessages } from "@/app/email/thread-messages";
 import { STATUS_LABELS } from "@/app/email/params";
@@ -10,7 +11,8 @@ import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { isShopifyContactMailer } from "@/lib/triage/contact-form";
-import { canEditTicket } from "../_shared/can-edit-ticket";
+import { canEditTicket, canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
+import { formatAssigneeName } from "../_shared/format";
 import { mailThreadScope } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
 import { OpenMailList } from "./open-mail-list";
@@ -25,6 +27,7 @@ import { GmailThreadLink } from "../_shared/gmail-thread-link";
 import { TicketAssignment } from "../detail/ticket-assignment";
 import { TicketMobileProvider } from "../shell/ticket-mobile";
 import { TicketReplyComposer } from "../detail/ticket-reply-composer";
+import { TicketLiveRefresh } from "./ticket-live-refresh";
 import { TicketStatusMenu } from "../detail/ticket-status-menu";
 
 const TICKET_UUID_RE =
@@ -38,6 +41,15 @@ export async function threadIdForTicket(ticketId: string): Promise<string | null
 		.where(eq(tickets.id, ticketId))
 		.limit(1);
 	return row?.gmailThreadId ?? null;
+}
+
+async function threadIsAssigned(threadId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ id: tickets.id })
+		.from(tickets)
+		.where(and(eq(tickets.gmailThreadId, threadId), isNotNull(tickets.assignedTo)))
+		.limit(1);
+	return Boolean(row);
 }
 
 const VIEW_TITLES: Record<MailListLocation["queueView"], string> = {
@@ -63,6 +75,12 @@ export async function OpenMailView({
 	params: InboxParams;
 	location: MailListLocation;
 }) {
+	const plainOpen =
+		location.queueView === "open" && !location.search && !location.filter;
+	if (plainOpen && params.thread && (await threadIsAssigned(params.thread))) {
+		redirect(mailListHref(location, params, { thread: "" }));
+	}
+
 	const scope = await mailThreadScope(location);
 	const [inbox, thread, staff, session] = await Promise.all([
 		loadInbox({ ...params, page: 1 }, scope),
@@ -125,16 +143,22 @@ async function OpenThreadPane({
 
 	const backHref = mailListHref(location, params, { thread: "" });
 	const { email: recipient, name: recipientName } = replyRecipient(thread, ticket);
+	const closed =
+		ticket?.ticketStatus === "closed" ||
+		(!ticket && thread?.queueStatus === "closed");
 	const blocked =
-		ticket?.ticketStatus === "spam" || ticket?.ticketStatus === "trash";
-	const canEdit = ticket
-		? canEditTicket({
-				assignedToId: ticket.assignedTo?.id,
-				userId: session?.user?.id ?? null,
-				role: session?.role ?? null,
-			})
-		: false;
-	const canEditContents = Boolean(canEdit && ticket && !blocked);
+		ticket?.ticketStatus === "spam" ||
+		ticket?.ticketStatus === "trash" ||
+		(!ticket &&
+			(thread?.queueStatus === "spam" || thread?.queueStatus === "trash"));
+	const access = {
+		assignedToId: ticket?.assignedTo?.id,
+		userId: session?.user?.id ?? null,
+		role: session?.role ?? null,
+	};
+	const canEdit = ticket ? canEditTicket(access) : false;
+	const canEditContents = Boolean(canEdit && ticket && !blocked && !closed);
+	const replyLocked = Boolean(ticket && !canReplyToAssignedTicket(access));
 	const showDetails = Boolean(thread);
 
 	const conversation = (
@@ -142,6 +166,7 @@ async function OpenThreadPane({
 			className={`min-h-0 min-w-0 flex-1 flex-col bg-surface ${
 				threadOpen ? "flex" : "hidden lg:flex"
 			}`}>
+			{ticket && <TicketLiveRefresh ticketId={ticket.id} />}
 			<header className="flex items-center gap-2 border-b border-zinc-200 bg-surface px-3 py-2.5 sm:px-4">
 				<Link
 					href={backHref}
@@ -176,7 +201,7 @@ async function OpenThreadPane({
 						<TicketStatusMenu
 							ticketId={ticket?.id ?? null}
 							threadId={thread.threadId}
-							status={ticket?.ticketStatus ?? null}
+							status={ticket?.ticketStatus ?? thread.queueStatus ?? "open"}
 							assignedTo={ticket?.assignedTo ?? null}
 							currentUserId={session?.user?.id ?? null}
 							currentUserRole={session?.role ?? null}
@@ -219,7 +244,7 @@ async function OpenThreadPane({
 					</div>
 				)}
 			</div>
-			{thread && recipient && !blocked && (
+			{thread && recipient && !blocked && !closed && !replyLocked && (
 				<ResizableReplyPane>
 					<TicketReplyComposer
 						threadId={thread.threadId}
@@ -232,14 +257,30 @@ async function OpenThreadPane({
 					/>
 				</ResizableReplyPane>
 			)}
-			{thread && blocked && (
+			{thread && recipient && !blocked && !closed && replyLocked && (
 				<div className="shrink-0 border-t border-zinc-200 bg-surface px-4 py-3">
 					<p className="text-center text-[13px] text-zinc-500">
-						This conversation is in {ticket?.ticketStatus} and cannot be emailed.
+						{ticket?.assignedTo
+							? `Assigned to ${formatAssigneeName(ticket.assignedTo)}. Only they can reply.`
+							: "Assign this ticket before sending a reply."}
 					</p>
 				</div>
 			)}
-			{thread && !recipient && !blocked && (
+			{thread && !blocked && closed && (
+				<div className="shrink-0 border-t border-zinc-200 bg-surface px-4 py-3">
+					<p className="text-center text-[13px] text-zinc-500">
+						This ticket is closed.
+					</p>
+				</div>
+			)}
+			{thread && blocked && (
+				<div className="shrink-0 border-t border-zinc-200 bg-surface px-4 py-3">
+					<p className="text-center text-[13px] text-zinc-500">
+						This conversation is in {ticket?.ticketStatus ?? thread.queueStatus} and cannot be emailed.
+					</p>
+				</div>
+			)}
+			{thread && !recipient && !blocked && !closed && (
 				<div className="shrink-0 border-t border-zinc-200 bg-surface px-4 py-3">
 					<p className="text-center text-[13px] text-zinc-500">
 						This conversation has no customer address to reply to.

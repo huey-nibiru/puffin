@@ -13,6 +13,7 @@ import {
 } from "@/lib/gmail/send-reply";
 import { uploadObject } from "@/lib/s3/client";
 import { findTicketForGmailThread } from "@/lib/gmail/attach-to-ticket";
+import { canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
 import { assertTicketEditor } from "../_shared/require-ticket-editor";
 import { setTicketStatus } from "./update-ticket-status";
 
@@ -50,6 +51,20 @@ export async function sendTicketReply(
 	}
 	const access = await assertTicketEditor(ticketId);
 	if (!access.ok) return access;
+	if (
+		!canReplyToAssignedTicket({
+			assignedToId: access.ticket.assignedTo,
+			userId: access.session.user.id,
+			role: access.session.role,
+		})
+	) {
+		return {
+			ok: false,
+			error: access.ticket.assignedTo
+				? "Only the assigned agent can reply to this ticket."
+				: "Assign this ticket before sending a reply.",
+		};
+	}
 	if (!text && files.length === 0) {
 		return { ok: false, error: "Write a reply before sending." };
 	}
@@ -258,7 +273,8 @@ export async function closeTicket(
  * Sends a reply on a Gmail thread from Open tickets.
  * Triage still decides whether the thread is a ticket. When it is, the reply
  * is stored on that ticket. When it is not, the reply stays on the thread.
- * Any agent can send; ticket edits such as closing still require assignment.
+ * A ticket can be answered only by the person it is assigned to.
+ * Closing still requires assignment.
  */
 export async function sendThreadReply(
 	formData: FormData,
@@ -290,9 +306,31 @@ export async function sendThreadReply(
 		}
 	}
 
-	const ticket = await findTicketForGmailThread(threadId);
+	const requestedTicketId = String(formData.get("ticketId") ?? "").trim();
+	const ticket = await findTicketForGmailThread(
+		threadId,
+		requestedTicketId || null,
+	);
+	if (ticket?.status === "closed") {
+		return { ok: false, error: "This ticket is closed." };
+	}
 	if (ticket?.status === "spam" || ticket?.status === "trash") {
 		return { ok: false, error: "This conversation cannot be emailed." };
+	}
+	if (
+		ticket &&
+		!canReplyToAssignedTicket({
+			assignedToId: ticket.assignedTo,
+			userId: session.user.id,
+			role: session.role,
+		})
+	) {
+		return {
+			ok: false,
+			error: ticket.assignedTo
+				? "Only the assigned agent can reply to this ticket."
+				: "Assign this ticket before sending a reply.",
+		};
 	}
 
 	const requested = requestedToEmail ? normalizeEmail(requestedToEmail) : null;
@@ -415,7 +453,7 @@ export async function sendThreadReply(
 		return { ok: false, error: message };
 	}
 
-	if (close && ticket && ticket.status !== "closed") {
+	if (close && ticket) {
 		const closed = await setTicketStatus(ticket.id, "closed");
 		if (!closed.ok) return closed;
 	}

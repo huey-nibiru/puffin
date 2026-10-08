@@ -63,6 +63,7 @@ export async function GET(
 			};
 
 			let lastKey = "";
+			let lastAssignment: string | null = null;
 			let firstPoll = true;
 			try {
 				while (!request.signal.aborted) {
@@ -71,6 +72,7 @@ export async function GET(
 							id: tickets.id,
 							gmailThreadId: tickets.gmailThreadId,
 							status: tickets.status,
+							assignedTo: tickets.assignedTo,
 						})
 						.from(tickets)
 						.where(eq(tickets.id, ticketId))
@@ -84,6 +86,16 @@ export async function GET(
 						send("end", { reason: "unavailable" });
 						break;
 					}
+
+					const assignment = `${current.assignedTo ?? ""}|${current.status}`;
+					if (lastAssignment !== null && assignment !== lastAssignment) {
+						invalidateTicketReadCache(ticketId);
+						send("ticket", {
+							assignedTo: current.assignedTo,
+							status: current.status,
+						});
+					}
+					lastAssignment = assignment;
 
 					const notifyThread = (snapshot: Awaited<
 						ReturnType<typeof getTicketThreadSnapshot>

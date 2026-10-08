@@ -183,10 +183,16 @@ export function TicketMessagePanel({
 			}
 		}
 
+		function onTicket() {
+			flushRefresh();
+		}
+
 		source.addEventListener("thread", onThread);
+		source.addEventListener("ticket", onTicket);
 		document.addEventListener("visibilitychange", onVisible);
 		return () => {
 			source.removeEventListener("thread", onThread);
+			source.removeEventListener("ticket", onTicket);
 			source.close();
 			document.removeEventListener("visibilitychange", onVisible);
 		};
@@ -218,6 +224,15 @@ export function TicketMessagePanel({
 	const persistHeight = useCallback((height: number) => {
 		window.localStorage.setItem(REPLY_HEIGHT_KEY, String(height));
 	}, []);
+	const closed = ticketStatus === "closed";
+	const canReply = Boolean(
+		!closed &&
+			canEdit &&
+			assignedTo &&
+			currentUserId &&
+			assignedTo.id === currentUserId,
+	);
+	const showComposer = !closed && (pane === "remarks" ? canEdit : canReply);
 
 	useEffect(() => {
 		function onResize() {
@@ -378,7 +393,7 @@ export function TicketMessagePanel({
 					</div>
 				</div>
 
-				{canEdit ? (
+				{showComposer ? (
 					<>
 						<div
 							role="separator"
@@ -426,9 +441,13 @@ export function TicketMessagePanel({
 				) : (
 					<div className="shrink-0 border-t border-zinc-200 px-6 py-3">
 						<p className="text-center text-[13px] text-zinc-400">
-							{assignedTo
-								? `Assigned to ${formatAssigneeName(assignedTo)}. Only they or an admin can make changes.`
-								: "Assign this ticket to send a reply or add a remark."}
+							{closed
+								? "This ticket is closed."
+								: pane === "messages" && assignedTo
+									? `Assigned to ${formatAssigneeName(assignedTo)}. Only they can reply.`
+									: assignedTo
+										? `Assigned to ${formatAssigneeName(assignedTo)}. Only they or an admin can make changes.`
+										: "Assign this ticket to send a reply or add a remark."}
 						</p>
 					</div>
 				)}

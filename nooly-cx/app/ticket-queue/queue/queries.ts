@@ -472,8 +472,9 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 	closed: number;
 	orderUpdates: number;
 }> => {
-	// Open matches the inbox: unfiled mail plus tickets whose status is open.
-	const [openRow, snoozedRow, closedRow, orderUpdates] = await Promise.all([
+	// Open matches the inbox: unfiled mail plus unassigned open tickets.
+	const [openRow, snoozedRow, closedRow, filedSnoozedRow, filedClosedRow, orderUpdates] =
+		await Promise.all([
 		db
 			.select({
 				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
@@ -488,13 +489,41 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 			.select({ count: sql<number>`count(*)::int` })
 			.from(tickets)
 			.where(eq(tickets.status, "closed")),
+		db
+			.select({
+				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
+			})
+			.from(emails)
+			.where(
+				and(
+					eq(emails.queueStatus, "snoozed"),
+					sql`NOT EXISTS (
+						SELECT 1 FROM tickets
+						WHERE tickets.gmail_thread_id = ${emails.gmailThreadId}
+					)`,
+				),
+			),
+		db
+			.select({
+				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
+			})
+			.from(emails)
+			.where(
+				and(
+					eq(emails.queueStatus, "closed"),
+					sql`NOT EXISTS (
+						SELECT 1 FROM tickets
+						WHERE tickets.gmail_thread_id = ${emails.gmailThreadId}
+					)`,
+				),
+			),
 		getOrderUpdateCount(),
 	]);
 
 	return {
 		open: openRow[0]?.count ?? 0,
-		snoozed: snoozedRow[0]?.count ?? 0,
-		closed: closedRow[0]?.count ?? 0,
+		snoozed: (snoozedRow[0]?.count ?? 0) + (filedSnoozedRow[0]?.count ?? 0),
+		closed: (closedRow[0]?.count ?? 0) + (filedClosedRow[0]?.count ?? 0),
 		orderUpdates,
 	};
 });

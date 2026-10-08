@@ -74,7 +74,7 @@ export function TicketStatusMenu({
 
 	function handleStatus(next: TicketView) {
 		if (!canChangeStatus || isPending) return;
-		if (ticketId && next === status) {
+		if (next === status) {
 			setOpen(false);
 			return;
 		}
@@ -90,7 +90,10 @@ export function TicketStatusMenu({
 				return;
 			}
 			setOpen(false);
-			router.push(`/main?view=${next}&ticket=${result.ticketId}`);
+			const params = new URLSearchParams({ view: next });
+			if (result.ticketId) params.set("ticket", result.ticketId);
+			else if (threadId) params.set("thread", threadId);
+			router.push(`/main?${params.toString()}`);
 		});
 	}
 

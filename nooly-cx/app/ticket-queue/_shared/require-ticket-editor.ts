@@ -40,6 +40,9 @@ export async function requireTicketEditor(
 	if (!ticket) {
 		throw new Error("Ticket not found");
 	}
+	if (ticket.status === "closed") {
+		throw new Error("This ticket is closed.");
+	}
 	if (
 		!options?.allowArchived &&
 		(ticket.status === "spam" || ticket.status === "trash")

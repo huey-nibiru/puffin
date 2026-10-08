@@ -158,6 +158,8 @@ export type EmailThread = {
 	customerName: string | null;
 	truncated: boolean;
 	messages: ThreadMessage[];
+	/** Queue section when this mail has not been opened as a ticket. */
+	queueStatus: "open" | "closed" | "snoozed" | "spam" | "trash" | null;
 };
 
 export type CustomerOrderLink = {
