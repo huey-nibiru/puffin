@@ -17,6 +17,7 @@ import {
 	type RechargeSubscription,
 	type SubscriptionOperation,
 } from "@/lib/recharge/subscriptions";
+import { resolveTicketCustomerEmail } from "@/lib/recharge/ticket-customer";
 import {
 	clampUnitQuantity,
 	parseItemQuantitySelections,
@@ -1235,39 +1236,6 @@ function pickSubscriptionForAction(
 		throw new Error("No active Recharge subscription to pause or cancel.");
 	}
 	throw new Error("Choose which subscription to pause or cancel.");
-}
-
-async function resolveTicketCustomerEmail(
-	ticketId: string,
-): Promise<string | null> {
-	const [ticket] = await db
-		.select({
-			customerEmail: tickets.customerEmail,
-			shopifyCustomerEmail: tickets.shopifyCustomerEmail,
-			orderId: tickets.orderId,
-		})
-		.from(tickets)
-		.where(eq(tickets.id, ticketId))
-		.limit(1);
-	if (!ticket) return null;
-
-	if (ticket.orderId) {
-		const order = await getOrderById(ticket.orderId).catch((error) => {
-			console.error(
-				"[executeRechargeSubscription] Shopify order lookup failed:",
-				error,
-			);
-			return null;
-		});
-		const orderEmail = order?.email?.trim().toLowerCase();
-		if (orderEmail) return orderEmail;
-	}
-
-	return (
-		ticket.shopifyCustomerEmail?.trim().toLowerCase() ||
-		ticket.customerEmail.trim().toLowerCase() ||
-		null
-	);
 }
 
 function fullLineSelections(itemIndexes: number[]): ItemQuantitySelection[] {

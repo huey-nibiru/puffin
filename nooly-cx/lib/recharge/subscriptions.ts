@@ -130,6 +130,38 @@ export async function pauseSubscription(input: {
 	);
 }
 
+/** Reactivate a cancelled or expired subscription so billing resumes. */
+export async function renewSubscription(input: {
+	subscriptionId: number;
+}): Promise<{ subscription: RechargeSubscription; alreadyActive: boolean }> {
+	const current = await getSubscription(input.subscriptionId);
+	if (!current) {
+		throw new Error("This Recharge subscription could not be loaded.");
+	}
+	if (current.status === "active") {
+		return { subscription: current, alreadyActive: true };
+	}
+	if (current.status !== "cancelled" && current.status !== "expired") {
+		throw new Error(
+			`This subscription is ${current.status}, so it can't be renewed.`,
+		);
+	}
+
+	const data = await rechargeRequest<{
+		subscription?: RechargeSubscriptionNode | null;
+	}>(`/subscriptions/${input.subscriptionId}/activate`, {
+		method: "POST",
+		body: {},
+	});
+
+	return {
+		subscription: data.subscription
+			? toSubscription(data.subscription)
+			: { ...current, status: "active", cancelledAt: null },
+		alreadyActive: false,
+	};
+}
+
 export async function cancelSubscription(input: {
 	subscriptionId: number;
 	reason?: string;

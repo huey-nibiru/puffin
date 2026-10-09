@@ -4,22 +4,29 @@ import type { ComponentType } from "react";
 import { cn } from "../_shared/cn";
 import { ChevronLeftIcon, CustomerIcon, ShopifyLogoIcon } from "../_shared/icons";
 
-export type TicketDetailApp = "customer" | "shopify-orders";
+export type TicketDetailApp = "customer" | "shopify-orders" | "recharge";
 
 type TicketIntegrationsSidebarProps = {
 	activeApp: TicketDetailApp;
 	onSelect: (app: TicketDetailApp) => void;
 	panelCollapsed: boolean;
 	onTogglePanel: () => void;
+	rechargeConnected: boolean;
 };
 
 const APPS: {
 	id: TicketDetailApp;
 	label: string;
-	icon: ComponentType<{ className?: string }>;
+	icon?: ComponentType<{ className?: string }>;
+	imageSrc?: string;
 }[] = [
 	{ id: "customer", label: "Customer overview", icon: CustomerIcon },
 	{ id: "shopify-orders", label: "Shopify orders", icon: ShopifyLogoIcon },
+	{
+		id: "recharge",
+		label: "Recharge subscriptions",
+		imageSrc: "/integrations/recharge.png",
+	},
 ];
 
 export function TicketIntegrationsSidebar({
@@ -27,7 +34,9 @@ export function TicketIntegrationsSidebar({
 	onSelect,
 	panelCollapsed,
 	onTogglePanel,
+	rechargeConnected,
 }: TicketIntegrationsSidebarProps) {
+	const apps = APPS.filter((app) => app.id !== "recharge" || rechargeConnected);
 	return (
 		<nav
 			aria-label="App integrations"
@@ -46,7 +55,7 @@ export function TicketIntegrationsSidebar({
 					)}
 				/>
 			</button>
-			{APPS.map((app) => {
+			{apps.map((app) => {
 				const active = !panelCollapsed && activeApp === app.id;
 				const Icon = app.icon;
 				return (
@@ -63,7 +72,15 @@ export function TicketIntegrationsSidebar({
 								? "bg-accent-soft text-accent"
 								: "text-zinc-500 hover:bg-surface-muted hover:text-zinc-800",
 						)}>
-						<Icon className="h-5 w-5" />
+						{app.imageSrc ? (
+							<img
+								src={app.imageSrc}
+								alt=""
+								className="h-5 w-5 rounded-sm object-cover"
+							/>
+						) : Icon ? (
+							<Icon className="h-5 w-5" />
+						) : null}
 					</button>
 				);
 			})}

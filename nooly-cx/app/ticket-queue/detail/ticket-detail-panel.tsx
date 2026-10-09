@@ -14,6 +14,7 @@ import { OrderStatusCard } from "../action-cards/order-status-card";
 import { TheirOrderCard } from "../action-cards/their-order-card";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import { DetailPanelShell } from "./detail-panel-shell";
+import { RechargeSubscriptionsPanel } from "../action-cards/recharge-subscriptions-panel";
 import { ShopifyOrdersPanel } from "../action-cards/shopify-orders-panel";
 import type { TicketDetailApp } from "./ticket-integrations-sidebar";
 import type { TicketAssignee, TicketDetail } from "../_shared/queue-types";
@@ -43,7 +44,10 @@ export function TicketDetailPanel({
 		.join("|");
 
 	return (
-		<DetailPanelShell activeApp={activeApp} onSelectApp={setActiveApp}>
+		<DetailPanelShell
+			activeApp={activeApp}
+			onSelectApp={setActiveApp}
+			rechargeConnected={ticket.customerProfile.rechargeConfigured}>
 			{activeApp === "customer" ? (
 				<>
 					<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
@@ -158,6 +162,26 @@ export function TicketDetailPanel({
 							canEdit={canEdit}
 						/>
 					)}
+				</>
+			) : activeApp === "recharge" ? (
+				<>
+					<div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3 lg:hidden">
+						<button
+							type="button"
+							onClick={closeDetails}
+							aria-label="Close ticket details"
+							className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:bg-surface/70">
+							<CloseIcon className="h-4 w-4" />
+						</button>
+						<span className="text-sm font-medium text-foreground">Recharge</span>
+					</div>
+					<RechargeSubscriptionsPanel
+						ticketId={ticket.id}
+						subscriptions={ticket.customerProfile.subscriptions}
+						customerName={ticket.customerName ?? ticket.customerProfile.name}
+						customerEmail={ticket.customerEmail}
+						canEdit={canEdit}
+					/>
 				</>
 			) : (
 				<>

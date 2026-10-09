@@ -11,12 +11,14 @@ import {
 type DetailPanelShellProps = {
 	activeApp: TicketDetailApp;
 	onSelectApp: (app: TicketDetailApp) => void;
+	rechargeConnected?: boolean;
 	children: ReactNode;
 };
 
 export function DetailPanelShell({
 	activeApp,
 	onSelectApp,
+	rechargeConnected = false,
 	children,
 }: DetailPanelShellProps) {
 	const { detailsOpen } = useTicketMobile();
@@ -53,6 +55,7 @@ export function DetailPanelShell({
 				onSelect={selectApp}
 				panelCollapsed={panelCollapsed}
 				onTogglePanel={() => setPanelCollapsed((prev) => !prev)}
+				rechargeConnected={rechargeConnected}
 			/>
 		</div>
 	);
