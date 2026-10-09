@@ -10,7 +10,7 @@ import {
 import { formatAssigneeName } from "../_shared/format";
 import { ChevronDownIcon } from "../_shared/icons";
 import type { TicketAssignee, TicketView } from "../_shared/queue-types";
-import { queueStatusLabel } from "../detail/ticket-status-menu";
+import { queueStatusLabel, stayOnCurrentQueue } from "../detail/ticket-status-menu";
 
 const STATUS_OPTIONS: TicketView[] = ["open", "snoozed", "closed", "spam", "trash"];
 
@@ -71,12 +71,14 @@ export function TicketSelectionBar({
 	function finish(
 		result: { ok: boolean; updated: number; failed: number; error: string | null },
 		fallbackError = "Those tickets could not be changed.",
+		leaveConversation = false,
 	) {
 		setMenu(null);
 		if (result.failed === 0 && result.ok) {
 			setError(null);
 			onClear();
-			router.refresh();
+			if (leaveConversation) stayOnCurrentQueue(router);
+			else router.refresh();
 			return;
 		}
 		if (result.updated > 0) router.refresh();
@@ -99,7 +101,11 @@ export function TicketSelectionBar({
 		if (isPending || !canSetStatus) return;
 		setError(null);
 		startTransition(async () => {
-			finish(await bulkSetTicketStatus(ticketIds, status, openableThreadIds));
+			finish(
+				await bulkSetTicketStatus(ticketIds, status, openableThreadIds),
+				"Those tickets could not be changed.",
+				true,
+			);
 		});
 	}
 

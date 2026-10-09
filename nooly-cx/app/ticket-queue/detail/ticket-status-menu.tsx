@@ -81,19 +81,14 @@ export function TicketStatusMenu({
 		setError(null);
 		startTransition(async () => {
 			const result = ticketId
-				? await setTicketStatus(ticketId, next).then((value) =>
-						value.ok ? { ok: true as const, ticketId } : value,
-					)
+				? await setTicketStatus(ticketId, next)
 				: await applyConversationStatus(next, { gmailThreadId: threadId });
 			if (!result.ok) {
 				setError(result.error);
 				return;
 			}
 			setOpen(false);
-			const params = new URLSearchParams({ view: next });
-			if (result.ticketId) params.set("ticket", result.ticketId);
-			else if (threadId) params.set("thread", threadId);
-			router.push(`/main?${params.toString()}`);
+			stayOnCurrentQueue(router);
 		});
 	}
 
@@ -153,6 +148,15 @@ export function TicketStatusMenu({
 			)}
 		</div>
 	);
+}
+
+/** Keeps the open section and closes the conversation that just left it. */
+export function stayOnCurrentQueue(router: { replace: (href: string) => void }) {
+	const params = new URLSearchParams(window.location.search);
+	params.delete("thread");
+	params.delete("ticket");
+	const query = params.toString();
+	router.replace(query ? `/main?${query}` : "/main");
 }
 
 export function queueStatusLabel(status: TicketView): string {

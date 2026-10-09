@@ -30,6 +30,7 @@ import { AssigneeAvatar } from "./ticket-assignment";
 import { ticketShareUrl } from "./copy-ticket-link-button";
 import { useTicketAlerts } from "../shell/ticket-alerts";
 import { setTicketStatus } from "../actions/update-ticket-status";
+import { stayOnCurrentQueue } from "./ticket-status-menu";
 import type {
 	CustomerRecentOrder,
 	TicketAssignee,
@@ -182,7 +183,7 @@ export function TicketOverflowMenu({
 				return;
 			}
 			setOpen(false);
-			router.push(`/main?view=${next}&ticket=${ticketId}`);
+			stayOnCurrentQueue(router);
 		});
 	}
 
@@ -200,10 +201,6 @@ export function TicketOverflowMenu({
 				return;
 			}
 			setOpen(false);
-			if (userId && currentUserId && userId === currentUserId) {
-				router.push(`/main?view=mine&ticket=${ticketId}`);
-				return;
-			}
 			router.refresh();
 		});
 	}
