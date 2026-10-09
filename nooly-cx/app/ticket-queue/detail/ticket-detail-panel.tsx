@@ -12,6 +12,7 @@ import { ManageSubscriptionCard } from "../action-cards/manage-subscription-card
 import { RefundReplacementCard } from "../action-cards/refund-replacement-card";
 import { OrderStatusCard } from "../action-cards/order-status-card";
 import { TheirOrderCard } from "../action-cards/their-order-card";
+import { LinkTicketRecords } from "./link-ticket-records";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import { DetailPanelShell } from "./detail-panel-shell";
 import { RechargeSubscriptionsPanel } from "../action-cards/recharge-subscriptions-panel";
@@ -83,6 +84,20 @@ export function TicketDetailPanel({
 								<ExternalLinkIcon className="h-3 w-3 text-zinc-400" />
 							</span>
 						</div>
+
+						<LinkTicketRecords
+							ticketId={ticket.id}
+							canEdit={canEdit}
+							assigned={Boolean(ticket.assignedTo)}
+							shopifyOrderId={ticket.shopifyOrderId}
+							orderNumber={ticket.order?.orderNumber ?? null}
+							customerEmail={ticket.customerEmail}
+							shopifyCustomerEmail={ticket.shopifyCustomerEmail}
+							profileName={
+								ticket.customerProfile.name ?? ticket.customerName
+							}
+							profileEmail={ticket.customerProfile.email}
+						/>
 
 						<div className="mt-4">
 							<DetectedReasonCardClient
