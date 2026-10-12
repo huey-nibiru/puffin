@@ -17,6 +17,7 @@ import {
 	type RechargeSubscription,
 } from "@/lib/recharge/subscriptions";
 import { resolveTicketCustomerEmail } from "@/lib/recharge/ticket-customer";
+import { syncSubscriptionReplyDraft } from "./select-action";
 import { writeTicketRemark } from "./write-ticket-remark";
 
 export type SubscriptionPanelOperation = "pause" | "renew" | "cancel";
@@ -115,6 +116,12 @@ export async function changeTicketSubscription(
 		const result = await runOperation(subscription, input);
 		if (result.remark) {
 			await writeTicketRemark(ticketId, session.user.id, result.remark, now);
+			await syncSubscriptionReplyDraft(ticketId, {
+				operation: input.operation,
+				planName: subscriptionPlanName(result.subscription),
+				nextChargeAt: result.subscription.nextChargeAt,
+				alreadyCancelled: false,
+			});
 		}
 		revalidateTicketView(ticketId);
 		return {

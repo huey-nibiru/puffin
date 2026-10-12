@@ -8,7 +8,6 @@ import { CustomerProfileCard } from "../action-cards/customer-profile-card";
 import { isSubscriptionAction } from "../_shared/action-types";
 import { CancelOrderCard } from "../action-cards/cancel-order-card";
 import { DetectedReasonCardClient } from "../action-cards/detected-reason-card-client";
-import { ManageSubscriptionCard } from "../action-cards/manage-subscription-card";
 import { RefundReplacementCard } from "../action-cards/refund-replacement-card";
 import { OrderStatusCard } from "../action-cards/order-status-card";
 import { TheirOrderCard } from "../action-cards/their-order-card";
@@ -114,16 +113,11 @@ export function TicketDetailPanel({
 						</div>
 						<div className="mt-4">
 							{isSubscriptionAction(ticket.selectedActionType) ? (
-								<ManageSubscriptionCard
-									ticketId={ticket.id}
-									actionId={ticket.actionId}
-									subscriptions={ticket.customerProfile.subscriptions}
-									rechargeConfigured={ticket.customerProfile.rechargeConfigured}
-									subscriptionId={ticket.subscriptionId}
-									operation={ticket.subscriptionOperation}
-									pauseMonths={ticket.pauseMonths}
-									canEdit={canEdit}
-								/>
+								<p className="rounded-xl border border-zinc-200 bg-surface px-4 py-3 text-[13px] leading-snug text-zinc-600">
+									{ticket.customerProfile.rechargeConfigured
+										? "Pause, renew, or cancel this subscription from the Recharge icon in the sidebar."
+										: "Recharge is not connected, so this subscription cannot be changed yet."}
+								</p>
 							) : ticket.selectedActionType === "cancel_order" ? (
 								<CancelOrderCard
 									ticketId={ticket.id}

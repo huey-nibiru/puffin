@@ -46,7 +46,7 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 		"Then we'll send the reply above.",
 	],
 	manage_subscription: [
-		"The selected Recharge subscription will be paused or cancelled.",
+		"Pause, renew, or cancel the subscription from the Recharge icon.",
 		"Then we'll send the reply above.",
 	],
 	send_tracking_info: [
@@ -87,11 +87,11 @@ export function isSubscriptionAction(
 	return value === "manage_subscription";
 }
 
-/** Confirm lives on the dedicated card, not the Issue Summary. */
+/** Confirm lives on the dedicated refund, replacement, or cancel card, not the Issue Summary. */
 export function isCardConfirmAction(
 	value: string | null | undefined,
 ): boolean {
-	return isShopifyResolutionAction(value) || isSubscriptionAction(value);
+	return isShopifyResolutionAction(value);
 }
 
 export const TICKET_CATEGORY_LABELS: Record<string, string> = {
