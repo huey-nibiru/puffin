@@ -1,18 +1,47 @@
 import { auth } from "@/lib/auth";
 import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { isRechargeConfigured } from "@/lib/recharge/client";
+import { slackSignInStatus } from "@/lib/slack/connection";
+import { isSlackOAuthConfigured } from "@/lib/slack/oauth";
 import { IntegrationGrid } from "./integration-grid";
 
 type IntegrationsPageProps = {
-	searchParams: Promise<{ app?: string }>;
+	searchParams: Promise<{ app?: string; slack?: string; reason?: string }>;
 };
+
+function slackNotice(
+	status: string | undefined,
+	reason: string | undefined,
+): { tone: "ok" | "error"; text: string } | null {
+	if (status === "connected") {
+		return {
+			tone: "ok",
+			text: "Slack is connected. Ticket shares post into a channel you pick.",
+		};
+	}
+	if (status !== "error") return null;
+	const messages: Record<string, string> = {
+		denied: "Slack sign-in was cancelled.",
+		missing_config:
+			"Add SLACK_CLIENT_ID and SLACK_CLIENT_SECRET, then register this app’s redirect URL in Slack.",
+		wrong_workspace: "Sign in to the Slack workspace already connected to Nooly.",
+		state: "Slack sign-in expired. Try again.",
+		exchange_failed: "Slack couldn’t finish sign-in. Try again.",
+	};
+	return {
+		tone: "error",
+		text: messages[reason ?? ""] ?? "Slack sign-in failed. Try again.",
+	};
+}
 
 export default async function IntegrationsPage({ searchParams }: IntegrationsPageProps) {
 	const session = await auth();
 
-	const selected = (await searchParams).app ?? null;
+	const params = await searchParams;
+	const selected = params.app ?? null;
+	const notice = slackNotice(params.slack, params.reason);
 
-	if (!session?.hasAccess) {
+	if (!session?.hasAccess || !session.user?.id) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-surface">
 				<p className="text-sm font-medium tracking-wide text-foreground">
@@ -21,6 +50,8 @@ export default async function IntegrationsPage({ searchParams }: IntegrationsPag
 			</div>
 		);
 	}
+
+	const slack = await slackSignInStatus(session.user.id);
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
@@ -41,8 +72,22 @@ export default async function IntegrationsPage({ searchParams }: IntegrationsPag
 				</div>
 
 				<div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10">
+					{notice && (
+						<p
+							className={`mb-4 max-w-5xl rounded-lg px-3 py-2 text-sm ${
+								notice.tone === "ok"
+									? "bg-accent-soft text-accent"
+									: "bg-red-50 text-red-700"
+							}`}>
+							{notice.text}
+						</p>
+					)}
 					<IntegrationGrid
 						rechargeConnected={isRechargeConfigured()}
+						slackConnected={slack.connected}
+						slackPersonal={slack.personal}
+						slackTeamName={slack.teamName}
+						slackOAuthReady={isSlackOAuthConfigured()}
 						selected={selected}
 					/>
 				</div>

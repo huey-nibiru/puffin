@@ -14,6 +14,7 @@ import { TheirOrderCard } from "../action-cards/their-order-card";
 import { LinkTicketRecords } from "./link-ticket-records";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import { DetailPanelShell } from "./detail-panel-shell";
+import { TicketSlackPanel } from "./ticket-slack-panel";
 import { RechargeSubscriptionsPanel } from "../action-cards/recharge-subscriptions-panel";
 import { ShopifyOrdersPanel } from "../action-cards/shopify-orders-panel";
 import type { TicketDetailApp } from "./ticket-integrations-sidebar";
@@ -47,7 +48,8 @@ export function TicketDetailPanel({
 		<DetailPanelShell
 			activeApp={activeApp}
 			onSelectApp={setActiveApp}
-			rechargeConnected={ticket.customerProfile.rechargeConfigured}>
+			rechargeConnected={ticket.customerProfile.rechargeConfigured}
+			showSlack>
 			{activeApp === "customer" ? (
 				<>
 					<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
@@ -171,6 +173,20 @@ export function TicketDetailPanel({
 							canEdit={canEdit}
 						/>
 					)}
+				</>
+			) : activeApp === "slack" ? (
+				<>
+					<div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3 lg:hidden">
+						<button
+							type="button"
+							onClick={closeDetails}
+							aria-label="Close ticket details"
+							className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:bg-surface/70">
+							<CloseIcon className="h-4 w-4" />
+						</button>
+						<span className="text-sm font-medium text-foreground">Slack</span>
+					</div>
+					<TicketSlackPanel ticketId={ticket.id} />
 				</>
 			) : activeApp === "recharge" ? (
 				<>

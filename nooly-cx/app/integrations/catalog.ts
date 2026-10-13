@@ -33,8 +33,9 @@ export const INTEGRATIONS: IntegrationOption[] = [
 		id: "slack",
 		name: "Slack",
 		group: "Applications",
-		description: "Channel messages and mentions land in the ticket queue.",
-		loginUrl: "https://slack.com/signin",
+		description:
+			"Sign in with Slack. Nooly connects you to the workspace and you can share a ticket into a channel you already belong to.",
+		loginUrl: "/api/slack/connect?next=%2Fintegrations%3Fapp%3Dslack",
 	},
 	{
 		id: "tiktok",

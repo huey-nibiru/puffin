@@ -6,12 +6,23 @@ import {
 	INTEGRATION_GROUPS,
 	type IntegrationOption,
 } from "./catalog";
+import { disconnectSlack } from "./slack-actions";
+
+const SLACK_SIGN_IN = "/api/slack/connect?next=%2Fintegrations%3Fapp%3Dslack";
 
 export function IntegrationGrid({
 	rechargeConnected,
+	slackConnected,
+	slackPersonal,
+	slackTeamName,
+	slackOAuthReady,
 	selected,
 }: {
 	rechargeConnected: boolean;
+	slackConnected: boolean;
+	slackPersonal: boolean;
+	slackTeamName: string | null;
+	slackOAuthReady: boolean;
 	selected: string | null;
 }) {
 	useEffect(() => {
@@ -33,8 +44,18 @@ export function IntegrationGrid({
 								<li key={item.id}>
 									<IntegrationCard
 										item={item}
-										connected={item.id === "recharge" && rechargeConnected}
+										connected={
+											(item.id === "recharge" && rechargeConnected) ||
+											(item.id === "slack" && slackConnected)
+										}
 										selected={selected === item.id}
+										slackPersonal={item.id === "slack" && slackPersonal}
+										slackTeamName={
+											item.id === "slack" ? slackTeamName : null
+										}
+										slackOAuthReady={
+											item.id === "slack" ? slackOAuthReady : false
+										}
 									/>
 								</li>
 							))}
@@ -50,10 +71,16 @@ function IntegrationCard({
 	item,
 	connected,
 	selected,
+	slackPersonal,
+	slackTeamName,
+	slackOAuthReady,
 }: {
 	item: IntegrationOption;
 	connected: boolean;
 	selected: boolean;
+	slackPersonal?: boolean;
+	slackTeamName?: string | null;
+	slackOAuthReady?: boolean;
 }) {
 	return (
 		<article
@@ -76,17 +103,42 @@ function IntegrationCard({
 						</span>
 					</div>
 					<p className="mt-1 text-sm leading-5 text-zinc-500">{item.description}</p>
+					{item.id === "slack" && connected && slackTeamName && (
+						<p className="mt-1 text-sm text-foreground">{slackTeamName}</p>
+					)}
+					{item.id === "slack" && !connected && slackOAuthReady === false && (
+						<p className="mt-1 text-sm text-zinc-500">
+							Add the Slack app client id and secret before agents can sign in.
+						</p>
+					)}
 				</div>
 			</div>
 			<div className="mt-4">
-				<a
-					href={item.loginUrl}
-					target="_blank"
-					rel="noopener noreferrer"
-					aria-label={`${connected ? "Disconnect" : "Connect"} ${item.name}`}
-					className="glass-button inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium no-underline transition-colors">
-					{connected ? "Disconnect" : "Connect"}
-				</a>
+				{item.id === "slack" && slackPersonal ? (
+					<form action={disconnectSlack}>
+						<button
+							type="submit"
+							className="glass-button inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors">
+							Disconnect
+						</button>
+					</form>
+				) : item.id === "slack" && connected ? null : item.id === "slack" ? (
+					<a
+						href={SLACK_SIGN_IN}
+						aria-label="Sign in with Slack"
+						className="glass-button inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium no-underline transition-colors">
+						Sign in with Slack
+					</a>
+				) : (
+					<a
+						href={item.loginUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						aria-label={`${connected ? "Disconnect" : "Connect"} ${item.name}`}
+						className="glass-button inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium no-underline transition-colors">
+						{connected ? "Disconnect" : "Connect"}
+					</a>
+				)}
 			</div>
 		</article>
 	);

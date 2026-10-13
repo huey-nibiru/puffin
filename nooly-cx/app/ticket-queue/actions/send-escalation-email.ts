@@ -1,9 +1,9 @@
 import { desc, eq } from "drizzle-orm";
-import { headers } from "next/headers";
 import { db } from "@/db";
 import { emails, tickets, users } from "@/db/schema";
 import { sendGmailMessage } from "@/lib/gmail/send-reply";
 import { getOrderById } from "@/lib/shopify/orders";
+import { ticketQueueUrl } from "@/lib/ticket-queue-url";
 import { TICKET_CATEGORY_LABELS } from "../_shared/action-types";
 import { formatAssigneeName, getLatestMessage } from "../_shared/format";
 import { shopifyAdminOrderUrl } from "../_shared/shopify-order";
@@ -204,29 +204,4 @@ function escapeHtml(value: string): string {
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;");
-}
-
-async function ticketQueueUrl(ticketId: string): Promise<string | null> {
-	const envUrl =
-		process.env.AUTH_URL?.trim() || process.env.NEXTAUTH_URL?.trim();
-	if (envUrl) {
-		return `${envUrl.replace(/\/$/, "")}/main?ticket=${ticketId}`;
-	}
-	const vercelHost =
-		process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||
-		process.env.VERCEL_URL?.trim();
-	if (vercelHost) {
-		const host = vercelHost.replace(/^https?:\/\//, "");
-		return `https://${host}/main?ticket=${ticketId}`;
-	}
-	try {
-		const requestHeaders = await headers();
-		const host =
-			requestHeaders.get("x-forwarded-host") || requestHeaders.get("host");
-		const proto = requestHeaders.get("x-forwarded-proto") || "http";
-		if (host) return `${proto}://${host}/main?ticket=${ticketId}`;
-	} catch {
-		// Server action without a request origin — omit the link.
-	}
-	return null;
 }

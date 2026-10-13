@@ -141,6 +141,14 @@ Spam and Trash stay out of Open / My Tickets. You cannot send a customer reply f
 
 ---
 
+## Share in Slack
+
+Sign in from **Integrations → Slack**, or from **Sign in with Slack** in the share panel. The first person to sign in connects the workspace. Everyone after that is sent into that same workspace automatically.
+
+In ticket details, click the **Slack** icon. Pick a channel you already belong to, optionally add a note, and send. The card is posted as you. It includes the ticket number, customer name, category and proposed action, assignee, order (or none matched), and AI summary, plus a link back to Nooly. The customer’s email and the full message stay in Nooly. An internal remark records that you shared it.
+
+---
+
 ## Ticket details
 
 ### Detected reason

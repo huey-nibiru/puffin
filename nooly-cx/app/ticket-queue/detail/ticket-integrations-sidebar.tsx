@@ -4,7 +4,7 @@ import type { ComponentType } from "react";
 import { cn } from "../_shared/cn";
 import { ChevronLeftIcon, CustomerIcon, ShopifyLogoIcon } from "../_shared/icons";
 
-export type TicketDetailApp = "customer" | "shopify-orders" | "recharge";
+export type TicketDetailApp = "customer" | "shopify-orders" | "recharge" | "slack";
 
 type TicketIntegrationsSidebarProps = {
 	activeApp: TicketDetailApp;
@@ -12,6 +12,7 @@ type TicketIntegrationsSidebarProps = {
 	panelCollapsed: boolean;
 	onTogglePanel: () => void;
 	rechargeConnected: boolean;
+	showSlack?: boolean;
 };
 
 const APPS: {
@@ -27,6 +28,7 @@ const APPS: {
 		label: "Recharge subscriptions",
 		imageSrc: "/integrations/recharge.png",
 	},
+	{ id: "slack", label: "Send to Slack" },
 ];
 
 export function TicketIntegrationsSidebar({
@@ -35,8 +37,13 @@ export function TicketIntegrationsSidebar({
 	panelCollapsed,
 	onTogglePanel,
 	rechargeConnected,
+	showSlack = false,
 }: TicketIntegrationsSidebarProps) {
-	const apps = APPS.filter((app) => app.id !== "recharge" || rechargeConnected);
+	const apps = APPS.filter((app) => {
+		if (app.id === "recharge") return rechargeConnected;
+		if (app.id === "slack") return showSlack;
+		return true;
+	});
 	return (
 		<nav
 			aria-label="App integrations"
@@ -72,7 +79,9 @@ export function TicketIntegrationsSidebar({
 								? "bg-accent-soft text-accent"
 								: "text-zinc-500 hover:bg-surface-muted hover:text-zinc-800",
 						)}>
-						{app.imageSrc ? (
+						{app.id === "slack" ? (
+							<SlackIcon />
+						) : app.imageSrc ? (
 							<img
 								src={app.imageSrc}
 								alt=""
@@ -85,5 +94,28 @@ export function TicketIntegrationsSidebar({
 				);
 			})}
 		</nav>
+	);
+}
+
+function SlackIcon() {
+	return (
+		<svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden>
+			<path
+				fill="#E01E5A"
+				d="M6 15a2 2 0 0 1-2 2 2 2 0 0 1-2-2 2 2 0 0 1 2-2h2v2zm1 0a2 2 0 0 1 2-2 2 2 0 0 1 2 2v5a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-5z"
+			/>
+			<path
+				fill="#36C5F0"
+				d="M9 6a2 2 0 0 1-2-2 2 2 0 0 1 2-2 2 2 0 0 1 2 2v2H9zm0 1a2 2 0 0 1 2 2 2 2 0 0 1-2 2H4a2 2 0 0 1-2-2 2 2 0 0 1 2-2h5z"
+			/>
+			<path
+				fill="#2EB67D"
+				d="M18 9a2 2 0 0 1 2-2 2 2 0 0 1 2 2 2 2 0 0 1-2 2h-2V9zm-1 0a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2 2 2 0 0 1 2 2v5z"
+			/>
+			<path
+				fill="#ECB22E"
+				d="M15 18a2 2 0 0 1 2 2 2 2 0 0 1-2 2 2 2 0 0 1-2-2v-2h2zm0-1a2 2 0 0 1-2-2 2 2 0 0 1 2-2h5a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-5z"
+			/>
+		</svg>
 	);
 }

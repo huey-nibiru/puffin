@@ -159,6 +159,12 @@ export const users = pgTable(
 		closeTargetDaily: integer("close_target_daily").notNull().default(20),
 		maxOpenTickets: integer("max_open_tickets").notNull().default(15),
 
+		// Slack user token from Sign in with Slack. Posts and channel lists
+		// run as this agent, in the workspace saved on slack_installations.
+		slackUserId: varchar("slack_user_id", { length: 32 }),
+		slackTeamId: varchar("slack_team_id", { length: 32 }),
+		slackAccessToken: text("slack_access_token"),
+
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
@@ -170,7 +176,32 @@ export const users = pgTable(
 		// The allowlist check on login is just: does an active user with this
 		// email exist.
 		uniqueIndex("users_email_idx").on(table.email),
+		uniqueIndex("users_slack_user_id_idx").on(table.slackUserId),
 	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  SLACK  (one workspace, plus each agent's Sign in with Slack token)       */
+/* -------------------------------------------------------------------------- */
+
+export const slackInstallations = pgTable(
+	"slack_installations",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		teamId: varchar("team_id", { length: 32 }).notNull(),
+		teamName: varchar("team_name", { length: 255 }),
+		botAccessToken: text("bot_access_token"),
+		installedBy: uuid("installed_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [uniqueIndex("slack_installations_team_id_idx").on(table.teamId)],
 );
 
 /* -------------------------------------------------------------------------- */
