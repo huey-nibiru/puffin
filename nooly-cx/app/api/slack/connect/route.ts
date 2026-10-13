@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { slackWorkspaceToken } from "@/lib/slack/config";
-import { safeNextPath, slackAuthorizeUrl, slackResultUrl } from "@/lib/slack/oauth";
+import {
+	safeNextPath,
+	setSlackDisconnected,
+	slackAuthorizeUrl,
+	slackResultUrl,
+} from "@/lib/slack/oauth";
 
 export async function GET(request: Request) {
 	const session = await auth();
@@ -10,7 +15,8 @@ export async function GET(request: Request) {
 		return NextResponse.redirect(new URL("/", request.url));
 	}
 
-	if (slackWorkspaceToken()) {
+	if (await slackWorkspaceToken()) {
+		await setSlackDisconnected(false, session.user.id);
 		return NextResponse.redirect(
 			new URL(slackResultUrl(next, "connected"), request.url),
 		);

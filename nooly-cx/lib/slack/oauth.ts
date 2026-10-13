@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { slackInstallations, users } from "@/db/schema";
+import { integrationEnvValue } from "@/lib/integration-env";
 
 const USER_SCOPES = ["channels:read", "groups:read", "chat:write"];
 /** Requested only until the workspace has a bot token, so the app is installed once. */
@@ -27,16 +28,16 @@ type SlackOAuthResponse = {
 	};
 };
 
-export function isSlackOAuthConfigured(): boolean {
-	return Boolean(slackClientId() && slackClientSecret());
+export async function isSlackOAuthConfigured(): Promise<boolean> {
+	return Boolean((await slackClientId()) && (await slackClientSecret()));
 }
 
-export function slackClientId(): string | null {
-	return process.env.SLACK_CLIENT_ID?.trim() || null;
+export async function slackClientId(): Promise<string | null> {
+	return integrationEnvValue("SLACK_CLIENT_ID");
 }
 
-function slackClientSecret(): string | null {
-	return process.env.SLACK_CLIENT_SECRET?.trim() || null;
+async function slackClientSecret(): Promise<string | null> {
+	return integrationEnvValue("SLACK_CLIENT_SECRET");
 }
 
 export function slackRedirectUri(request: Request): string {
@@ -50,14 +51,16 @@ export async function slackAuthorizeUrl(options: {
 	userId: string;
 	next: string;
 }): Promise<string> {
-	const clientId = slackClientId();
-	if (!clientId || !slackClientSecret()) {
+	const clientId = await slackClientId();
+	if (!clientId || !(await slackClientSecret())) {
 		throw new Error("missing_config");
 	}
 
 	const installation = await getSlackInstallation();
+	const configuredTeam = await integrationEnvValue("SLACK_TEAM_ID");
 	const teamId =
-		installation?.teamId || process.env.SLACK_TEAM_ID?.trim() || null;
+		(isSlackTeamId(installation?.teamId) ? installation.teamId : null) ||
+		(isSlackTeamId(configuredTeam) ? configuredTeam : null);
 	const params = new URLSearchParams({
 		client_id: clientId,
 		user_scope: USER_SCOPES.join(","),
@@ -82,8 +85,8 @@ export async function completeSlackOAuth(options: {
 		throw new Error("state");
 	}
 
-	const clientId = slackClientId();
-	const clientSecret = slackClientSecret();
+	const clientId = await slackClientId();
+	const clientSecret = await slackClientSecret();
 	if (!clientId || !clientSecret) throw new Error("missing_config");
 
 	const body = new URLSearchParams({
@@ -113,7 +116,10 @@ export async function completeSlackOAuth(options: {
 	}
 
 	const existing = await getSlackInstallation();
-	const pinnedTeam = process.env.SLACK_TEAM_ID?.trim() || existing?.teamId;
+	const configuredTeam = await integrationEnvValue("SLACK_TEAM_ID");
+	const pinnedTeam =
+		(isSlackTeamId(configuredTeam) ? configuredTeam : null) ||
+		(isSlackTeamId(existing?.teamId) ? existing?.teamId : null);
 	if (pinnedTeam && pinnedTeam !== teamId) {
 		throw new Error("wrong_workspace");
 	}
@@ -127,8 +133,10 @@ export async function completeSlackOAuth(options: {
 		await db
 			.update(slackInstallations)
 			.set({
+				teamId,
 				teamName,
 				botAccessToken: botToken || existing.botAccessToken,
+				disconnected: false,
 				updatedAt: now,
 			})
 			.where(eq(slackInstallations.id, existing.id));
@@ -169,6 +177,7 @@ export async function getSlackInstallation(): Promise<{
 	teamId: string;
 	teamName: string | null;
 	botAccessToken: string | null;
+	disconnected: boolean;
 } | null> {
 	const [row] = await db
 		.select({
@@ -176,10 +185,36 @@ export async function getSlackInstallation(): Promise<{
 			teamId: slackInstallations.teamId,
 			teamName: slackInstallations.teamName,
 			botAccessToken: slackInstallations.botAccessToken,
+			disconnected: slackInstallations.disconnected,
 		})
 		.from(slackInstallations)
 		.limit(1);
 	return row ?? null;
+}
+
+export async function setSlackDisconnected(
+	disconnected: boolean,
+	userId: string,
+): Promise<void> {
+	const existing = await getSlackInstallation();
+	const now = new Date();
+	if (existing) {
+		await db
+			.update(slackInstallations)
+			.set({ disconnected, updatedAt: now })
+			.where(eq(slackInstallations.id, existing.id));
+		return;
+	}
+	if (!disconnected) return;
+	await db.insert(slackInstallations).values({
+		teamId: "env",
+		disconnected: true,
+		installedBy: userId,
+	});
+}
+
+function isSlackTeamId(value: string | null | undefined): value is string {
+	return Boolean(value && /^T[A-Z0-9]+$/i.test(value));
 }
 
 export function safeNextPath(value: string | null): string {

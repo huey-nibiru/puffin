@@ -13,14 +13,12 @@ const SLACK_SIGN_IN = "/api/slack/connect?next=%2Fintegrations%3Fapp%3Dslack";
 export function IntegrationGrid({
 	rechargeConnected,
 	slackConnected,
-	slackPersonal,
 	slackTeamName,
 	slackOAuthReady,
 	selected,
 }: {
 	rechargeConnected: boolean;
 	slackConnected: boolean;
-	slackPersonal: boolean;
 	slackTeamName: string | null;
 	slackOAuthReady: boolean;
 	selected: string | null;
@@ -49,7 +47,6 @@ export function IntegrationGrid({
 											(item.id === "slack" && slackConnected)
 										}
 										selected={selected === item.id}
-										slackPersonal={item.id === "slack" && slackPersonal}
 										slackTeamName={
 											item.id === "slack" ? slackTeamName : null
 										}
@@ -71,14 +68,12 @@ function IntegrationCard({
 	item,
 	connected,
 	selected,
-	slackPersonal,
 	slackTeamName,
 	slackOAuthReady,
 }: {
 	item: IntegrationOption;
 	connected: boolean;
 	selected: boolean;
-	slackPersonal?: boolean;
 	slackTeamName?: string | null;
 	slackOAuthReady?: boolean;
 }) {
@@ -114,20 +109,21 @@ function IntegrationCard({
 				</div>
 			</div>
 			<div className="mt-4">
-				{item.id === "slack" && slackPersonal ? (
+				{item.id === "slack" && connected ? (
 					<form action={disconnectSlack}>
 						<button
 							type="submit"
+							aria-label="Disconnect Slack"
 							className="glass-button inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors">
 							Disconnect
 						</button>
 					</form>
-				) : item.id === "slack" && connected ? null : item.id === "slack" ? (
+				) : item.id === "slack" ? (
 					<a
 						href={SLACK_SIGN_IN}
-						aria-label="Sign in with Slack"
+						aria-label="Connect Slack"
 						className="glass-button inline-flex rounded-md px-3 py-1.5 text-[13px] font-medium no-underline transition-colors">
-						Sign in with Slack
+						{slackOAuthReady ? "Sign in with Slack" : "Connect"}
 					</a>
 				) : (
 					<a

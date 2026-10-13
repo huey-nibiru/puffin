@@ -113,7 +113,7 @@ export function TicketSlackPanel({ ticketId }: { ticketId: string }) {
 						{channels && channels.length === 0
 							? needsSignIn
 								? "After you sign in, channels you’re already in show up here."
-								: "No Slack channels yet. Join a channel, then try again."
+								: "No Slack channels are visible to the bot yet."
 							: "No matching channels."}
 					</li>
 				) : (

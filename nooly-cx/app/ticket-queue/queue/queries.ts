@@ -1148,6 +1148,7 @@ async function getCustomerProfile(
 		resolutionRows,
 		currentOrderId,
 		rechargeSubscriptions,
+		rechargeConfigured: await isRechargeConfigured(),
 	});
 }
 
@@ -1160,6 +1161,7 @@ function buildCustomerProfile({
 	resolutionRows,
 	currentOrderId,
 	rechargeSubscriptions,
+	rechargeConfigured,
 }: {
 	customerEmail: string;
 	customerName: string | null;
@@ -1169,6 +1171,7 @@ function buildCustomerProfile({
 	resolutionRows: ResolutionActionRow[];
 	currentOrderId?: string | null;
 	rechargeSubscriptions: RechargeSubscription[];
+	rechargeConfigured: boolean;
 }): CustomerProfile {
 	let firstOrderAt: Date | null = null;
 	let lastOrderFromHistory: Date | null = null;
@@ -1367,7 +1370,7 @@ function buildCustomerProfile({
 			tags,
 		),
 		subscriptions: rechargeSubscriptions.map(toSubscriptionSummary),
-		rechargeConfigured: isRechargeConfigured(),
+		rechargeConfigured,
 		standing: buildCustomerStanding({
 			orderCount,
 			lifetimeSpend,

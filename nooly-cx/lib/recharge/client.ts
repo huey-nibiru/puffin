@@ -1,20 +1,21 @@
+import { integrationEnvValue } from "@/lib/integration-env";
+
 const RECHARGE_API_VERSION = "2021-11";
 const RECHARGE_API_BASE = "https://api.rechargeapps.com";
 
-export function isRechargeConfigured(): boolean {
-	return Boolean(rechargeAccessToken());
+export async function isRechargeConfigured(): Promise<boolean> {
+	return Boolean(await rechargeAccessToken());
 }
 
-function rechargeAccessToken(): string | null {
+async function rechargeAccessToken(): Promise<string | null> {
 	return (
-		process.env.RECHARGE_API_KEY?.trim() ||
-		process.env.RECHARGE_API_TOKEN?.trim() ||
-		null
+		(await integrationEnvValue("RECHARGE_API_KEY")) ||
+		(await integrationEnvValue("RECHARGE_API_TOKEN"))
 	);
 }
 
-function requireApiToken(): string {
-	const token = rechargeAccessToken();
+async function requireApiToken(): Promise<string> {
+	const token = await rechargeAccessToken();
 	if (!token) {
 		throw new Error(
 			"RECHARGE_API_KEY must be set to look up or change Recharge subscriptions.",
@@ -46,7 +47,7 @@ async function rechargeRequestAttempt<T>(
 	options: RechargeRequestOptions,
 	attempt: { rateLimit: number; gateway: number },
 ): Promise<T> {
-	const token = requireApiToken();
+	const token = await requireApiToken();
 	const method = options.method ?? "GET";
 	const url = new URL(path, RECHARGE_API_BASE);
 	if (options.query) {

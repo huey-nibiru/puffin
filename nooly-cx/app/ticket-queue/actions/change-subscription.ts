@@ -47,7 +47,7 @@ export async function loadTicketSubscriptions(ticketId: string): Promise<
 		if (!ticketId.trim()) {
 			return { ok: false, error: "Choose a ticket." };
 		}
-		if (!isRechargeConfigured()) {
+		if (!(await isRechargeConfigured())) {
 			return { ok: true, subscriptions: [] };
 		}
 
@@ -80,7 +80,7 @@ export async function changeTicketSubscription(
 ): Promise<ChangeSubscriptionResult> {
 	try {
 		const { session } = await requireTicketEditor(ticketId);
-		if (!isRechargeConfigured()) {
+		if (!(await isRechargeConfigured())) {
 			return {
 				ok: false,
 				error: "Recharge is not connected, so subscriptions can't be changed yet.",

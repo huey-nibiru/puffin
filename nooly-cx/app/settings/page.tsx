@@ -4,8 +4,11 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { signOutAction } from "@/app/main/sign-out-action";
+import { listSavedIntegrationEnv } from "@/lib/integration-env";
 import { InviteForm } from "./invite-form";
 import { AgentsTable } from "./agents-table";
+import { IntegrationEnvForm } from "./integration-env-form";
+import { CollapsibleSection } from "./collapsible-section";
 
 const ROLE_LABELS = {
 	admin: "Admin",
@@ -47,18 +50,21 @@ export default async function SettingsPage() {
 	}
 
 	const isAdmin = currentUser.role === "admin";
-	const agents = isAdmin
-		? await db
-				.select({
-					id: users.id,
-					name: users.name,
-					email: users.email,
-					role: users.role,
-					status: users.status,
-				})
-				.from(users)
-				.orderBy(asc(users.email))
-		: [];
+	const [agents, integrationVariables] = isAdmin
+		? await Promise.all([
+				db
+					.select({
+						id: users.id,
+						name: users.name,
+						email: users.email,
+						role: users.role,
+						status: users.status,
+					})
+					.from(users)
+					.orderBy(asc(users.email)),
+				listSavedIntegrationEnv(),
+			])
+		: [[], []];
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
@@ -76,10 +82,7 @@ export default async function SettingsPage() {
 
 				<div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10">
 					<div className="max-w-2xl space-y-8">
-						<section>
-							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-								You
-							</p>
+						<CollapsibleSection label="You" defaultOpen>
 							<div className="mt-2 rounded-xl border border-zinc-200 bg-surface">
 								<div className="space-y-3 p-4">
 									<ProfileField label="Name" value={currentUser.name ?? "—"} />
@@ -97,30 +100,29 @@ export default async function SettingsPage() {
 									Sign out
 								</button>
 							</form>
-						</section>
+						</CollapsibleSection>
 
 						{isAdmin && (
 							<>
-								<section>
-									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-										Invite an agent
-									</p>
+								<CollapsibleSection
+									label="Environment variables"
+									description="Add a name and value for Slack or Recharge. Saved values override the server environment.">
 									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface p-4">
-										<InviteForm />
+										<IntegrationEnvForm variables={integrationVariables} />
 									</div>
-								</section>
+								</CollapsibleSection>
 
-								<section>
-									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-										Agents
-									</p>
+								<CollapsibleSection label="Agents">
 									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface px-4">
 										<AgentsTable
 											agents={agents}
 											currentUserId={currentUser.id}
 										/>
 									</div>
-								</section>
+									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface p-4">
+										<InviteForm />
+									</div>
+								</CollapsibleSection>
 							</>
 						)}
 					</div>

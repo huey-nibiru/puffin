@@ -20,13 +20,14 @@ export async function slackAccessForUser(
 		.from(users)
 		.where(eq(users.id, userId))
 		.limit(1);
+	const installation = await getSlackInstallation();
+	if (installation?.disconnected) return null;
 	if (user?.token) return { token: user.token, signedIn: true };
 
-	const installation = await getSlackInstallation();
 	if (installation?.botAccessToken) {
 		return { token: installation.botAccessToken, signedIn: true };
 	}
-	const envToken = slackWorkspaceToken();
+	const envToken = await slackWorkspaceToken();
 	if (envToken) return { token: envToken, signedIn: true };
 	return null;
 }
@@ -44,13 +45,14 @@ export async function slackSignInStatus(userId: string): Promise<{
 			.limit(1),
 		getSlackInstallation(),
 	]);
-	const workspaceToken = slackWorkspaceToken();
+	const disconnected = Boolean(installation?.disconnected);
+	const workspaceToken = disconnected ? null : await slackWorkspaceToken();
 	let teamName = installation?.teamName ?? null;
 	if (!teamName && workspaceToken) {
 		teamName = (await slackAuthIdentity(workspaceToken))?.team ?? null;
 	}
 	return {
-		connected: Boolean(user?.token || workspaceToken),
+		connected: !disconnected && Boolean(user?.token || workspaceToken),
 		personal: Boolean(user?.token),
 		teamName,
 	};

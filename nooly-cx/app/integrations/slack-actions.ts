@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { setSlackDisconnected } from "@/lib/slack/oauth";
 
 export async function disconnectSlack(): Promise<void> {
 	const session = await auth();
@@ -21,6 +22,8 @@ export async function disconnectSlack(): Promise<void> {
 			updatedAt: new Date(),
 		})
 		.where(eq(users.id, session.user.id));
+	await setSlackDisconnected(true, session.user.id);
 
 	revalidatePath("/integrations");
+	revalidatePath("/main");
 }

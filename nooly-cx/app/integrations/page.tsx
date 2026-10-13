@@ -23,7 +23,7 @@ function slackNotice(
 	const messages: Record<string, string> = {
 		denied: "Slack sign-in was cancelled.",
 		missing_config:
-			"Add SLACK_CLIENT_ID and SLACK_CLIENT_SECRET, then register this app’s redirect URL in Slack.",
+			"Add the Slack client ID and secret in Settings, then register this app’s redirect URL in Slack.",
 		wrong_workspace: "Sign in to the Slack workspace already connected to Nooly.",
 		state: "Slack sign-in expired. Try again.",
 		exchange_failed: "Slack couldn’t finish sign-in. Try again.",
@@ -51,7 +51,11 @@ export default async function IntegrationsPage({ searchParams }: IntegrationsPag
 		);
 	}
 
-	const slack = await slackSignInStatus(session.user.id);
+	const [slack, rechargeConnected, slackOAuthReady] = await Promise.all([
+		slackSignInStatus(session.user.id),
+		isRechargeConfigured(),
+		isSlackOAuthConfigured(),
+	]);
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
@@ -83,11 +87,10 @@ export default async function IntegrationsPage({ searchParams }: IntegrationsPag
 						</p>
 					)}
 					<IntegrationGrid
-						rechargeConnected={isRechargeConfigured()}
+						rechargeConnected={rechargeConnected}
 						slackConnected={slack.connected}
-						slackPersonal={slack.personal}
 						slackTeamName={slack.teamName}
-						slackOAuthReady={isSlackOAuthConfigured()}
+						slackOAuthReady={slackOAuthReady}
 						selected={selected}
 					/>
 				</div>

@@ -70,7 +70,7 @@ export async function listSlackChannelsForToken(
 		});
 		if (cursor) params.set("cursor", cursor);
 
-		const payload = await slackApi("users.conversations", token, params);
+		const payload = await slackApi("conversations.list", token, params);
 		for (const row of payload.channels ?? []) {
 			if (!row.id || !row.name) continue;
 			if (row.is_archived || row.is_im || row.is_mpim) continue;
@@ -106,7 +106,19 @@ export async function postChannelMessage(options: {
 		unfurl_links: "false",
 		unfurl_media: "false",
 	});
-	await slackApi("chat.postMessage", options.token, params);
+	try {
+		await slackApi("chat.postMessage", options.token, params);
+	} catch (error) {
+		if (!(error instanceof SlackRequestError) || error.code !== "not_in_channel") {
+			throw error;
+		}
+		await slackApi(
+			"conversations.join",
+			options.token,
+			new URLSearchParams({ channel: options.channelId }),
+		);
+		await slackApi("chat.postMessage", options.token, params);
+	}
 }
 
 async function slackApi(
@@ -124,9 +136,20 @@ async function slackApi(
 	});
 	const payload = (await response.json()) as SlackApiResponse;
 	if (!response.ok || !payload.ok) {
-		throw new Error(slackApiError(payload));
+		const code = payload.error ?? "unknown";
+		throw new SlackRequestError(slackApiError(payload), code);
 	}
 	return payload;
+}
+
+class SlackRequestError extends Error {
+	code: string;
+
+	constructor(message: string, code: string) {
+		super(message);
+		this.name = "SlackRequestError";
+		this.code = code;
+	}
 }
 
 function slackApiError(payload: SlackApiResponse): string {

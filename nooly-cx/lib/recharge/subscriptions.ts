@@ -74,7 +74,7 @@ export async function listSubscriptionsByEmail(
 	email: string,
 ): Promise<RechargeSubscription[]> {
 	const trimmed = email.trim().toLowerCase();
-	if (!trimmed || !isRechargeConfigured()) return [];
+	if (!trimmed || !(await isRechargeConfigured())) return [];
 
 	const customer = await findCustomerByEmail(trimmed);
 	if (!customer) return [];

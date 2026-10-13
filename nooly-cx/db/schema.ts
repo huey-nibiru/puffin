@@ -1,6 +1,7 @@
 import {
 	pgTable,
 	pgEnum,
+	boolean,
 	uuid,
 	varchar,
 	text,
@@ -191,6 +192,8 @@ export const slackInstallations = pgTable(
 		teamId: varchar("team_id", { length: 32 }).notNull(),
 		teamName: varchar("team_name", { length: 255 }),
 		botAccessToken: text("bot_access_token"),
+		// Set from Integrations → Disconnect. Hides the env token until Connect.
+		disconnected: boolean("disconnected").notNull().default(false),
 		installedBy: uuid("installed_by").references(() => users.id, {
 			onDelete: "set null",
 		}),
@@ -203,6 +206,21 @@ export const slackInstallations = pgTable(
 	},
 	(table) => [uniqueIndex("slack_installations_team_id_idx").on(table.teamId)],
 );
+
+/* -------------------------------------------------------------------------- */
+/*  INTEGRATION_ENV  (admin-managed tokens; override process.env)            */
+/* -------------------------------------------------------------------------- */
+
+export const integrationEnv = pgTable("integration_env", {
+	key: varchar("key", { length: 64 }).primaryKey(),
+	value: text("value").notNull(),
+	updatedBy: uuid("updated_by").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	updatedAt: timestamp("updated_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
 
 /* -------------------------------------------------------------------------- */
 /*  TICKETS  (business object — created when triage treats an email as a     */
