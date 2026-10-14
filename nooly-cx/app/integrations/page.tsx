@@ -24,7 +24,8 @@ function slackNotice(
 		denied: "Slack sign-in was cancelled.",
 		missing_config:
 			"Add the Slack client ID and secret in Settings, then register this app’s redirect URL in Slack.",
-		wrong_workspace: "Sign in to the Slack workspace already connected to Nooly.",
+		wrong_workspace:
+			"Sign in to the Slack workspace already connected to Nooly.",
 		state: "Slack sign-in expired. Try again.",
 		exchange_failed: "Slack couldn’t finish sign-in. Try again.",
 	};
@@ -34,7 +35,9 @@ function slackNotice(
 	};
 }
 
-export default async function IntegrationsPage({ searchParams }: IntegrationsPageProps) {
+export default async function IntegrationsPage({
+	searchParams,
+}: IntegrationsPageProps) {
 	const session = await auth();
 
 	const params = await searchParams;
@@ -70,8 +73,8 @@ export default async function IntegrationsPage({ searchParams }: IntegrationsPag
 						</h1>
 					</div>
 					<p className="mt-1 text-sm text-zinc-500 max-lg:pl-10">
-						Connect third-party apps and sales channels so their messages land in the
-						ticket queue.
+						Connect third-party apps and sales channels so their messages land
+						in the ticket queue.
 					</p>
 				</div>
 

@@ -15,7 +15,10 @@ import { CloseIcon, MenuIcon, SearchIcon } from "../_shared/icons";
 import type { QueueView, TicketAssignee } from "../_shared/queue-types";
 import { SidebarViews, type BuiltinViewCounts } from "./sidebar-views";
 import { ThemeToggle } from "./theme-toggle";
-import { INTEGRATIONS, type IntegrationGroup } from "@/app/integrations/catalog";
+import {
+	INTEGRATIONS,
+	type IntegrationGroup,
+} from "@/app/integrations/catalog";
 
 export function MobileMenuButton({ className }: { className?: string }) {
 	return (
@@ -296,11 +299,7 @@ function ProductsIcon({ className }: { className?: string }) {
 				stroke="currentColor"
 				strokeWidth="1.4"
 			/>
-			<path
-				d="M2.5 6.5H13.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
+			<path d="M2.5 6.5H13.5" stroke="currentColor" strokeWidth="1.4" />
 			<path
 				d="M5.5 9H8"
 				stroke="currentColor"
@@ -370,8 +369,18 @@ const TOP_NAV_ITEMS: NavItem[] = [
 ];
 
 const STORE_ITEMS: NavItem[] = [
-	{ label: "Customers", href: "/customers", icon: CustomersIcon, view: "customers" },
-	{ label: "Products", href: "/products", icon: ProductsIcon, view: "products" },
+	{
+		label: "Customers",
+		href: "/customers",
+		icon: CustomersIcon,
+		view: "customers",
+	},
+	{
+		label: "Products",
+		href: "/products",
+		icon: ProductsIcon,
+		view: "products",
+	},
 ];
 
 function integrationNavItems(group: IntegrationGroup): NavItem[] {
@@ -388,9 +397,19 @@ const SALES_CHANNEL_ITEMS = integrationNavItems("Sales channels");
 const ORDER_UPDATES_VIEW = "order-updates" as const;
 
 const BOTTOM_NAV_ITEMS: NavItem[] = [
-	{ label: "Create order", href: "/create-order", icon: CreateOrderIcon, view: "create-order" },
+	{
+		label: "Create order",
+		href: "/create-order",
+		icon: CreateOrderIcon,
+		view: "create-order",
+	},
 	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
-	{ label: "Settings", href: "/settings", icon: SettingsIcon, view: "settings" },
+	{
+		label: "Settings",
+		href: "/settings",
+		icon: SettingsIcon,
+		view: "settings",
+	},
 ];
 
 const RAIL_ITEMS: {
@@ -400,14 +419,19 @@ const RAIL_ITEMS: {
 	icon: (props: { className?: string }) => React.ReactNode;
 }[] = [
 	{ id: "home", label: "Home", href: "/main", icon: HomeIcon },
-	{ id: "integrations", label: "Integrations", href: "/integrations", icon: PlugIcon },
+	{
+		id: "integrations",
+		label: "Integrations",
+		href: "/integrations",
+		icon: PlugIcon,
+	},
 	{ id: "store", label: "Store", href: "/customers", icon: ProductsIcon },
 	{ id: "more", label: "Settings", href: "/settings", icon: SettingsIcon },
 ];
 
 const STORE_VIEWS = new Set(
-	STORE_ITEMS.map((item) => item.view).filter(
-		(view): view is SidebarView => Boolean(view),
+	STORE_ITEMS.map((item) => item.view).filter((view): view is SidebarView =>
+		Boolean(view),
 	),
 );
 
@@ -422,7 +446,9 @@ type SidebarProps = {
 
 function TicketSearchFallback({ collapsed }: { collapsed: boolean }) {
 	if (collapsed) return <div className="h-9" />;
-	return <div className="mb-1.5 h-8 rounded-lg border border-zinc-200 bg-surface" />;
+	return (
+		<div className="mb-1.5 h-8 rounded-lg border border-zinc-200 bg-surface" />
+	);
 }
 
 function TicketSearch({
@@ -610,7 +636,8 @@ export function SidebarClient({
 				setStoreOpen(true);
 			}
 			if (localStorage.getItem(APPS_OPEN_KEY) === "false") setAppsOpen(false);
-			if (localStorage.getItem(CHANNELS_OPEN_KEY) === "false") setChannelsOpen(false);
+			if (localStorage.getItem(CHANNELS_OPEN_KEY) === "false")
+				setChannelsOpen(false);
 			const storedOrderUpdates = localStorage.getItem(ORDER_UPDATES_OPEN_KEY);
 			if (storedOrderUpdates === "false" && !orderUpdatesActive) {
 				setOrderUpdatesOpen(false);
@@ -788,167 +815,168 @@ export function SidebarClient({
 
 	return (
 		<>
-		{mobileOpen && (
-			<button
-				type="button"
-				aria-label="Close menu"
-				className="fixed inset-0 z-40 bg-black/30 lg:hidden"
-				onClick={closeMobile}
-			/>
-		)}
-		<aside
-			style={{ "--sidebar-width": `${renderedWidth}px` } as CSSProperties}
-			className={`glass-workspace relative flex h-full shrink-0 flex-row max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-[280px] max-lg:transition-transform max-lg:duration-200 lg:z-20 lg:w-[var(--sidebar-width)] ${
-				dragging ? "" : "lg:transition-[width] lg:duration-200"
-			} ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
-			<nav
-				aria-label="Workspaces"
-				className="slack-rail flex w-16 shrink-0 flex-col items-center gap-2 py-3">
-				<span className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/12 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
-					N
-				</span>
-				{RAIL_ITEMS.map((item) => (
-					<RailButton
-						key={item.id}
-						item={item}
-						active={section === item.id}
-						onNavigate={closeMobile}
-					/>
-				))}
-				{compact && (
-					<div className="mt-auto flex flex-col items-center gap-1">
+			{mobileOpen && (
+				<button
+					type="button"
+					aria-label="Close menu"
+					className="fixed inset-0 z-40 bg-black/30 lg:hidden"
+					onClick={closeMobile}
+				/>
+			)}
+			<aside
+				style={{ "--sidebar-width": `${renderedWidth}px` } as CSSProperties}
+				className={`glass-workspace relative flex h-full shrink-0 flex-row max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-[280px] max-lg:transition-transform max-lg:duration-200 lg:z-20 lg:w-[var(--sidebar-width)] ${
+					dragging ? "" : "lg:transition-[width] lg:duration-200"
+				} ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
+				<nav
+					aria-label="Workspaces"
+					className="slack-rail flex w-16 shrink-0 flex-col items-center gap-2 py-3">
+					<span className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/12 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+						N
+					</span>
+					{RAIL_ITEMS.map((item) => (
+						<RailButton
+							key={item.id}
+							item={item}
+							active={section === item.id}
+							onNavigate={closeMobile}
+						/>
+					))}
+					{compact && (
+						<div className="mt-auto flex flex-col items-center gap-1">
+							<button
+								type="button"
+								title="Search tickets"
+								aria-label="Search tickets"
+								onClick={() => {
+									expandSidebar();
+									setPendingSearchFocus(true);
+								}}
+								className="flex h-9 w-9 items-center justify-center rounded-xl text-white/75 hover:bg-white/12 hover:text-white">
+								<SearchIcon className="h-4 w-4" />
+							</button>
+							<ThemeToggle collapsed />
+						</div>
+					)}
+				</nav>
+
+				<div
+					className={`slack-sidebar min-h-0 min-w-0 flex-col ${
+						compact ? "hidden" : "flex flex-1"
+					}`}>
+					<div className="flex h-12 items-center gap-1 px-3">
+						<span className="min-w-0 flex-1 truncate text-[15px] font-bold text-foreground">
+							Nooly
+						</span>
 						<button
 							type="button"
-							title="Search tickets"
-							aria-label="Search tickets"
-							onClick={() => {
-								expandSidebar();
-								setPendingSearchFocus(true);
-							}}
-							className="flex h-9 w-9 items-center justify-center rounded-xl text-white/75 hover:bg-white/12 hover:text-white">
-							<SearchIcon className="h-4 w-4" />
+							onClick={toggleCollapsed}
+							aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+							title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+							className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground/60 hover:bg-white/50 hover:text-foreground dark:hover:bg-white/10 lg:flex">
+							<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
 						</button>
-						<ThemeToggle collapsed />
+						<button
+							type="button"
+							onClick={closeMobile}
+							aria-label="Close menu"
+							className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground/60 hover:bg-white/50 dark:hover:bg-white/10 lg:hidden">
+							<CloseIcon className="h-4 w-4" />
+						</button>
 					</div>
-				)}
-			</nav>
 
-			<div
-				className={`slack-sidebar min-h-0 min-w-0 flex-col ${
-					compact ? "hidden" : "flex flex-1"
-				}`}>
-				<div className="flex h-12 items-center gap-1 px-3">
-					<span className="min-w-0 flex-1 truncate text-[15px] font-bold text-foreground">
-						Nooly
-					</span>
-					<button
-						type="button"
-						onClick={toggleCollapsed}
-						aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-						title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-						className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground/60 hover:bg-white/50 hover:text-foreground dark:hover:bg-white/10 lg:flex">
-						<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
-					</button>
-					<button
-						type="button"
-						onClick={closeMobile}
-						aria-label="Close menu"
-						className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground/60 hover:bg-white/50 dark:hover:bg-white/10 lg:hidden">
-						<CloseIcon className="h-4 w-4" />
-					</button>
-				</div>
-
-				<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
-					{section === "home" && (
-						<>
-							<Suspense fallback={<TicketSearchFallback collapsed={false} />}>
-								<TicketSearch
+					<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
+						{section === "home" && (
+							<>
+								<Suspense fallback={<TicketSearchFallback collapsed={false} />}>
+									<TicketSearch
+										collapsed={false}
+										onExpand={expandSidebar}
+										onNavigate={closeMobile}
+										requestFocus={pendingSearchFocus}
+										onFocusHandled={() => setPendingSearchFocus(false)}
+									/>
+								</Suspense>
+								{TOP_NAV_ITEMS.filter((item) => item.view === "metrics").map(
+									(item) => (
+										<NavLink
+											key={item.label}
+											item={item}
+											activeView={activeView}
+											collapsed={false}
+											onNavigate={closeMobile}
+										/>
+									),
+								)}
+								<SidebarViews
 									collapsed={false}
-									onExpand={expandSidebar}
-									onNavigate={closeMobile}
-									requestFocus={pendingSearchFocus}
-									onFocusHandled={() => setPendingSearchFocus(false)}
-								/>
-							</Suspense>
-							{TOP_NAV_ITEMS.filter((item) => item.view === "metrics").map(
-								(item) => (
-									<NavLink
-										key={item.label}
-										item={item}
-										activeView={activeView}
-										collapsed={false}
-										onNavigate={closeMobile}
-									/>
-								),
-							)}
-							<SidebarViews
-								collapsed={false}
-								activeView={activeView}
-								activeSavedViewId={activeSavedViewId}
-								counts={
-									viewCounts ?? {
-										open: openTicketCount,
-										snoozed: 0,
-										closed: 0,
-										orderUpdates: 0,
+									activeView={activeView}
+									activeSavedViewId={activeSavedViewId}
+									counts={
+										viewCounts ?? {
+											open: openTicketCount,
+											snoozed: 0,
+											closed: 0,
+											orderUpdates: 0,
+										}
 									}
-								}
-								assignees={assignees}
-								assigneeCounts={assigneeCounts}
-								onNavigate={closeMobile}
-							/>
-							<SidebarFolder
-								label="Tools"
-								listId="sidebar-order-updates-list"
-								open={orderUpdatesOpen}
-								onToggle={toggleOrderUpdates}
-								items={orderUpdatesItems}
-								activeView={activeView}
-								collapsed={false}
-								onNavigate={closeMobile}
-							/>
-						</>
-					)}
+									assignees={assignees}
+									assigneeCounts={assigneeCounts}
+									onNavigate={closeMobile}
+								/>
+								<SidebarFolder
+									label="Tools"
+									listId="sidebar-order-updates-list"
+									open={orderUpdatesOpen}
+									onToggle={toggleOrderUpdates}
+									items={orderUpdatesItems}
+									activeView={activeView}
+									collapsed={false}
+									onNavigate={closeMobile}
+								/>
+							</>
+						)}
 
-					{section === "integrations" && (
-						<>
-							<SidebarFolder
-								label="Applications"
-								listId="sidebar-integration-apps"
-								open={appsOpen}
-								onToggle={toggleApps}
-								items={INTEGRATION_APP_ITEMS}
-								activeView={activeView}
-								collapsed={false}
-								onNavigate={closeMobile}
-							/>
-							<SidebarFolder
-								label="Sales channels"
-								listId="sidebar-sales-channels"
-								open={channelsOpen}
-								onToggle={toggleChannels}
-								items={SALES_CHANNEL_ITEMS}
-								activeView={activeView}
-								collapsed={false}
-								onNavigate={closeMobile}
-							/>
-						</>
-					)}
+						{section === "integrations" && (
+							<>
+								<SidebarFolder
+									label="Applications"
+									listId="sidebar-integration-apps"
+									open={appsOpen}
+									onToggle={toggleApps}
+									items={INTEGRATION_APP_ITEMS}
+									activeView={activeView}
+									collapsed={false}
+									onNavigate={closeMobile}
+								/>
+								<SidebarFolder
+									label="Sales channels"
+									listId="sidebar-sales-channels"
+									open={channelsOpen}
+									onToggle={toggleChannels}
+									items={SALES_CHANNEL_ITEMS}
+									activeView={activeView}
+									collapsed={false}
+									onNavigate={closeMobile}
+								/>
+							</>
+						)}
 
-					{section === "store" && (
-						<>
-							<SidebarFolder
-								label="Store"
-								listId="sidebar-store-list"
-								open={storeOpen}
-								onToggle={toggleStore}
-								items={STORE_ITEMS}
-								activeView={activeView}
-								collapsed={false}
-								onNavigate={closeMobile}
-							/>
-							{BOTTOM_NAV_ITEMS.filter((item) => item.view === "create-order").map(
-								(item) => (
+						{section === "store" && (
+							<>
+								<SidebarFolder
+									label="Store"
+									listId="sidebar-store-list"
+									open={storeOpen}
+									onToggle={toggleStore}
+									items={STORE_ITEMS}
+									activeView={activeView}
+									collapsed={false}
+									onNavigate={closeMobile}
+								/>
+								{BOTTOM_NAV_ITEMS.filter(
+									(item) => item.view === "create-order",
+								).map((item) => (
 									<NavLink
 										key={item.label}
 										item={item}
@@ -956,53 +984,54 @@ export function SidebarClient({
 										collapsed={false}
 										onNavigate={closeMobile}
 									/>
-								),
-							)}
-						</>
-					)}
+								))}
+							</>
+						)}
 
-					{section === "more" &&
-						BOTTOM_NAV_ITEMS.filter(
-							(item) => item.view === "docs" || item.view === "settings",
-						).map((item) => (
-							<NavLink
-								key={item.label}
-								item={item}
-								activeView={activeView}
-								collapsed={false}
-								onNavigate={closeMobile}
-							/>
-						))}
-				</nav>
-				<div className="shrink-0 px-2 pb-2">
-					<ThemeToggle />
+						{section === "more" &&
+							BOTTOM_NAV_ITEMS.filter(
+								(item) => item.view === "docs" || item.view === "settings",
+							).map((item) => (
+								<NavLink
+									key={item.label}
+									item={item}
+									activeView={activeView}
+									collapsed={false}
+									onNavigate={closeMobile}
+								/>
+							))}
+					</nav>
+					<div className="shrink-0 px-2 pb-2">
+						<ThemeToggle />
+					</div>
 				</div>
-			</div>
-			<div
-				role="separator"
-				aria-orientation="vertical"
-				aria-label="Resize sidebar"
-				aria-valuemin={SIDEBAR_COLLAPSED_WIDTH}
-				aria-valuemax={SIDEBAR_MAX_WIDTH}
-				aria-valuenow={Math.round(renderedWidth)}
-				tabIndex={0}
-				onPointerDown={handleResizePointerDown}
-				onPointerMove={handleResizePointerMove}
-				onPointerUp={finishResize}
-				onPointerCancel={finishResize}
-				onDoubleClick={handleResizeDoubleClick}
-				onKeyDown={handleResizeKeyDown}
-				title="Drag to resize"
-				className={`group absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-ew-resize touch-none lg:block ${
-					dragging ? "bg-zinc-300/80" : "hover:bg-zinc-300/70"
-				}`}>
-				<span
-					className={`pointer-events-none absolute left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
-						dragging ? "bg-zinc-500" : "bg-transparent group-hover:bg-zinc-400"
-					}`}
-				/>
-			</div>
-		</aside>
+				<div
+					role="separator"
+					aria-orientation="vertical"
+					aria-label="Resize sidebar"
+					aria-valuemin={SIDEBAR_COLLAPSED_WIDTH}
+					aria-valuemax={SIDEBAR_MAX_WIDTH}
+					aria-valuenow={Math.round(renderedWidth)}
+					tabIndex={0}
+					onPointerDown={handleResizePointerDown}
+					onPointerMove={handleResizePointerMove}
+					onPointerUp={finishResize}
+					onPointerCancel={finishResize}
+					onDoubleClick={handleResizeDoubleClick}
+					onKeyDown={handleResizeKeyDown}
+					title="Drag to resize"
+					className={`group absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-ew-resize touch-none lg:block ${
+						dragging ? "bg-zinc-300/80" : "hover:bg-zinc-300/70"
+					}`}>
+					<span
+						className={`pointer-events-none absolute left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+							dragging
+								? "bg-zinc-500"
+								: "bg-transparent group-hover:bg-zinc-400"
+						}`}
+					/>
+				</div>
+			</aside>
 		</>
 	);
 }
@@ -1143,9 +1172,7 @@ function FolderLink({
 			href={item.href}
 			onClick={onNavigate}
 			title={title}
-			aria-label={
-				showBadge ? `${item.label}, ${badgeCount}` : undefined
-			}
+			aria-label={showBadge ? `${item.label}, ${badgeCount}` : undefined}
 			className={`flex items-center rounded-md text-[15px] font-medium transition-colors slack-row ${
 				collapsed
 					? "relative justify-center px-0 py-2"
@@ -1158,7 +1185,9 @@ function FolderLink({
 				</span>
 			) : (
 				<>
-					<span aria-hidden className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
+					<span
+						aria-hidden
+						className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
 						#
 					</span>
 					<span className="min-w-0 flex-1 truncate">{item.label}</span>
@@ -1234,9 +1263,7 @@ function NavLink({
 				collapsed
 					? "relative justify-center px-0 py-2"
 					: "gap-2 py-[3px] pl-2 pr-2"
-			} ${
-				isActive ? "slack-row-active" : ""
-			}`}>
+			} ${isActive ? "slack-row-active" : ""}`}>
 			{collapsed ? (
 				<span className="relative shrink-0">
 					<Icon className="h-4 w-4" />
@@ -1246,13 +1273,13 @@ function NavLink({
 				</span>
 			) : (
 				<>
-					<span aria-hidden className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
+					<span
+						aria-hidden
+						className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
 						#
 					</span>
 					<span className="min-w-0 flex-1 truncate">{item.label}</span>
-					{showBadge && (
-						<OpenCountBadge count={badgeCount} tone={badgeTone} />
-					)}
+					{showBadge && <OpenCountBadge count={badgeCount} tone={badgeTone} />}
 				</>
 			)}
 		</Link>
@@ -1282,4 +1309,3 @@ function OpenCountBadge({
 		</span>
 	);
 }
-

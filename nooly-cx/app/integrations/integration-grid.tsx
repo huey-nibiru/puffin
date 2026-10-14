@@ -47,9 +47,7 @@ export function IntegrationGrid({
 											(item.id === "slack" && slackConnected)
 										}
 										selected={selected === item.id}
-										slackTeamName={
-											item.id === "slack" ? slackTeamName : null
-										}
+										slackTeamName={item.id === "slack" ? slackTeamName : null}
 										slackOAuthReady={
 											item.id === "slack" ? slackOAuthReady : false
 										}
@@ -87,7 +85,9 @@ function IntegrationCard({
 				<IntegrationMark id={item.id} />
 				<div className="min-w-0 flex-1">
 					<div className="flex items-start justify-between gap-2">
-						<h3 className="text-[15px] font-semibold text-foreground">{item.name}</h3>
+						<h3 className="text-[15px] font-semibold text-foreground">
+							{item.name}
+						</h3>
 						<span
 							className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
 								connected
@@ -97,7 +97,9 @@ function IntegrationCard({
 							{connected ? "Connected" : "Not connected"}
 						</span>
 					</div>
-					<p className="mt-1 text-sm leading-5 text-zinc-500">{item.description}</p>
+					<p className="mt-1 text-sm leading-5 text-zinc-500">
+						{item.description}
+					</p>
 					{item.id === "slack" && connected && slackTeamName && (
 						<p className="mt-1 text-sm text-foreground">{slackTeamName}</p>
 					)}
