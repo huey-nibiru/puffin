@@ -42,7 +42,7 @@ export function CustomerProfileCard({ profile }: CustomerProfileCardProps) {
 	} · ${formatCurrency(profile.lifetimeSpend)} lifetime`;
 
 	return (
-		<div className="mt-5">
+		<div>
 			<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 				Customer
 			</p>

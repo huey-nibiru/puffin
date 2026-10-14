@@ -146,7 +146,7 @@ export function LinkTicketRecords({
 	}
 
 	return (
-		<div className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-surface">
+		<div className="overflow-hidden rounded-2xl border border-zinc-200 bg-surface">
 			<LinkRow
 				label="Order"
 				value={orderNumber ? `#${orderNumber}` : "Not linked"}

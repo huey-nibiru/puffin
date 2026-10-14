@@ -86,21 +86,21 @@ export function TicketDetailPanel({
 							</span>
 						</div>
 
-						<LinkTicketRecords
-							ticketId={ticket.id}
-							canEdit={canEdit}
-							assigned={Boolean(ticket.assignedTo)}
-							shopifyOrderId={ticket.shopifyOrderId}
-							orderNumber={ticket.order?.orderNumber ?? null}
-							customerEmail={ticket.customerEmail}
-							shopifyCustomerEmail={ticket.shopifyCustomerEmail}
-							profileName={
-								ticket.customerProfile.name ?? ticket.customerName
-							}
-							profileEmail={ticket.customerProfile.email}
-						/>
+						<div className="mt-4 flex flex-col gap-2">
+							<LinkTicketRecords
+								ticketId={ticket.id}
+								canEdit={canEdit}
+								assigned={Boolean(ticket.assignedTo)}
+								shopifyOrderId={ticket.shopifyOrderId}
+								orderNumber={ticket.order?.orderNumber ?? null}
+								customerEmail={ticket.customerEmail}
+								shopifyCustomerEmail={ticket.shopifyCustomerEmail}
+								profileName={
+									ticket.customerProfile.name ?? ticket.customerName
+								}
+								profileEmail={ticket.customerProfile.email}
+							/>
 
-						<div className="mt-4">
 							<DetectedReasonCardClient
 								ticketId={ticket.id}
 								actionId={ticket.actionId}
@@ -112,8 +112,6 @@ export function TicketDetailPanel({
 								admins={admins}
 								escalateToUserId={ticket.escalateToUserId}
 							/>
-						</div>
-						<div className="mt-4">
 							{isSubscriptionAction(ticket.selectedActionType) ? (
 								<p className="rounded-xl border border-zinc-200 bg-surface px-4 py-3 text-[13px] leading-snug text-zinc-600">
 									{ticket.customerProfile.rechargeConfigured
@@ -147,21 +145,17 @@ export function TicketDetailPanel({
 									refreshKey={orderRefreshKey}
 								/>
 							)}
-						</div>
-						<div className="mt-5">
 							<OrderStatusCard
 								orderId={ticket.shopifyOrderId}
 								resolutions={ticket.orderResolutions}
 								refreshKey={orderRefreshKey}
 							/>
-						</div>
-						<div className="mt-5">
 							<TheirOrderCard
 								orderId={ticket.shopifyOrderId}
 								refreshKey={orderRefreshKey}
 							/>
+							<CustomerProfileCard profile={ticket.customerProfile} />
 						</div>
-						<CustomerProfileCard profile={ticket.customerProfile} />
 					</div>
 
 					{canEdit && (
