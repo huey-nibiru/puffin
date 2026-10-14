@@ -15,18 +15,21 @@ import {
 
 type OrderUpdatesListProps = {
 	updates: OrderUpdateListItem[];
+	filtered?: boolean;
 };
 
-export function OrderUpdatesList({ updates }: OrderUpdatesListProps) {
+export function OrderUpdatesList({ updates, filtered = false }: OrderUpdatesListProps) {
 	if (updates.length === 0) {
 		return (
 			<div className="flex flex-1 items-center justify-center px-6 py-16 text-center">
 				<div>
 					<p className="text-sm font-medium text-foreground">
-						No workflows
+						{filtered ? "No matching workflows" : "No workflows"}
 					</p>
 					<p className="mt-1 text-sm text-zinc-500">
-						Shopify Flow workflows will show up here.
+						{filtered
+							? "Try a different status, workflow, or Shopify order filter."
+							: "Shopify Flow workflows will show up here."}
 					</p>
 				</div>
 			</div>
@@ -93,9 +96,14 @@ function OrderUpdateRow({ update }: { update: OrderUpdateListItem }) {
 							}`}>
 							{TYPE_LABELS[update.type]}
 						</span>
-						{!isNew && (
+						{update.status === "ticketed" && (
 							<span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 								Ticket created
+							</span>
+						)}
+						{update.status === "dismissed" && (
+							<span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+								Dismissed
 							</span>
 						)}
 					</div>

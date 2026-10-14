@@ -1,10 +1,18 @@
 import { MobileMenuButton } from "../shell/sidebar-client";
+import {
+	workflowListFiltersActive,
+	type WorkflowListQuery,
+} from "./list-params";
 import { OrderUpdatesList } from "./order-updates-list";
-import { listOrderUpdates } from "./queries";
+import { getOrderUpdateCount, listOrderUpdates } from "./queries";
+import { WorkflowListControls } from "./workflow-list-controls";
 
-export async function OrderUpdatesView() {
-	const updates = await listOrderUpdates();
-	const openCount = updates.filter((item) => item.status === "new").length;
+export async function OrderUpdatesView({ query }: { query: WorkflowListQuery }) {
+	const [updates, openCount] = await Promise.all([
+		listOrderUpdates(query),
+		getOrderUpdateCount(),
+	]);
+	const filtered = workflowListFiltersActive(query);
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
@@ -15,13 +23,18 @@ export async function OrderUpdatesView() {
 						Workflows
 					</h1>
 					<p className="text-xs text-zinc-500">
-						{openCount === 0
-							? "Shopify Flow workflows that need review"
-							: `${openCount} needing review`}
+						{filtered
+							? updates.length === 0
+								? "No workflows match this filter"
+								: `${updates.length} shown`
+							: openCount === 0
+								? "Shopify Flow workflows that need review"
+								: `${openCount} needing review`}
 					</p>
 				</div>
+				<WorkflowListControls query={query} />
 			</div>
-			<OrderUpdatesList updates={updates} />
+			<OrderUpdatesList updates={updates} filtered={filtered} />
 		</div>
 	);
 }

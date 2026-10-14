@@ -3,6 +3,7 @@ import {
 	parseOpenMailSearchParams,
 	type MailListLocation,
 } from "@/app/ticket-queue/open-mail/open-mail-params";
+import { parseWorkflowListParams } from "@/app/ticket-queue/order-updates/list-params";
 import { OrderUpdatesView } from "@/app/ticket-queue/order-updates/order-updates-view";
 import { isQueueView, type QueueView } from "@/app/ticket-queue/_shared/queue-types";
 import { readTicketViewQuery } from "@/app/ticket-queue/queue/ticket-view-filters";
@@ -68,7 +69,14 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
 					{view === "order-updates" ? (
-						<OrderUpdatesView />
+						<OrderUpdatesView
+							query={parseWorkflowListParams({
+								wsort: one(params.wsort),
+								wstatus: one(params.wstatus),
+								wtype: one(params.wtype),
+								wmatch: one(params.wmatch),
+							})}
+						/>
 					) : (
 						<OpenMailView params={mailParams} location={location} />
 					)}
