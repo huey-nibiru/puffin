@@ -23,10 +23,10 @@ export function OrderUpdatesList({ updates }: OrderUpdatesListProps) {
 			<div className="flex flex-1 items-center justify-center px-6 py-16 text-center">
 				<div>
 					<p className="text-sm font-medium text-foreground">
-						No order updates
+						No workflows
 					</p>
 					<p className="mt-1 text-sm text-zinc-500">
-						Shopify Flow damage alerts will show up here.
+						Shopify Flow workflows will show up here.
 					</p>
 				</div>
 			</div>

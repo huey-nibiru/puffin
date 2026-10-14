@@ -8,6 +8,7 @@ import {
 } from "./attach-to-ticket";
 import { ingestEmailAttachments } from "./attachments";
 import { parseGmailMessage, type ParsedInboundEmail } from "./parse-message";
+import { isDamagedOrderAlertEmail } from "@/lib/triage/damaged-order-alert";
 import { isSupportFromEmail } from "./send-reply";
 
 const INGEST_AFTER_MS = Date.UTC(2026, 8, 15);
@@ -46,12 +47,15 @@ export async function ingestGmailMessage(options: {
 	if (!parsed || gmailHasLabel(options.message, "DRAFT")) {
 		return { status: "skipped" };
 	}
-	if (isSupportOutbound(options.message, parsed.fromEmail)) {
+	// Flow sends these from the support address, often with a Sent copy.
+	// They are store alerts, not agent replies.
+	const flowAlert = isDamagedOrderAlertEmail(parsed);
+	if (!flowAlert && isSupportOutbound(options.message, parsed.fromEmail)) {
 		return ingestSupportOutbound(parsed);
 	}
 
 	const ticket = await findTicketForGmailThread(parsed.gmailThreadId);
-	if (!ticket && parsed.receivedAt.getTime() < INGEST_AFTER_MS) {
+	if (!flowAlert && !ticket && parsed.receivedAt.getTime() < INGEST_AFTER_MS) {
 		return { status: "skipped" };
 	}
 

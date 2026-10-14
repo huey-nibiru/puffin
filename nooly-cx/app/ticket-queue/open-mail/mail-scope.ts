@@ -96,6 +96,17 @@ export function threadsInOpenSection(gmailThreadId: SQL): SQL {
 				SELECT 1 FROM tickets
 				WHERE tickets.gmail_thread_id = ${gmailThreadId}
 			)
+	)
+	AND NOT (
+		NOT EXISTS (
+			SELECT 1 FROM tickets
+			WHERE tickets.gmail_thread_id = ${gmailThreadId}
+		)
+		AND EXISTS (
+			SELECT 1 FROM emails flow
+			WHERE flow.gmail_thread_id = ${gmailThreadId}
+				AND flow.subject ~* 'action needed:[[:space:]]*potential damaged order for'
+		)
 	)`;
 }
 

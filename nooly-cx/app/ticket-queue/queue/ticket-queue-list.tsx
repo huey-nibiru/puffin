@@ -42,7 +42,7 @@ export async function TicketQueueList({
 								: view === "mine"
 									? "My tickets"
 									: view === "order-updates"
-										? "Order updates"
+										? "Workflows"
 										: "Queue"}{" "}
 						· {tickets.length}
 					</span>
@@ -65,7 +65,7 @@ export async function TicketQueueList({
 					) : view === "mine" ? (
 						"No tickets assigned to you."
 					) : view === "order-updates" ? (
-						"No order updates right now."
+						"No workflows right now."
 					) : (
 						"No tickets match this view."
 					)}

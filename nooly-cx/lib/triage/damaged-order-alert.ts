@@ -92,7 +92,8 @@ export async function classifyDamagedOrderAlert(
 					summary: `Potential damaged order ${orderName}`,
 					customerEmail,
 					customerName: null,
-					updatedAt: new Date(),
+					createdAt: email.receivedAt,
+					updatedAt: email.receivedAt,
 				})
 				.where(eq(orderUpdates.id, openForOrder[0].id));
 		} else {
@@ -105,6 +106,8 @@ export async function classifyDamagedOrderAlert(
 				customerName: null,
 				summary: `Potential damaged order ${orderName}`,
 				emailId: email.id,
+				createdAt: email.receivedAt,
+				updatedAt: email.receivedAt,
 			});
 		}
 	}

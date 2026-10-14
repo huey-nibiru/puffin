@@ -57,8 +57,8 @@ export async function createTicketFromOrderUpdate(
 	const customerEmail =
 		update.customerEmail?.trim().toLowerCase() ||
 		"unknown@drinknooly.com";
-	const message = `${update.summary}. Opened from Tools → Order updates.`;
-	const aiSummary = `Agent opened a ticket from Shopify Flow order update ${update.orderName}.`;
+	const message = `${update.summary}. Opened from Tools → Workflows.`;
+	const aiSummary = `Agent opened a ticket from Shopify Flow workflow ${update.orderName}.`;
 	const gmailThreadId =
 		sourceEmail?.gmailThreadId ?? `order-update-${update.id}`;
 

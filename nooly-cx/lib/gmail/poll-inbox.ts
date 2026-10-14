@@ -1,6 +1,8 @@
-import { inArray } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { emails } from "@/db/schema";
+import { isDamagedOrderAlertEmail } from "@/lib/triage/damaged-order-alert";
+import { classifyEmail } from "@/lib/triage/classify-email";
 import { attachInboundEmailToExistingTicket } from "./attach-to-ticket";
 import { getGmailClient } from "./client";
 import { ingestGmailMessage } from "./ingest-message";
@@ -15,9 +17,63 @@ export type PollInboxResult = {
 // Gmail `after:` is exclusive of that calendar day (Pacific Time), so
 // 2026/09/14 is the search that includes 2026-09-15 onward.
 const INBOX_QUERY = "in:inbox -from:me after:2026/09/14";
+// Sent from hello@drinknooly.com, so `-from:me` never sees them.
+const FLOW_ALERT_QUERY = 'subject:"potential damaged order"';
 const INGEST_CONCURRENCY = 3;
 
 export async function pollGmailInbox(): Promise<PollInboxResult> {
+	const inbox = await ingestGmailQuery(INBOX_QUERY);
+	const flow = await syncShopifyFlowAlerts();
+	return {
+		scanned: inbox.scanned + flow.scanned,
+		ingested: inbox.ingested + flow.ingested,
+		skipped: inbox.skipped + flow.skipped,
+		errors: [...inbox.errors, ...flow.errors],
+	};
+}
+
+/** Pull Shopify Flow damaged-order alerts into emails, then record them. */
+export async function syncShopifyFlowAlerts(): Promise<PollInboxResult> {
+	const result = await ingestGmailQuery(FLOW_ALERT_QUERY);
+	const recorded = await recordUnclassifiedFlowAlerts();
+	if (recorded.failed > 0) {
+		result.errors.push(
+			`Flow alert triage failed for ${recorded.failed} of ${recorded.processed + recorded.failed} emails`,
+		);
+	}
+	return result;
+}
+
+async function recordUnclassifiedFlowAlerts(): Promise<{
+	processed: number;
+	failed: number;
+}> {
+	const pending = await db
+		.select({
+			id: emails.id,
+			subject: emails.subject,
+		})
+		.from(emails)
+		.where(eq(emails.classificationStatus, "unclassified"))
+		.orderBy(asc(emails.receivedAt));
+
+	const flowAlerts = pending.filter((email) => isDamagedOrderAlertEmail(email));
+	console.log(`[flow-alerts] recording ${flowAlerts.length} unclassified alerts`);
+	let processed = 0;
+	let failed = 0;
+	for (const email of flowAlerts) {
+		try {
+			await classifyEmail(email.id);
+			processed++;
+		} catch (error) {
+			failed++;
+			console.error(`[flow-alerts] triage failed for ${email.id}:`, error);
+		}
+	}
+	return { processed, failed };
+}
+
+async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
 	const gmail = getGmailClient();
 	const result: PollInboxResult = {
 		scanned: 0,
@@ -30,7 +86,7 @@ export async function pollGmailInbox(): Promise<PollInboxResult> {
 	do {
 		const listResponse = await gmail.users.messages.list({
 			userId: "me",
-			q: INBOX_QUERY,
+			q: query,
 			maxResults: 50,
 			pageToken,
 			fields: "nextPageToken,messages/id",

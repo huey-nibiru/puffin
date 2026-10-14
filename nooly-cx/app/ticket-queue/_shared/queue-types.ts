@@ -18,7 +18,7 @@ export type TicketView = (typeof TICKET_VIEWS)[number];
 
 /**
  * Sidebar queue views on /main — ticket statuses, assignee filter, and
- * Shopify Flow order-update alerts (not a tickets.status value).
+ * Shopify Flow workflows (not a tickets.status value).
  */
 export const QUEUE_VIEWS = ["mine", "order-updates", ...TICKET_VIEWS] as const;
 export type QueueView = (typeof QUEUE_VIEWS)[number];

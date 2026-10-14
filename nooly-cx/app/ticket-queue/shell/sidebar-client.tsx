@@ -557,7 +557,7 @@ export function SidebarClient({
 	const orderUpdatesCount = viewCounts?.orderUpdates ?? 0;
 	const orderUpdatesItems: NavItem[] = [
 		{
-			label: "Order updates",
+			label: "Workflows",
 			href: `/main?view=${ORDER_UPDATES_VIEW}`,
 			icon: DamagedOrderIcon,
 			view: ORDER_UPDATES_VIEW,

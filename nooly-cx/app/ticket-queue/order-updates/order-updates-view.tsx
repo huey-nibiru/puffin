@@ -12,11 +12,11 @@ export async function OrderUpdatesView() {
 				<MobileMenuButton />
 				<div className="min-w-0 flex-1">
 					<h1 className="truncate text-sm font-semibold text-foreground">
-						Order updates
+						Workflows
 					</h1>
 					<p className="text-xs text-zinc-500">
 						{openCount === 0
-							? "Shopify Flow alerts for orders that need review"
+							? "Shopify Flow workflows that need review"
 							: `${openCount} needing review`}
 					</p>
 				</div>

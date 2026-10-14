@@ -59,7 +59,7 @@ const VIEW_TITLES: Record<MailListLocation["queueView"], string> = {
 	closed: "Closed tickets",
 	spam: "Spam",
 	trash: "Trash",
-	"order-updates": "Order updates",
+	"order-updates": "Workflows",
 };
 
 function mailTitle(location: MailListLocation): string {
