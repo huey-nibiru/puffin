@@ -23,22 +23,26 @@ export function seedShopifyOrderCache(
 export function useShopifyOrder(
 	orderId: string | null | undefined,
 	refreshKey?: string | null,
+	options?: { fresh?: boolean },
 ): {
 	order: Order | null;
 	adminUrl: string | null;
 	isLoading: boolean;
 	error: string | null;
 } {
+	const fresh = options?.fresh ?? false;
 	const id = orderId?.trim() ?? "";
-	const cached = id ? orderCache.peek(id) : undefined;
+	// A fresh read ignores the seeded snapshot so a reload cannot paint a
+	// refund status from the last time this order was opened.
+	const cached = id && !fresh ? orderCache.peek(id) : undefined;
 	const [order, setOrder] = useState<Order | null>(cached?.order ?? null);
 	const [adminUrl, setAdminUrl] = useState<string | null>(cached?.adminUrl ?? null);
-	const [isLoading, setIsLoading] = useState(Boolean(id) && !cached);
+	const [isLoading, setIsLoading] = useState(Boolean(id) && (fresh || !cached));
 	const [error, setError] = useState<string | null>(null);
 	const [seenOrder, setSeenOrder] = useState<Order | null>(cached?.order ?? null);
 	const lastRefreshKey = useRef(refreshKey);
 
-	if (cached?.order && cached.order !== seenOrder) {
+	if (!fresh && cached?.order && cached.order !== seenOrder) {
 		setSeenOrder(cached.order);
 		setOrder(cached.order);
 		setAdminUrl(cached.adminUrl);
@@ -55,19 +59,22 @@ export function useShopifyOrder(
 			return;
 		}
 
-		const bust = lastRefreshKey.current !== refreshKey;
+		const refreshChanged = lastRefreshKey.current !== refreshKey;
 		lastRefreshKey.current = refreshKey;
-		const hit = !bust ? orderCache.peek(id) : undefined;
-		if (hit) {
+		// A page load always asks Shopify again so refund status is not the
+		// seeded snapshot from the last time this order was opened.
+		const bust = fresh || refreshChanged;
+		const hit = orderCache.peek(id);
+		if (hit && !bust) {
 			setOrder(hit.order);
 			setAdminUrl(hit.adminUrl);
-			setError(hit ? null : "This Shopify order could not be loaded.");
+			setError(null);
 			setIsLoading(false);
 			return;
 		}
 
 		let cancelled = false;
-		setIsLoading(true);
+		if (!hit || fresh) setIsLoading(true);
 		setError(null);
 
 		orderCache
@@ -95,7 +102,7 @@ export function useShopifyOrder(
 		return () => {
 			cancelled = true;
 		};
-	}, [id, refreshKey]);
+	}, [id, refreshKey, fresh]);
 
 	return { order, adminUrl, isLoading, error };
 }

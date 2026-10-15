@@ -78,7 +78,7 @@ export interface Order {
 	cancelledAt: string | null;
 	financialStatus: string | null;
 	refundedAmount: string | null;
-	refunds: Array<{ createdAt: string; amount: number }>;
+	refunds: Array<{ createdAt: string; amount: number; pendingAmount: number }>;
 	tags: string[];
 }
 
@@ -170,6 +170,7 @@ export function toOrder(order: ShopifyOrder): Order {
 		refunds: order.refunds.map((refund) => ({
 			createdAt: refund.createdAt.toISOString(),
 			amount: refund.amount,
+			pendingAmount: refund.pendingAmount,
 		})),
 		tags: order.tags,
 	};

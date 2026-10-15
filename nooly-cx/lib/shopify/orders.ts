@@ -17,6 +17,13 @@ const ORDER_FIELDS = `#graphql
   refunds(first: 20) {
     createdAt
     totalRefundedSet { shopMoney { amount } }
+    transactions(first: 10) {
+      nodes {
+        kind
+        status
+        amountSet { shopMoney { amount } }
+      }
+    }
     refundLineItems(first: 50) {
       nodes {
         quantity
@@ -232,7 +239,10 @@ export type ShopifyShippingAddress = {
 
 export type ShopifyRefund = {
 	createdAt: Date;
+	/** Money Shopify has settled on this refund. */
 	amount: number;
+	/** Money still sitting on a pending refund transaction. */
+	pendingAmount: number;
 };
 
 export type ShopifyDiscountCode = {
@@ -356,6 +366,13 @@ interface ShopifyOrderNode {
 	refunds?: {
 		createdAt: string | null;
 		totalRefundedSet: { shopMoney: { amount: string } } | null;
+		transactions?: {
+			nodes: {
+				kind: string | null;
+				status: string | null;
+				amountSet: { shopMoney: { amount: string } } | null;
+			}[];
+		} | null;
 		refundLineItems?: {
 			nodes: {
 				quantity: number;
@@ -477,6 +494,22 @@ function sumTaxAmounts(
 	return saw ? (cents / 100).toFixed(2) : null;
 }
 
+function pendingRefundAmount(
+	refund: NonNullable<ShopifyOrderNode["refunds"]>[number],
+): number {
+	let cents = 0;
+	for (const tx of refund.transactions?.nodes ?? []) {
+		const kind = (tx.kind ?? "").toUpperCase();
+		const status = (tx.status ?? "").toUpperCase();
+		if (kind !== "REFUND") continue;
+		if (status !== "PENDING" && status !== "AWAITING_RESPONSE") continue;
+		const amount = Number(tx.amountSet?.shopMoney.amount);
+		if (!Number.isFinite(amount) || amount <= 0) continue;
+		cents += Math.round(amount * 100);
+	}
+	return cents / 100;
+}
+
 function refundedQuantityByLineId(node: ShopifyOrderNode): Map<string, number> {
 	const totals = new Map<string, number>();
 	for (const refund of node.refunds ?? []) {
@@ -522,6 +555,7 @@ function mapOrderNode(node: ShopifyOrderNode): ShopifyOrder {
 			.map((refund) => ({
 				createdAt: new Date(refund.createdAt as string),
 				amount: Number(refund.totalRefundedSet?.shopMoney.amount ?? 0) || 0,
+				pendingAmount: pendingRefundAmount(refund),
 			})),
 		tags: node.tags,
 		lineItems: node.lineItems.edges.map((e) => ({

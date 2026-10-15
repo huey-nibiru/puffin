@@ -23,6 +23,7 @@ export function OrderStatusCard({
 	const { order, adminUrl, isLoading, error } = useShopifyOrder(
 		orderId,
 		refreshKey,
+		{ fresh: true },
 	);
 
 	if (!orderId) {
@@ -140,9 +141,15 @@ function RefundRow({
 }) {
 	const financial = (order.financialStatus ?? "").toLowerCase();
 	const refundedAmount = parseMoneyAmount(order.refundedAmount);
-	const lastRefund = order.refunds
+	const refunds = order.refunds
 		.slice()
-		.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+		.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	const lastRefund = refunds[0];
+	const pendingAmount = refunds.reduce((sum, refund) => {
+		const pending = refund.pendingAmount ?? 0;
+		return sum + (pending > 0 ? pending : 0);
+	}, 0);
+	const lastPending = refunds.find((refund) => (refund.pendingAmount ?? 0) > 0);
 	const ticketRefund = resolutions.find(
 		(row) => row.type === "issue_refund" && row.status === "done",
 	);
@@ -151,6 +158,7 @@ function RefundRow({
 		financial === "partially_refunded" ||
 		financial === "voided" ||
 		(refundedAmount != null && refundedAmount > 0);
+	const isPending = !isRefunded && pendingAmount > 0;
 
 	const amountLabel =
 		refundedAmount != null && refundedAmount > 0
@@ -162,15 +170,28 @@ function RefundRow({
 			: financial === "voided"
 				? "Voided"
 				: "Refunded"
-		: "Not refunded";
+		: isPending
+			? "Pending"
+			: "Not refunded";
 	const detail = isRefunded
 		? [
 				amountLabel,
 				lastRefund ? formatShortDate(lastRefund.createdAt) : null,
+				pendingAmount > 0
+					? `${formatCurrency(pendingAmount, order.currencyCode)} still processing`
+					: null,
 			]
 				.filter(Boolean)
 				.join(" · ")
-		: "Shopify shows no refund on this order.";
+		: isPending
+			? [
+					formatCurrency(pendingAmount, order.currencyCode),
+					lastPending ? formatShortDate(lastPending.createdAt) : null,
+					"Shopify is still processing this refund.",
+				]
+					.filter(Boolean)
+					.join(" · ")
+			: "Shopify shows no refund on this order.";
 
 	return (
 		<StatusRow
