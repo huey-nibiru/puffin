@@ -4,9 +4,15 @@ import { db } from "@/db";
 import { slackInstallations, users } from "@/db/schema";
 import { integrationEnvValue } from "@/lib/integration-env";
 
-const USER_SCOPES = ["channels:read", "groups:read", "chat:write"];
+const USER_SCOPES = ["channels:read", "groups:read", "chat:write", "users:read"];
 /** Requested only until the workspace has a bot token, so the app is installed once. */
-const BOT_SCOPES = ["chat:write", "channels:read", "groups:read", "channels:join"];
+const BOT_SCOPES = [
+	"chat:write",
+	"channels:read",
+	"groups:read",
+	"channels:join",
+	"users:read",
+];
 const STATE_TTL_MS = 10 * 60 * 1000;
 
 type StatePayload = {

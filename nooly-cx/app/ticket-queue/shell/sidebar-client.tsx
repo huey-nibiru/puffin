@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartColumn, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -95,90 +96,6 @@ type NavItem = {
 	badge?: number;
 };
 
-function MetricsIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M3.5 12.5V8.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<path
-				d="M8 12.5V4.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<path
-				d="M12.5 12.5V6.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
-function SpamIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M8 2.5L14.5 13.5H1.5L8 2.5Z"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinejoin="round"
-			/>
-			<path
-				d="M8 6.5V9.5"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<circle cx="8" cy="11.5" r="0.75" fill="currentColor" />
-		</svg>
-	);
-}
-function TrashIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<rect
-				x="4"
-				y="6"
-				width="8"
-				height="6"
-				rx="1"
-				stroke="currentColor"
-				strokeWidth="1.4"
-			/>
-			<path
-				d="M6.5 7.5V11"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<path
-				d="M9.5 7.5V11"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<path
-				d="M3 6H13"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<path
-				d="M6 4H10"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
 function SettingsIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -214,26 +131,6 @@ function PlugIcon({ className }: { className?: string }) {
 				strokeWidth="1.4"
 				strokeLinecap="round"
 			/>
-		</svg>
-	);
-}
-
-function DamagedOrderIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M3.5 5.5L8 3L12.5 5.5V10.5L8 13L3.5 10.5V5.5Z"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinejoin="round"
-			/>
-			<path
-				d="M8 7V9.2"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-			<circle cx="8" cy="10.6" r="0.7" fill="currentColor" />
 		</svg>
 	);
 }
@@ -361,12 +258,6 @@ function CollapseIcon({
 		</svg>
 	);
 }
-
-const TOP_NAV_ITEMS: NavItem[] = [
-	{ label: "My Metrics", href: "/metrics", icon: MetricsIcon, view: "metrics" },
-	{ label: "Spam", href: "/main?view=spam", icon: SpamIcon, view: "spam" },
-	{ label: "Trash", href: "/main?view=trash", icon: TrashIcon, view: "trash" },
-];
 
 const STORE_ITEMS: NavItem[] = [
 	{
@@ -575,17 +466,24 @@ export function SidebarClient({
 	const section = railSectionFor(activeView);
 	const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
 	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
-	const orderUpdatesActive = activeView === ORDER_UPDATES_VIEW;
+	const toolsActive =
+		activeView === ORDER_UPDATES_VIEW || activeView === "metrics";
 	const [storeOpen, setStoreOpen] = useState(storeActive);
 	const [appsOpen, setAppsOpen] = useState(true);
 	const [channelsOpen, setChannelsOpen] = useState(true);
 	const [orderUpdatesOpen, setOrderUpdatesOpen] = useState(true);
 	const orderUpdatesCount = viewCounts?.orderUpdates ?? 0;
-	const orderUpdatesItems: NavItem[] = [
+	const toolsItems: NavItem[] = [
+		{
+			label: "My Metrics",
+			href: "/metrics",
+			icon: ChartColumn,
+			view: "metrics",
+		},
 		{
 			label: "Workflows",
 			href: `/main?view=${ORDER_UPDATES_VIEW}`,
-			icon: DamagedOrderIcon,
+			icon: Workflow,
 			view: ORDER_UPDATES_VIEW,
 			badge: orderUpdatesCount,
 		},
@@ -639,15 +537,15 @@ export function SidebarClient({
 			if (localStorage.getItem(CHANNELS_OPEN_KEY) === "false")
 				setChannelsOpen(false);
 			const storedOrderUpdates = localStorage.getItem(ORDER_UPDATES_OPEN_KEY);
-			if (storedOrderUpdates === "false" && !orderUpdatesActive) {
+			if (storedOrderUpdates === "false" && !toolsActive) {
 				setOrderUpdatesOpen(false);
-			} else if (storedOrderUpdates === "true" || orderUpdatesActive) {
+			} else if (storedOrderUpdates === "true" || toolsActive) {
 				setOrderUpdatesOpen(true);
 			}
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
-	}, [storeActive, orderUpdatesActive]);
+	}, [storeActive, toolsActive]);
 
 	function expandSidebar() {
 		setCollapsed(false);
@@ -897,17 +795,6 @@ export function SidebarClient({
 										onFocusHandled={() => setPendingSearchFocus(false)}
 									/>
 								</Suspense>
-								{TOP_NAV_ITEMS.filter((item) => item.view === "metrics").map(
-									(item) => (
-										<NavLink
-											key={item.label}
-											item={item}
-											activeView={activeView}
-											collapsed={false}
-											onNavigate={closeMobile}
-										/>
-									),
-								)}
 								<SidebarViews
 									collapsed={false}
 									activeView={activeView}
@@ -929,7 +816,7 @@ export function SidebarClient({
 									listId="sidebar-order-updates-list"
 									open={orderUpdatesOpen}
 									onToggle={toggleOrderUpdates}
-									items={orderUpdatesItems}
+									items={toolsItems}
 									activeView={activeView}
 									collapsed={false}
 									onNavigate={closeMobile}
@@ -1185,11 +1072,19 @@ function FolderLink({
 				</span>
 			) : (
 				<>
-					<span
-						aria-hidden
-						className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
-						#
-					</span>
+					{item.view === ORDER_UPDATES_VIEW || item.view === "metrics" ? (
+						<span
+							aria-hidden
+							className="slack-hash flex h-4 w-4 shrink-0 items-center justify-center">
+							<Icon className="h-4 w-4" />
+						</span>
+					) : (
+						<span
+							aria-hidden
+							className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
+							#
+						</span>
+					)}
 					<span className="min-w-0 flex-1 truncate">{item.label}</span>
 					{showBadge && <OpenCountBadge count={badgeCount} />}
 				</>

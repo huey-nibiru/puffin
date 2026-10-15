@@ -4,8 +4,9 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { actions, auditLog, emails, tickets, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
-import { postChannelMessage } from "@/lib/slack/client";
+import { listSlackUsersForToken, postChannelMessage } from "@/lib/slack/client";
 import { slackAccessForUser } from "@/lib/slack/connection";
+import { slackNoteFallback, slackNoteMrkdwn } from "@/lib/slack/mentions";
 import { getOrderById } from "@/lib/shopify/orders";
 import { ticketQueueUrl } from "@/lib/ticket-queue-url";
 import {
@@ -60,6 +61,14 @@ export async function shareTicketToSlack(
 
 	const noteText = (note ?? "").trim().slice(0, MAX_NOTE_CHARS);
 	const safeChannelName = formatChannelName(channelName);
+	const mentionUsers = noteText.includes("@")
+		? await listSlackUsersForToken(access.token).catch((error) => {
+				console.error("[shareTicketToSlack] Slack people lookup failed:", error);
+				return [];
+			})
+		: [];
+	const noteMrkdwn = noteText ? slackNoteMrkdwn(noteText, mentionUsers) : "";
+	const noteFallback = noteText ? slackNoteFallback(noteText, mentionUsers) : "";
 
 	const [[ticket], [actor], pendingAction] = await Promise.all([
 		db
@@ -140,7 +149,9 @@ export async function shareTicketToSlack(
 	);
 	const emailSubject = originatingEmail?.subject?.trim() || null;
 	const statusLabel = STATUS_LABELS[ticket.status] ?? ticket.status;
-	const fallbackText = `${actorName} shared ${ticketNumber} (${issue}) in ${safeChannelName}`;
+	const fallbackText = noteFallback
+		? `${actorName} shared ${ticketNumber} (${issue}) in ${safeChannelName}: ${noteFallback}`
+		: `${actorName} shared ${ticketNumber} (${issue}) in ${safeChannelName}`;
 
 	try {
 		await postChannelMessage({
@@ -160,7 +171,7 @@ export async function shareTicketToSlack(
 				aiSummary,
 				emailSubject,
 				actorName,
-				note: noteText,
+				noteMrkdwn,
 			}),
 		});
 	} catch (error) {
@@ -231,7 +242,7 @@ function buildShareBlocks(options: {
 	aiSummary: string;
 	emailSubject: string | null;
 	actorName: string;
-	note: string;
+	noteMrkdwn: string;
 }): Record<string, unknown>[] {
 	const header = truncate(`${options.ticketNumber} · ${options.issue}`, 150);
 	const orderValue = options.shopifyOrderUrl
@@ -280,12 +291,12 @@ function buildShareBlocks(options: {
 			text: `*AI summary*\n${escapeMrkdwn(options.aiSummary)}`,
 		},
 	});
-	if (options.note) {
+	if (options.noteMrkdwn) {
 		blocks.push({
 			type: "section",
 			text: {
 				type: "mrkdwn",
-				text: `*${escapeMrkdwn(options.actorName)}*\n${escapeMrkdwn(options.note)}`,
+				text: `*${escapeMrkdwn(options.actorName)}*\n${options.noteMrkdwn}`,
 			},
 		});
 	} else {

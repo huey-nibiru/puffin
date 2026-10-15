@@ -12,6 +12,18 @@ import {
 	type ReactNode,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
+import {
+	AlarmClock,
+	CircleCheck,
+	Flag,
+	Inbox,
+	List,
+	Tag,
+	Trash2,
+	TriangleAlert,
+	User,
+	type LucideIcon,
+} from "lucide-react";
 import { countTicketsForView } from "../queue/count-ticket-view";
 import { formatAssigneeName } from "../_shared/format";
 import { ChevronDownIcon, CloseIcon } from "../_shared/icons";
@@ -571,8 +583,8 @@ function ViewLink({
 					)}
 				</span>
 			) : (
-				<span aria-hidden className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
-					#
+				<span aria-hidden className="slack-hash flex h-4 w-4 shrink-0 items-center justify-center">
+					<ViewGlyph icon={icon} className="h-4 w-4" />
 				</span>
 			)}
 			{!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
@@ -1060,6 +1072,18 @@ function PlusIcon({ className }: { className?: string }) {
 	);
 }
 
+const VIEW_GLYPHS: Record<TicketViewIcon, LucideIcon> = {
+	open: Inbox,
+	snoozed: AlarmClock,
+	closed: CircleCheck,
+	spam: TriangleAlert,
+	trash: Trash2,
+	priority: Flag,
+	assignee: User,
+	category: Tag,
+	custom: List,
+};
+
 function ViewGlyph({
 	icon,
 	className,
@@ -1067,138 +1091,6 @@ function ViewGlyph({
 	icon: TicketViewIcon;
 	className?: string;
 }) {
-	if (icon === "open") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<path
-					d="M2 8.5H5.2L6 10H10L10.8 8.5H14"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-				/>
-				<rect
-					x="2"
-					y="3.5"
-					width="12"
-					height="9"
-					rx="1.4"
-					stroke="currentColor"
-					strokeWidth="1.4"
-				/>
-			</svg>
-		);
-	}
-	if (icon === "snoozed") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<path
-					d="M13 10.5A5.5 5.5 0 0 1 6.5 4 5.5 5.5 0 1 0 13 10.5Z"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinejoin="round"
-				/>
-			</svg>
-		);
-	}
-	if (icon === "closed") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<path
-					d="M3.5 8.5L6.5 11.5L12.5 4.5"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-				/>
-			</svg>
-		);
-	}
-	if (icon === "spam") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<path
-					d="M8 2.5L14.5 13.5H1.5L8 2.5Z"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinejoin="round"
-				/>
-				<path
-					d="M8 6.5V9.5"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinecap="round"
-				/>
-				<circle cx="8" cy="11.5" r="0.75" fill="currentColor" />
-			</svg>
-		);
-	}
-	if (icon === "trash") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<path
-					d="M3.5 5.5H12.5M6 5.5V4.2H10V5.5M6.5 7.5V11M9.5 7.5V11"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-				/>
-				<path
-					d="M4.5 5.5L5.2 12.2H10.8L11.5 5.5"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinejoin="round"
-				/>
-			</svg>
-		);
-	}
-	if (icon === "priority") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<path
-					d="M4 13.5V3.5M4 3.5H11.5L9.8 6.2L11.5 8.9H4"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinecap="round"
-					strokeLinejoin="round"
-				/>
-			</svg>
-		);
-	}
-	if (icon === "assignee") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<circle cx="8" cy="5.5" r="2.25" stroke="currentColor" strokeWidth="1.4" />
-				<path
-					d="M3.5 13.2C3.8 10.9 5.5 9.5 8 9.5S12.2 10.9 12.5 13.2"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinecap="round"
-				/>
-			</svg>
-		);
-	}
-	if (icon === "category") {
-		return (
-			<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-				<path
-					d="M3.2 8.4 8 3.6h4.4V8L7.6 12.8 3.2 8.4Z"
-					stroke="currentColor"
-					strokeWidth="1.4"
-					strokeLinejoin="round"
-				/>
-				<circle cx="10.4" cy="5.6" r="0.7" fill="currentColor" />
-			</svg>
-		);
-	}
-	return (
-		<svg viewBox="0 0 16 16" fill="none" aria-hidden className={className}>
-			<path
-				d="M3.5 4.5H12.5M3.5 8H12.5M3.5 11.5H9"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
+	const Icon = VIEW_GLYPHS[icon];
+	return <Icon aria-hidden className={className} />;
 }
