@@ -28,6 +28,7 @@ import {
 import { addTicketRemark } from "../actions/add-ticket-remark";
 import { sendThreadReply, sendTicketReply } from "../actions/send-ticket-reply";
 import { cn } from "../_shared/cn";
+import { stayOnCurrentQueue } from "./ticket-status-menu";
 
 type ComposerMode = "reply" | "remark";
 
@@ -443,7 +444,7 @@ export function TicketReplyComposer({
 			}
 			clearEditor();
 			if (closeAfter) {
-				router.push("/main");
+				stayOnCurrentQueue(router);
 				return;
 			}
 			router.refresh();
