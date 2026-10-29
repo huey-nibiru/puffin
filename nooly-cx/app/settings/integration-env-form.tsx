@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import {
 	removeIntegrationEnv,
 	saveIntegrationEnv,
 	type IntegrationEnvState,
 } from "./integration-env-actions";
 import type { SavedIntegrationEnv } from "@/lib/integration-env";
+import { INTEGRATION_ENV_FIELDS } from "@/lib/integration-env-fields";
 
 const initialState: IntegrationEnvState = {};
 
@@ -20,6 +21,12 @@ export function IntegrationEnvForm({
 		initialState,
 	);
 	const formRef = useRef<HTMLFormElement>(null);
+	const [name, setName] = useState(INTEGRATION_ENV_FIELDS[0]?.key ?? "");
+	const selectedField = INTEGRATION_ENV_FIELDS.find((field) => field.key === name);
+	const groups: string[] = [];
+	for (const field of INTEGRATION_ENV_FIELDS) {
+		if (!groups.includes(field.group)) groups.push(field.group);
+	}
 
 	useEffect(() => {
 		if (state.nonce) formRef.current?.reset();
@@ -33,14 +40,24 @@ export function IntegrationEnvForm({
 						<span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 							Name
 						</span>
-						<input
+						<select
 							name="name"
 							required
-							autoComplete="off"
-							spellCheck={false}
-							placeholder="VARIABLE_NAME"
-							className="mt-1.5 w-full rounded-lg border border-zinc-200 bg-surface px-3 py-2 text-sm text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400"
-						/>
+							value={name}
+							onChange={(event) => setName(event.target.value)}
+							className="mt-1.5 w-full rounded-lg border border-zinc-200 bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-zinc-400">
+							{groups.map((group) => (
+								<optgroup key={group} label={group}>
+									{INTEGRATION_ENV_FIELDS.filter(
+										(field) => field.group === group,
+									).map((field) => (
+										<option key={field.key} value={field.key}>
+											{field.label}
+										</option>
+									))}
+								</optgroup>
+							))}
+						</select>
 					</label>
 					<label className="block">
 						<span className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
@@ -62,6 +79,11 @@ export function IntegrationEnvForm({
 						{isPending ? "Adding…" : "Add"}
 					</button>
 				</div>
+				{selectedField && (
+					<p className="mt-3 text-sm text-zinc-500">
+						{selectedField.hint} Stored as {selectedField.key}.
+					</p>
+				)}
 			</form>
 			{state.error ? <p className="mt-3 text-sm text-red-600">{state.error}</p> : null}
 			{state.success ? (

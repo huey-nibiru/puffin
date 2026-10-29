@@ -223,6 +223,23 @@ export const integrationEnv = pgTable("integration_env", {
 });
 
 /* -------------------------------------------------------------------------- */
+/*  SHOPIFY_SELECTED_APPS  (apps picked from the store on Integrations)      */
+/* -------------------------------------------------------------------------- */
+
+export const shopifySelectedApps = pgTable("shopify_selected_apps", {
+	appId: varchar("app_id", { length: 255 }).primaryKey(),
+	handle: varchar("handle", { length: 255 }).notNull(),
+	title: varchar("title", { length: 255 }).notNull(),
+	iconUrl: text("icon_url"),
+	selectedBy: uuid("selected_by").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	selectedAt: timestamp("selected_at", { withTimezone: true })
+		.notNull()
+		.defaultNow(),
+});
+
+/* -------------------------------------------------------------------------- */
 /*  TICKETS  (business object — created when triage treats an email as a     */
 /*  support issue, or isn't confident enough to ignore it. This is what      */
 /*  flows through the approval pipeline)                                      */

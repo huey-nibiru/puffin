@@ -2,47 +2,21 @@ import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { integrationEnv } from "@/db/schema";
+import {
+	integrationEnvField,
+	isIntegrationEnvKey,
+} from "@/lib/integration-env-fields";
 
-export type IntegrationEnvField = {
-	group: "Slack" | "Recharge";
-	key: string;
-	label: string;
-	hint: string;
-};
-
-/** Tokens the Integrations page reads. Settings values override the server environment. */
-export const INTEGRATION_ENV_FIELDS: IntegrationEnvField[] = [
-	{
-		group: "Slack",
-		key: "SLACK_BOT_TOKEN",
-		label: "Bot token",
-		hint: "xoxb-… Posts and lists channels for the workspace.",
-	},
-	{
-		group: "Recharge",
-		key: "RECHARGE_API_KEY",
-		label: "API key",
-		hint: "Looks up and changes subscriptions.",
-	},
-	{
-		group: "Recharge",
-		key: "RECHARGE_API_TOKEN",
-		label: "API token",
-		hint: "Optional alias used when the API key is empty.",
-	},
-	{
-		group: "Recharge",
-		key: "RECHARGE_API_SECRET",
-		label: "API secret",
-		hint: "Optional Recharge secret stored with the other credentials.",
-	},
-];
-
-const FIELD_KEYS = new Set(INTEGRATION_ENV_FIELDS.map((field) => field.key));
-
-export function isIntegrationEnvKey(value: string): boolean {
-	return FIELD_KEYS.has(value);
-}
+export {
+	INTEGRATION_ENV_FIELDS,
+	integrationEnvField,
+	isIntegrationEnvKey,
+	shopifyHandleAccessTokenKey,
+} from "@/lib/integration-env-fields";
+export type {
+	IntegrationEnvField,
+	IntegrationEnvGroup,
+} from "@/lib/integration-env-fields";
 
 const loadStored = cache(async (): Promise<Map<string, string>> => {
 	const rows = await db
@@ -57,6 +31,32 @@ export async function integrationEnvValue(key: string): Promise<string | null> {
 	if (stored) return stored;
 	const fromEnv = process.env[key]?.trim();
 	return fromEnv || null;
+}
+
+export type IntegrationEnvPresence = {
+	/** Non-empty value saved in integration_env. */
+	stored: boolean;
+	/** Non-empty value in the server environment. */
+	fromEnv: boolean;
+	configured: boolean;
+};
+
+/** Which credentials exist, without returning the secret values. */
+export async function integrationEnvPresence(
+	keys: readonly string[],
+): Promise<Record<string, IntegrationEnvPresence>> {
+	const stored = await loadStored();
+	const presence: Record<string, IntegrationEnvPresence> = {};
+	for (const key of keys) {
+		const fromDb = Boolean(stored.get(key)?.trim());
+		const fromEnv = Boolean(process.env[key]?.trim());
+		presence[key] = {
+			stored: fromDb,
+			fromEnv,
+			configured: fromDb || fromEnv,
+		};
+	}
+	return presence;
 }
 
 export type SavedIntegrationEnv = {
@@ -75,9 +75,7 @@ export async function listSavedIntegrationEnv(): Promise<SavedIntegrationEnv[]> 
 		.orderBy(asc(integrationEnv.key));
 	return rows.map((row) => ({
 		key: row.key,
-		integration:
-			INTEGRATION_ENV_FIELDS.find((field) => field.key === row.key)?.group ??
-			"—",
+		integration: integrationEnvField(row.key)?.group ?? "—",
 		updatedAt: row.updatedAt.toISOString(),
 	}));
 }

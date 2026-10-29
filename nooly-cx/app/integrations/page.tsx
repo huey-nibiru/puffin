@@ -1,9 +1,27 @@
 import { auth } from "@/lib/auth";
 import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
-import { isRechargeConfigured } from "@/lib/recharge/client";
+import { integrationEnvPresence } from "@/lib/integration-env";
+import { listShopifyStoreApps } from "@/lib/shopify/installed-apps";
+import { listSelectedShopifyApps } from "@/lib/shopify/selected-apps";
+import type { ShopifyStoreApp } from "@/lib/shopify/store-app";
 import { slackSignInStatus } from "@/lib/slack/connection";
-import { isSlackOAuthConfigured } from "@/lib/slack/oauth";
-import { IntegrationGrid } from "./integration-grid";
+import {
+	getSlackInstallation,
+	isSlackOAuthConfigured,
+} from "@/lib/slack/oauth";
+import { buildIntegrationCards, credentialKeysFor } from "./cards";
+import { AppsSection } from "./shopify-apps-section";
+
+function mergePickedApps(
+	live: ShopifyStoreApp[],
+	picked: ShopifyStoreApp[],
+): ShopifyStoreApp[] {
+	const byId = new Map(live.map((app) => [app.id, app]));
+	for (const app of picked) {
+		if (!byId.has(app.id)) byId.set(app.id, app);
+	}
+	return [...byId.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
 
 type IntegrationsPageProps = {
 	searchParams: Promise<{ app?: string; slack?: string; reason?: string }>;
@@ -54,11 +72,30 @@ export default async function IntegrationsPage({
 		);
 	}
 
-	const [slack, rechargeConnected, slackOAuthReady] = await Promise.all([
-		slackSignInStatus(session.user.id),
-		isRechargeConfigured(),
-		isSlackOAuthConfigured(),
-	]);
+	const [slack, slackOAuthReady, shopifyApps, pickedApps, installation] =
+		await Promise.all([
+			slackSignInStatus(session.user.id),
+			isSlackOAuthConfigured(),
+			listShopifyStoreApps(),
+			listSelectedShopifyApps(),
+			getSlackInstallation(),
+		]);
+	const apps = mergePickedApps(shopifyApps.apps, pickedApps);
+	const presence = await integrationEnvPresence(credentialKeysFor(apps));
+	const cards = buildIntegrationCards({
+		apps,
+		presence,
+		slack: {
+			oauthConnected: Boolean(
+				slack.personal ||
+					(installation &&
+						!installation.disconnected &&
+						installation.botAccessToken),
+			),
+			teamName: slack.teamName,
+			oauthReady: slackOAuthReady,
+		},
+	});
 
 	return (
 		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
@@ -89,12 +126,11 @@ export default async function IntegrationsPage({
 							{notice.text}
 						</p>
 					)}
-					<IntegrationGrid
-						rechargeConnected={rechargeConnected}
-						slackConnected={slack.connected}
-						slackTeamName={slack.teamName}
-						slackOAuthReady={slackOAuthReady}
+					<AppsSection
+						cards={cards}
 						selected={selected}
+						fullList={shopifyApps.fullList}
+						error={shopifyApps.error}
 					/>
 				</div>
 			</main>

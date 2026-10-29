@@ -106,7 +106,7 @@ export default async function SettingsPage() {
 							<>
 								<CollapsibleSection
 									label="Environment variables"
-									description="Add a name and value for Slack or Recharge. Saved values override the server environment.">
+									description="Add a credential for an integration. Saved values override the server environment.">
 									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface p-4">
 										<IntegrationEnvForm variables={integrationVariables} />
 									</div>

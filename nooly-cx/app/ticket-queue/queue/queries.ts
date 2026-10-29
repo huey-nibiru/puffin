@@ -551,26 +551,37 @@ export const getTicketAlertSnapshot = cache(async (): Promise<TicketAlertSnapsho
 	const userId = session?.user?.id;
 	if (!session?.hasAccess || !userId) return null;
 
-	const [openRows, myRows] = await Promise.all([
-		db
-			.select({ id: tickets.id })
-			.from(tickets)
-			.where(and(eq(tickets.status, "open"), isNull(tickets.assignedTo))),
-		db
-			.select({
-				id: tickets.id,
-				latestInboundAt: max(emails.receivedAt),
-			})
-			.from(tickets)
-			.leftJoin(emails, eq(emails.ticketId, tickets.id))
-			.where(
-				and(
-					eq(tickets.assignedTo, userId),
-					inArray(tickets.status, ["open", "snoozed"]),
-				),
-			)
-			.groupBy(tickets.id),
-	]);
+	try {
+		return await loadTicketAlertSnapshot(userId);
+	} catch (error) {
+		// A new socket to the Neon pooler sometimes dies during handshake.
+		// The next checkout uses a fresh connection and usually succeeds.
+		if (!isTransientConnectionError(error)) throw error;
+		return loadTicketAlertSnapshot(userId);
+	}
+});
+
+async function loadTicketAlertSnapshot(userId: string): Promise<TicketAlertSnapshot> {
+	// One connection at a time. Promise.all checked out two clients per poll,
+	// and the extra handshake is what times out when the pooler is slow.
+	const openRows = await db
+		.select({ id: tickets.id })
+		.from(tickets)
+		.where(and(eq(tickets.status, "open"), isNull(tickets.assignedTo)));
+	const myRows = await db
+		.select({
+			id: tickets.id,
+			latestInboundAt: max(emails.receivedAt),
+		})
+		.from(tickets)
+		.leftJoin(emails, eq(emails.ticketId, tickets.id))
+		.where(
+			and(
+				eq(tickets.assignedTo, userId),
+				inArray(tickets.status, ["open", "snoozed"]),
+			),
+		)
+		.groupBy(tickets.id);
 
 	return {
 		userId,
@@ -580,7 +591,25 @@ export const getTicketAlertSnapshot = cache(async (): Promise<TicketAlertSnapsho
 			latestInboundAt: toIsoTimestamp(row.latestInboundAt),
 		})),
 	};
-});
+}
+
+function isTransientConnectionError(error: unknown): boolean {
+	const seen = new Set<unknown>();
+	let current: unknown = error;
+	while (current && typeof current === "object" && !seen.has(current)) {
+		seen.add(current);
+		const message = current instanceof Error ? current.message : "";
+		if (
+			/connection timeout|Connection terminated|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|timeout exceeded when trying to connect/i.test(
+				message,
+			)
+		) {
+			return true;
+		}
+		current = "cause" in current ? (current as { cause?: unknown }).cause : undefined;
+	}
+	return false;
+}
 
 function toIsoTimestamp(value: Date | string | null | undefined): string | null {
 	if (!value) return null;
