@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import { findCustomerByEmail } from "@/lib/shopify/customers";
 import { customerIdentityForEmail } from "@/lib/triage/contact-form";
 import { findCandidateOrders } from "@/lib/triage/find-candidate-orders";
+import { markGmailThreadRead } from "@/lib/gmail/mark-read";
 import { promoteEmailToTicket } from "@/lib/triage/promote-email-to-ticket";
 import { assignTicket } from "./assign-ticket";
 import { revalidateTicketView } from "../_shared/ticket-read-cache";
@@ -239,6 +240,9 @@ async function assignEmailThreadStatus(
 		actorId,
 		metadata: { status, gmailThreadId: threadId },
 	});
+	if (status === "spam") {
+		await markGmailThreadRead(threadId);
+	}
 	return { ok: true, ticketId: null };
 }
 

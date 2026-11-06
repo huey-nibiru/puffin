@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { auditLog, tickets, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { decrementOpenClaimed, incrementOpenClaimed, recordTicketClosed } from "@/lib/agent-kpis";
+import { markGmailThreadRead } from "@/lib/gmail/mark-read";
 import { canChangeTicketStatus } from "../_shared/can-edit-ticket";
 import { formatAssigneeName, formatRemarkTimestamp } from "../_shared/format";
 import { writeTicketRemark } from "./write-ticket-remark";
@@ -62,6 +63,7 @@ export async function setTicketStatus(
 				status: tickets.status,
 				openedAt: tickets.openedAt,
 				assignedTo: tickets.assignedTo,
+				gmailThreadId: tickets.gmailThreadId,
 			})
 			.from(tickets)
 			.where(eq(tickets.id, ticketId))
@@ -120,6 +122,10 @@ export async function setTicketStatus(
 				: {}),
 		})
 		.where(eq(tickets.id, ticketId));
+
+	if (status === "spam") {
+		await markGmailThreadRead(ticket.gmailThreadId);
+	}
 
 	if (status === "closed" && ticket.status !== "closed" && ticket.assignedTo) {
 		await recordTicketClosed(ticket.assignedTo, ticket.openedAt, now);

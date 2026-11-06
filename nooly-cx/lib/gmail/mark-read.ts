@@ -26,3 +26,26 @@ export async function markGmailMessageRead(
 		);
 	}
 }
+
+/**
+ * Clears UNREAD on every message in a Gmail thread. Failures are logged and
+ * swallowed so a mailbox error cannot roll back a status change.
+ */
+export async function markGmailThreadRead(
+	gmailThreadId: string | null | undefined,
+): Promise<void> {
+	if (!gmailThreadId || isSyntheticGmailThreadId(gmailThreadId)) return;
+
+	try {
+		await getGmailClient().users.threads.modify({
+			userId: "me",
+			id: gmailThreadId,
+			requestBody: { removeLabelIds: ["UNREAD"] },
+		});
+	} catch (error) {
+		console.error(
+			`[gmail] failed to mark thread ${gmailThreadId} as read`,
+			error,
+		);
+	}
+}
