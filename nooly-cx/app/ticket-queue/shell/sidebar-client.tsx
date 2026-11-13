@@ -834,6 +834,7 @@ export function SidebarClient({
 									items={INTEGRATION_APP_ITEMS}
 									activeView={activeView}
 									collapsed={false}
+									showHash={false}
 									onNavigate={closeMobile}
 								/>
 								<SidebarFolder
@@ -844,6 +845,7 @@ export function SidebarClient({
 									items={SALES_CHANNEL_ITEMS}
 									activeView={activeView}
 									collapsed={false}
+									showHash={false}
 									onNavigate={closeMobile}
 								/>
 							</>
@@ -966,6 +968,7 @@ function SidebarFolder({
 	items,
 	activeView,
 	collapsed,
+	showHash = true,
 	onNavigate,
 }: {
 	label: string;
@@ -975,6 +978,7 @@ function SidebarFolder({
 	items: NavItem[];
 	activeView: SidebarView | null;
 	collapsed: boolean;
+	showHash?: boolean;
 	onNavigate?: () => void;
 }) {
 	if (collapsed) {
@@ -986,6 +990,7 @@ function SidebarFolder({
 						item={item}
 						active={item.view === activeView}
 						collapsed
+						showHash={showHash}
 						onNavigate={onNavigate}
 					/>
 				))}
@@ -1024,6 +1029,7 @@ function SidebarFolder({
 								key={item.label}
 								item={item}
 								active={item.view === activeView}
+								showHash={showHash}
 								onNavigate={onNavigate}
 							/>
 						))}
@@ -1038,11 +1044,13 @@ function FolderLink({
 	item,
 	active,
 	collapsed = false,
+	showHash = true,
 	onNavigate,
 }: {
 	item: NavItem;
 	active: boolean;
 	collapsed?: boolean;
+	showHash?: boolean;
 	onNavigate?: () => void;
 }) {
 	const Icon = item.icon;
@@ -1072,19 +1080,20 @@ function FolderLink({
 				</span>
 			) : (
 				<>
-					{item.view === ORDER_UPDATES_VIEW || item.view === "metrics" ? (
-						<span
-							aria-hidden
-							className="slack-hash flex h-4 w-4 shrink-0 items-center justify-center">
-							<Icon className="h-4 w-4" />
-						</span>
-					) : (
-						<span
-							aria-hidden
-							className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
-							#
-						</span>
-					)}
+					{showHash &&
+						(item.view === ORDER_UPDATES_VIEW || item.view === "metrics" ? (
+							<span
+								aria-hidden
+								className="slack-hash flex h-4 w-4 shrink-0 items-center justify-center">
+								<Icon className="h-4 w-4" />
+							</span>
+						) : (
+							<span
+								aria-hidden
+								className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
+								#
+							</span>
+						))}
 					<span className="min-w-0 flex-1 truncate">{item.label}</span>
 					{showBadge && <OpenCountBadge count={badgeCount} />}
 				</>
