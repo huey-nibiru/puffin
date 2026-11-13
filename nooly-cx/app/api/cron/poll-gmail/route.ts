@@ -12,18 +12,32 @@ export async function GET(request: Request) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
+	let poll: Awaited<ReturnType<typeof pollGmailInbox>> | null = null;
+	let pollError: string | null = null;
 	try {
-		const poll = await pollGmailInbox();
+		poll = await pollGmailInbox();
+	} catch (error) {
+		pollError =
+			error instanceof Error ? error.message : "Gmail poll failed";
+		console.error("[cron/poll-gmail]", pollError);
+	}
+
+	try {
 		const triage = await runTriage();
-		return NextResponse.json({
-			ok: true,
-			poll,
-			triage,
-		});
+		if (pollError) {
+			return NextResponse.json(
+				{ ok: false, error: pollError, triage },
+				{ status: 500 },
+			);
+		}
+		return NextResponse.json({ ok: true, poll, triage });
 	} catch (error) {
 		const message =
-			error instanceof Error ? error.message : "Gmail poll or triage failed";
+			error instanceof Error ? error.message : "Gmail triage failed";
 		console.error("[cron/poll-gmail]", message);
-		return NextResponse.json({ ok: false, error: message }, { status: 500 });
+		return NextResponse.json(
+			{ ok: false, error: pollError ?? message, triageError: message },
+			{ status: 500 },
+		);
 	}
 }

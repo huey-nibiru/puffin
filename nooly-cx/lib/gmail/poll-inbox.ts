@@ -22,8 +22,10 @@ const FLOW_ALERT_QUERY = 'subject:"potential damaged order"';
 const INGEST_CONCURRENCY = 3;
 
 export async function pollGmailInbox(): Promise<PollInboxResult> {
-	const inbox = await ingestGmailQuery(INBOX_QUERY);
+	// Flow alerts are sent from this mailbox, so the inbox query never sees
+	// them. Sync them first — the inbox scan can run long enough to be cut off.
 	const flow = await syncShopifyFlowAlerts();
+	const inbox = await ingestGmailQuery(INBOX_QUERY);
 	return {
 		scanned: inbox.scanned + flow.scanned,
 		ingested: inbox.ingested + flow.ingested,

@@ -108,7 +108,7 @@ export function OpenMailList({
 				setLoading(true);
 				setError(null);
 				const nextPage = page + 1;
-				void loadOpenMailPage({ ...params, page: nextPage, thread: "" }, location)
+				void loadOpenMailPage({ ...params, page: nextPage }, location)
 					.then((result) => {
 						setThreads((current) => {
 							const seen = new Set(current.map((thread) => thread.threadId));
@@ -190,7 +190,7 @@ export function OpenMailList({
 			while (!finished) {
 				nextPage += 1;
 				const result = await loadOpenMailPage(
-					{ ...params, page: nextPage, thread: "" },
+					{ ...params, page: nextPage },
 					location,
 				);
 				const seen = new Set(collected.map((thread) => thread.threadId));

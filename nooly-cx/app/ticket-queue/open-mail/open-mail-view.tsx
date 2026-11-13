@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { InboxListPane } from "@/app/email/inbox-list-pane";
 import { ThreadMessages } from "@/app/email/thread-messages";
@@ -13,7 +13,7 @@ import { auth } from "@/lib/auth";
 import { isShopifyContactMailer } from "@/lib/triage/contact-form";
 import { canEditTicket, canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
 import { formatAssigneeName } from "../_shared/format";
-import { mailThreadScope } from "./mail-scope";
+import { mailThreadScope, openThreadClaim } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
 import { OpenMailList } from "./open-mail-list";
 import { MailListControls } from "./mail-list-controls";
@@ -43,15 +43,6 @@ export async function threadIdForTicket(ticketId: string): Promise<string | null
 	return row?.gmailThreadId ?? null;
 }
 
-async function threadIsAssigned(threadId: string): Promise<boolean> {
-	const [row] = await db
-		.select({ id: tickets.id })
-		.from(tickets)
-		.where(and(eq(tickets.gmailThreadId, threadId), isNotNull(tickets.assignedTo)))
-		.limit(1);
-	return Boolean(row);
-}
-
 const VIEW_TITLES: Record<MailListLocation["queueView"], string> = {
 	mine: "My tickets",
 	open: "Open tickets",
@@ -77,11 +68,16 @@ export async function OpenMailView({
 }) {
 	const plainOpen =
 		location.queueView === "open" && !location.search && !location.filter;
-	if (plainOpen && params.thread && (await threadIsAssigned(params.thread))) {
+	const claim =
+		plainOpen && params.thread ? await openThreadClaim(params.thread) : "none";
+	// Someone else's ticket leaves Open. A ticket you assign to yourself stays open.
+	if (claim === "other") {
 		redirect(mailListHref(location, params, { thread: "" }));
 	}
 
-	const scope = await mailThreadScope(location);
+	const scope = await mailThreadScope(location, {
+		keepThreadId: claim === "self" ? params.thread : null,
+	});
 	const [inbox, thread, staff, session] = await Promise.all([
 		loadInbox({ ...params, page: 1 }, scope),
 		params.thread ? loadThread(params.thread) : Promise.resolve(null),

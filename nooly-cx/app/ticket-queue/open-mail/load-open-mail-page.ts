@@ -11,7 +11,7 @@ import {
 	type InboxView,
 	type ThreadListItem,
 } from "@/app/email/types";
-import { mailThreadScope, type MailScopeInput } from "./mail-scope";
+import { mailThreadScope, openThreadClaim, type MailScopeInput } from "./mail-scope";
 import {
 	parseMailSortField,
 	sanitizeMailTicketFilter,
@@ -61,7 +61,16 @@ export async function loadOpenMailPage(
 	const page = Number.isFinite(input.page)
 		? Math.min(PAGE_MAX, Math.max(1, Math.floor(input.page)))
 		: 1;
-	const scope = await mailThreadScope(scopeInput(location));
+	const locationInput = scopeInput(location);
+	const plainOpen =
+		locationInput.queueView === "open" &&
+		!locationInput.search &&
+		!locationInput.filter;
+	const claim =
+		plainOpen && input.thread ? await openThreadClaim(input.thread) : "none";
+	const scope = await mailThreadScope(locationInput, {
+		keepThreadId: claim === "self" ? input.thread : null,
+	});
 	const inbox = await loadInbox(
 		{
 			view: isView(input.view) ? input.view : "all",

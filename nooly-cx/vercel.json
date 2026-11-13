@@ -3,6 +3,10 @@
 		{
 			"path": "/api/cron/poll-gmail",
 			"schedule": "*/5 * * * *"
+		},
+		{
+			"path": "/api/cron/sync-workflows",
+			"schedule": "0 * * * *"
 		}
 	]
 }

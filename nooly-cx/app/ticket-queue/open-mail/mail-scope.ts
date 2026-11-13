@@ -7,9 +7,10 @@ import {
 	sql,
 	type SQL,
 } from "drizzle-orm";
+import { db } from "@/db";
+import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { findOrderIdsByNumber } from "@/lib/shopify/orders";
-import { tickets } from "@/db/schema";
 import { isTicketView, type QueueView } from "../_shared/queue-types";
 import type { TicketViewFilter } from "../queue/ticket-view-filters";
 import { ticketViewWhere } from "../queue/ticket-view-query";
@@ -73,19 +74,53 @@ function threadsFor(predicate: SQL): SQL {
 }
 
 /**
+ * Who an open thread belongs to, relative to the signed-in user.
+ * `self` means they claimed an open ticket and should stay on it.
+ */
+export async function openThreadClaim(
+	threadId: string | null | undefined,
+): Promise<"self" | "other" | "none"> {
+	const id = threadId?.trim();
+	if (!id) return "none";
+	const [row] = await db
+		.select({ assignedTo: tickets.assignedTo, status: tickets.status })
+		.from(tickets)
+		.where(eq(tickets.gmailThreadId, id))
+		.limit(1);
+	if (!row?.assignedTo) return "none";
+	if (row.status !== "open") return "other";
+	const userId = (await auth())?.user?.id;
+	return row.assignedTo === userId ? "self" : "other";
+}
+
+/**
  * Open holds mail that has not been filed, plus open tickets with no assignee.
- * An assigned ticket leaves Open and is listed under that agent in Team.
+ * An assigned ticket leaves Open and is listed under that agent in Team,
+ * except the open ticket the current user just claimed, which stays on screen.
  * Snoozed, closed, spam, and trash live only in those sections.
  * An email can be filed into a section without opening a ticket.
  */
-export function threadsInOpenSection(gmailThreadId: SQL): SQL {
+export function threadsInOpenSection(
+	gmailThreadId: SQL,
+	keepThreadId?: string | null,
+): SQL {
+	const keep = keepThreadId?.trim() ?? "";
+	const leavesOpen = keep
+		? sql`(
+				tickets.status <> 'open'
+				OR (
+					tickets.assigned_to IS NOT NULL
+					AND tickets.gmail_thread_id <> ${keep}
+				)
+			)`
+		: sql`(
+				tickets.status <> 'open'
+				OR tickets.assigned_to IS NOT NULL
+			)`;
 	return sql`NOT EXISTS (
 		SELECT 1 FROM tickets
 		WHERE tickets.gmail_thread_id = ${gmailThreadId}
-			AND (
-				tickets.status <> 'open'
-				OR tickets.assigned_to IS NOT NULL
-			)
+			AND ${leavesOpen}
 	)
 	AND NOT EXISTS (
 		SELECT 1 FROM emails filed
@@ -154,10 +189,12 @@ async function searchPredicate(parsed: TicketSearch): Promise<SQL> {
 /**
  * SQL restriction for the mail list. Each status section lists threads whose
  * ticket has that status. Open also includes threads that are not tickets yet.
+ * `keepThreadId` keeps a ticket the viewer assigned to themselves in Open.
  * The fragment references the `e` emails alias.
  */
 export async function mailThreadScope(
 	input: MailScopeInput | null | undefined,
+	options?: { keepThreadId?: string | null },
 ): Promise<SQL | null> {
 	const search = input?.search?.trim() ?? "";
 	const view = input?.queueView ?? "open";
@@ -177,7 +214,10 @@ export async function mailThreadScope(
 	}
 
 	if (view === "open") {
-		return threadsInOpenSection(sql`e.gmail_thread_id`);
+		return threadsInOpenSection(
+			sql`e.gmail_thread_id`,
+			options?.keepThreadId,
+		);
 	}
 
 	if (view === "mine") {

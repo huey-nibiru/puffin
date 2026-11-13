@@ -1,22 +1,24 @@
-// One-time script: run the Gmail OAuth consent flow for hi@drinknooly.com
+// One-time script: run the Gmail OAuth consent flow for hello@drinknooly.com
 // and print a refresh token for GOOGLE_GMAIL_REFRESH_TOKEN.
 //
 //   node scripts/get-gmail-refresh-token.mjs
 //
 // Prereqs:
 //   • GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in nooly-cx/.env
-//   • The OAuth client must list http://localhost:3001/oauth2callback
-//     as an authorized redirect URI (port 3001 avoids clashing with next dev)
+//   • The OAuth client must list http://localhost:3000/api/auth/callback/google
+//     as an authorized redirect URI. Stop `next dev` first so this script
+//     can bind port 3000.
 
 import "dotenv/config";
 import http from "node:http";
 import { exec } from "node:child_process";
 import { google } from "googleapis";
 
+const MAILBOX = "hello@drinknooly.com";
 const REDIRECT_URI =
 	process.env.GMAIL_OAUTH_REDIRECT_URI ??
-	"http://localhost:3001/oauth2callback";
-const PORT = Number(process.env.GMAIL_OAUTH_PORT ?? 3001);
+	"http://localhost:3000/api/auth/callback/google";
+const PORT = Number(process.env.GMAIL_OAUTH_PORT ?? new URL(REDIRECT_URI).port);
 const SCOPES = [
 	"https://www.googleapis.com/auth/gmail.readonly",
 	"https://www.googleapis.com/auth/gmail.modify",
@@ -38,18 +40,20 @@ const oauth2 = new google.auth.OAuth2(
 
 const authUrl = oauth2.generateAuthUrl({
 	access_type: "offline",
-	prompt: "consent",
+	prompt: "select_account consent",
+	login_hint: MAILBOX,
 	scope: SCOPES,
 	include_granted_scopes: true,
 });
 
-console.log("\nOpen this URL and sign in as hi@drinknooly.com:\n");
+console.log(`\nOpen this URL and sign in as ${MAILBOX}:\n`);
 console.log(`${authUrl}\n`);
 
 exec(`open "${authUrl}"`, () => {});
 
 const server = http.createServer(async (req, res) => {
-	if (!req.url?.startsWith("/oauth2callback")) {
+	const callbackPath = new URL(REDIRECT_URI).pathname;
+	if (!req.url?.startsWith(callbackPath)) {
 		res.writeHead(404);
 		res.end("Not found");
 		return;
