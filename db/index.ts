@@ -14,9 +14,21 @@ import * as schema from "./schema";
 // old pool is not left holding Neon connections while a new one starts.
 const globalForPg = globalThis as unknown as { pgPool?: Pool };
 
+/**
+ * `pg` currently treats sslmode=require as verify-full and warns that this
+ * alias will go away. Keep the strict check instead of accepting the weaker
+ * libpq meaning later.
+ */
+function connectionStringWithVerifiedSsl(connectionString: string): string {
+	return connectionString.replace(
+		/([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/gi,
+		"$1verify-full",
+	);
+}
+
 function createPool() {
 	const pool = new Pool({
-		connectionString: process.env.DATABASE_URL!,
+		connectionString: connectionStringWithVerifiedSsl(process.env.DATABASE_URL!),
 		// Modest on purpose: each Vercel Fluid instance holds its own pool, so
 		// max here multiplies against instance count against Neon's limit.
 		max: 4,

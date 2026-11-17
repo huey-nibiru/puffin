@@ -4,7 +4,7 @@
 //   node scripts/get-gmail-refresh-token.mjs
 //
 // Prereqs:
-//   • GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in nooly-cx/.env
+//   • GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env
 //   • The OAuth client must list http://localhost:3000/api/auth/callback/google
 //     as an authorized redirect URI. Stop `next dev` first so this script
 //     can bind port 3000.
@@ -97,7 +97,7 @@ const server = http.createServer(async (req, res) => {
 		const profile = await gmail.users.getProfile({ userId: "me" });
 
 		console.log("\n──────────────────────────────────────────────────");
-		console.log("Add this to nooly-cx/.env as GOOGLE_GMAIL_REFRESH_TOKEN:\n");
+		console.log("Add this to .env as GOOGLE_GMAIL_REFRESH_TOKEN:\n");
 		console.log(tokens.refresh_token);
 		console.log("──────────────────────────────────────────────────\n");
 		console.log("Signed in as:", profile.data.emailAddress);

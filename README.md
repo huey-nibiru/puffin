@@ -23,37 +23,26 @@ Internal CX tool. Reviewer sees AI-drafted replies and staged Shopify actions, a
 
 ## Quick start
 
+The Next.js app is the repository root. Run Vercel and `npm` from here, not from a nested folder.
+
 ```bash
 git clone git@github.com:rachidmacer/nooly-support-platform.git
-cd nooly-support-platform/support-docs/
+cd nooly-support-platform
 npm install
-cp .env.example .env         # fill in values — see docs/local-dev.md
-npm run db:migrate
-npm run db:seed              # seeds a pending owner invite (edit scripts/seed.mjs first)
 npm run dev
 ```
 
-Then http://localhost:3000/signin. Full env + Google Cloud setup steps in [docs/local-dev.md](docs/local-dev.md).
+Then http://localhost:3000. `customer-form/` is a separate Vite widget and is not part of the Vercel app.
 
 ## Repo tour
 
 ```
-app/
-  (auth)/SigninCanvas.tsx    Dark live-queue canvas shared by /signin and /no-access
-  api/auth/[...nextauth]/    Auth.js route handlers
-  no-access/                  Signed in but no membership
-  queue/                      Placeholder — where the real queue will live
-  signin/                     Invite-only Google sign-in
-  layout.tsx, page.tsx, globals.css
-drizzle/                      Generated migrations. Do not hand-edit.
-lib/
-  auth.ts, auth.config.ts     Auth.js config + edge-safe subset for middleware
-  db.ts, schema.ts            Drizzle client + full schema
-middleware.ts                 Route protection
-public/mockup/                Original React queue mockup (reference for the port)
+app/                Next.js App Router
+customer-form/      Embeddable support form (its own package.json)
+db/                 Drizzle client and schema
+drizzle/            Generated migrations
+lib/                Auth, Gmail, Shopify, Slack
+public/
 scripts/
-  migrate.mjs, seed.mjs       DB scripts (run via npm run db:*)
-get-refresh-token.mjs         One-time Gmail OAuth script (only for the mailbox integration)
+vercel.json         Production crons
 ```
-
-Component map, request flows, and design-token conventions in [docs/architecture.md](docs/architecture.md). Priority-ordered next steps in [docs/roadmap.md](docs/roadmap.md).
