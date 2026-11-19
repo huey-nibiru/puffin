@@ -1,12 +1,4 @@
-import {
-	and,
-	eq,
-	ilike,
-	inArray,
-	or,
-	sql,
-	type SQL,
-} from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
@@ -14,19 +6,6 @@ import { findOrderIdsByNumber } from "@/lib/shopify/orders";
 import { isTicketView, type QueueView } from "../_shared/queue-types";
 import type { TicketViewFilter } from "../queue/ticket-view-filters";
 import { ticketViewWhere } from "../queue/ticket-view-query";
-
-const TICKET_UUID_RE =
-	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const COMPLETE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-type TicketSearch =
-	| { kind: "email"; email: string; exact: boolean }
-	| {
-			kind: "lookup";
-			ticketExact: string | null;
-			ticketPrefix: string | null;
-			orderNumber: string | null;
-	  };
 
 /** Which ticket threads a queue view, saved view, or search should list. */
 export type MailScopeInput = {
@@ -39,30 +18,150 @@ function escapeLike(value: string): string {
 	return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-/** Same rules as ticket search: id, email, or Shopify order number. */
-function parseTicketSearch(raw: string): TicketSearch | null {
-	const trimmed = raw.trim();
-	if (!trimmed) return null;
-	const lower = trimmed.toLowerCase();
+function containsPattern(raw: string): string {
+	return `%${escapeLike(raw.trim().slice(0, 200))}%`;
+}
 
-	if (lower.includes("@")) {
-		if (lower.replace(/@/g, "").length < 2) return null;
-		return {
-			kind: "email",
-			email: lower,
-			exact: COMPLETE_EMAIL_RE.test(lower),
-		};
+/** Digits (optional leading #) that can be a Shopify order name. */
+function shopifyOrderNumber(raw: string): string | null {
+	const body = raw.trim().replace(/^#/, "").replace(/\s+/g, "");
+	if (!/^\d{1,8}$/.test(body)) return null;
+	return body;
+}
+
+async function shopifyOrderIds(raw: string): Promise<string[]> {
+	const orderNumber = shopifyOrderNumber(raw);
+	if (!orderNumber) return [];
+	try {
+		const ids = await findOrderIdsByNumber(orderNumber);
+		return [...new Set(ids.filter((id) => id && id !== orderNumber))];
+	} catch (err) {
+		console.error("[mailThreadScope] Shopify order number lookup failed:", err);
+		return [];
 	}
+}
 
-	const withoutLabel = lower.replace(/^nooly-cx-/, "");
-	const ticketExact = TICKET_UUID_RE.test(withoutLabel) ? withoutLabel : null;
-	const ticketPrefix =
-		!ticketExact && /^[0-9a-f]{4,8}$/.test(withoutLabel) ? withoutLabel : null;
-	const orderBody = withoutLabel.replace(/^#/, "").replace(/\s+/g, "");
-	const orderNumber = /^\d+$/.test(orderBody) ? orderBody : null;
+function likeAny(columns: readonly string[], pattern: string): SQL {
+	return sql.join(
+		columns.map(
+			(column) =>
+				sql`coalesce(${sql.raw(column)}, '') ILIKE ${pattern} ESCAPE '\\'`,
+		),
+		sql` OR `,
+	);
+}
 
-	if (!ticketExact && !ticketPrefix && !orderNumber) return null;
-	return { kind: "lookup", ticketExact, ticketPrefix, orderNumber };
+const TICKET_TEXT = [
+	"cast(tickets.id as text)",
+	"('nooly-cx-' || left(cast(tickets.id as text), 5))",
+	"tickets.customer_email",
+	"tickets.customer_name",
+	"tickets.shopify_customer_email",
+	"tickets.message",
+	"tickets.remarks",
+	"tickets.ai_summary",
+	"tickets.order_id",
+	"tickets.category::text",
+	"tickets.status::text",
+	"tickets.priority::text",
+] as const;
+
+const EMAIL_TEXT = [
+	"hit.subject",
+	"hit.from_email",
+	"hit.from_name",
+	"hit.to_email",
+	"hit.body_text",
+	"hit.body_html",
+] as const;
+
+const REPLY_TEXT = [
+	"replies.subject",
+	"replies.from_email",
+	"replies.to_email",
+	"replies.body_text",
+	"replies.body_html",
+] as const;
+
+/** A ticket row matches when the query appears in the ticket, its mail, or a reply. */
+export async function ticketRecordMatchesText(raw: string): Promise<SQL> {
+	const pattern = containsPattern(raw);
+	const orderIds = await shopifyOrderIds(raw);
+	const text = sql`(
+		${likeAny(TICKET_TEXT, pattern)}
+		OR ${tickets.gmailThreadId} IN (
+			SELECT hit.gmail_thread_id FROM emails hit
+			WHERE ${likeAny(EMAIL_TEXT, pattern)}
+		)
+		OR ${tickets.id} IN (
+			SELECT hit.ticket_id FROM emails hit
+			WHERE hit.ticket_id IS NOT NULL
+				AND (${likeAny(EMAIL_TEXT, pattern)})
+		)
+		OR ${tickets.gmailThreadId} IN (
+			SELECT replies.gmail_thread_id FROM replies
+			WHERE replies.gmail_thread_id IS NOT NULL
+				AND (${likeAny(REPLY_TEXT, pattern)})
+		)
+		OR ${tickets.id} IN (
+			SELECT replies.ticket_id FROM replies
+			WHERE replies.ticket_id IS NOT NULL
+				AND (${likeAny(REPLY_TEXT, pattern)})
+		)
+		OR ${tickets.id} IN (
+			SELECT a.ticket_id FROM attachments a
+			WHERE a.ticket_id IS NOT NULL
+				AND coalesce(a.original_filename, '') ILIKE ${pattern} ESCAPE '\\'
+		)
+		OR ${tickets.gmailThreadId} IN (
+			SELECT hit.gmail_thread_id
+			FROM attachments a
+			JOIN emails hit ON hit.id = a.email_id
+			WHERE coalesce(a.original_filename, '') ILIKE ${pattern} ESCAPE '\\'
+		)
+	)`;
+	if (orderIds.length === 0) return text;
+	return sql`(${text} OR ${inArray(tickets.orderId, orderIds)})`;
+}
+
+/**
+ * Threads whose ticket, inbound mail, reply, or attachment name contains
+ * the query. A numeric query also matches the Shopify order id behind that
+ * order number. The fragment references the `e` emails alias.
+ */
+async function threadContainsText(raw: string): Promise<SQL> {
+	const pattern = containsPattern(raw);
+	const orderIds = await shopifyOrderIds(raw);
+	const text = sql`(
+		e.gmail_thread_id IN (
+			SELECT hit.gmail_thread_id FROM emails hit
+			WHERE ${likeAny(EMAIL_TEXT, pattern)}
+		)
+		OR e.gmail_thread_id IN (
+			SELECT tickets.gmail_thread_id FROM tickets
+			WHERE ${likeAny(TICKET_TEXT, pattern)}
+		)
+		OR e.gmail_thread_id IN (
+			SELECT COALESCE(replies.gmail_thread_id, tickets.gmail_thread_id)
+			FROM replies
+			LEFT JOIN tickets ON tickets.id = replies.ticket_id
+			WHERE ${likeAny(REPLY_TEXT, pattern)}
+		)
+		OR e.gmail_thread_id IN (
+			SELECT hit.gmail_thread_id
+			FROM attachments a
+			JOIN emails hit ON hit.id = a.email_id
+			WHERE coalesce(a.original_filename, '') ILIKE ${pattern} ESCAPE '\\'
+		)
+	)`;
+	if (orderIds.length === 0) return text;
+	return sql`(
+		${text}
+		OR e.gmail_thread_id IN (
+			SELECT tickets.gmail_thread_id FROM tickets
+			WHERE ${inArray(tickets.orderId, orderIds)}
+		)
+	)`;
 }
 
 function threadsFor(predicate: SQL): SQL {
@@ -145,51 +244,11 @@ export function threadsInOpenSection(
 	)`;
 }
 
-async function searchPredicate(parsed: TicketSearch): Promise<SQL> {
-	if (parsed.kind === "email") {
-		const pattern = `%${escapeLike(parsed.email)}%`;
-		return (
-			(parsed.exact
-				? or(
-						sql`lower(${tickets.customerEmail}) = ${parsed.email}`,
-						sql`lower(${tickets.shopifyCustomerEmail}) = ${parsed.email}`,
-					)
-				: or(
-						ilike(tickets.customerEmail, pattern),
-						ilike(tickets.shopifyCustomerEmail, pattern),
-					)) ?? sql`false`
-		);
-	}
-
-	let shopifyOrderIds: string[] = [];
-	if (parsed.orderNumber && parsed.orderNumber.length <= 8) {
-		try {
-			shopifyOrderIds = await findOrderIdsByNumber(parsed.orderNumber);
-		} catch (err) {
-			console.error("[mailThreadScope] Shopify order number lookup failed:", err);
-		}
-	}
-
-	const conditions: SQL[] = [];
-	if (parsed.ticketExact) {
-		conditions.push(eq(tickets.id, parsed.ticketExact));
-	}
-	if (parsed.ticketPrefix) {
-		conditions.push(
-			sql`cast(${tickets.id} as text) ilike ${`${parsed.ticketPrefix}%`}`,
-		);
-	}
-	if (parsed.orderNumber) {
-		const ids = [...new Set([parsed.orderNumber, ...shopifyOrderIds])];
-		conditions.push(inArray(tickets.orderId, ids));
-	}
-	return conditions.length === 0 ? sql`false` : (or(...conditions) ?? sql`false`);
-}
-
 /**
  * SQL restriction for the mail list. Each status section lists threads whose
  * ticket has that status. Open also includes threads that are not tickets yet.
  * `keepThreadId` keeps a ticket the viewer assigned to themselves in Open.
+ * Search matches any text in the thread's ticket, emails, or replies.
  * The fragment references the `e` emails alias.
  */
 export async function mailThreadScope(
@@ -199,11 +258,7 @@ export async function mailThreadScope(
 	const search = input?.search?.trim() ?? "";
 	const view = input?.queueView ?? "open";
 	const filter = input?.filter ?? null;
-	if (search) {
-		const parsed = parseTicketSearch(search);
-		if (!parsed) return sql`false`;
-		return threadsFor(await searchPredicate(parsed));
-	}
+	if (search) return threadContainsText(search);
 
 	if (filter) {
 		const userId =

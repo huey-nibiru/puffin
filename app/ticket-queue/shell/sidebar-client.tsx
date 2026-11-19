@@ -361,8 +361,12 @@ function TicketSearch({
 	const [value, setValue] = useState(query);
 	const [focusOnExpand, setFocusOnExpand] = useState(false);
 	const inputRef = useRef<HTMLInputElement>(null);
+	const valueRef = useRef(query);
+	const searchTimer = useRef<number | null>(null);
 
 	useEffect(() => {
+		if (document.activeElement === inputRef.current) return;
+		valueRef.current = query;
 		setValue(query);
 	}, [query]);
 
@@ -374,24 +378,40 @@ function TicketSearch({
 		}
 	}, [collapsed, focusOnExpand, requestFocus, onFocusHandled]);
 
-	function goToSearch(next: string) {
-		onNavigate?.();
+	useEffect(() => {
+		return () => {
+			if (searchTimer.current) window.clearTimeout(searchTimer.current);
+		};
+	}, []);
+
+	function goToSearch(next: string, options?: { close?: boolean }) {
+		if (options?.close) onNavigate?.();
 		if (!next) {
-			if (query) router.push("/main");
+			if (query) router.replace("/main");
 			return;
 		}
 		if (next === query) return;
 		const params = new URLSearchParams();
 		params.set("q", next);
-		router.push(`/main?${params.toString()}`);
+		router.replace(`/main?${params.toString()}`);
+	}
+
+	function scheduleSearch(next: string) {
+		if (searchTimer.current) window.clearTimeout(searchTimer.current);
+		searchTimer.current = window.setTimeout(() => {
+			searchTimer.current = null;
+			goToSearch(next.trim());
+		}, 200);
 	}
 
 	if (collapsed) {
 		return (
 			<button
 				type="button"
-				title={query ? `Search tickets (${query})` : "Search tickets"}
-				aria-label={query ? `Search tickets, ${query}` : "Search tickets"}
+				title={query ? `Search tickets and mail (${query})` : "Search tickets and mail"}
+				aria-label={
+					query ? `Search tickets and mail, ${query}` : "Search tickets and mail"
+				}
 				onClick={() => {
 					onExpand();
 					setFocusOnExpand(true);
@@ -411,23 +431,29 @@ function TicketSearch({
 			className="mb-1.5"
 			onSubmit={(event) => {
 				event.preventDefault();
-				goToSearch(value.trim());
+				if (searchTimer.current) window.clearTimeout(searchTimer.current);
+				goToSearch(value.trim(), { close: true });
 			}}>
 			<label className="relative block">
 				<span className="sr-only">
-					Search tickets by id, email, or Shopify order number
+					Search tickets and emails by any text they contain
 				</span>
 				<SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
 				<input
 					ref={inputRef}
 					type="search"
 					value={value}
-					onChange={(event) => setValue(event.target.value)}
-					placeholder="ID, email, or order"
+					onChange={(event) => {
+						const next = event.target.value;
+						valueRef.current = next;
+						setValue(next);
+						scheduleSearch(next);
+					}}
+					placeholder="Search tickets and mail"
 					autoComplete="off"
 					spellCheck={false}
 					enterKeyHint="search"
-					title="Search by ticket ID, email, or Shopify order number"
+					title="Search by any text in a ticket or email"
 					className={`w-full rounded-md border border-zinc-200 bg-surface py-1.5 pl-8 text-[13px] text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400 [&::-webkit-search-cancel-button]:hidden ${
 						value ? "pr-7" : "pr-2.5"
 					}`}
@@ -437,6 +463,8 @@ function TicketSearch({
 						type="button"
 						aria-label="Clear ticket search"
 						onClick={() => {
+							if (searchTimer.current) window.clearTimeout(searchTimer.current);
+							valueRef.current = "";
 							setValue("");
 							goToSearch("");
 						}}
