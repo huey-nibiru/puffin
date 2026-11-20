@@ -13,6 +13,7 @@ import {
 	index,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import type { BriefingItem } from "@/lib/briefing/types";
 
 /* -------------------------------------------------------------------------- */
 /*  ENUMS                                                                      */
@@ -564,6 +565,26 @@ export const actions = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*  OPS_BRIEFINGS  (append-only versions of the "what's going on" memo.       */
+/*  Drafts read the latest row. Agents edit by writing the next version.)    */
+/* -------------------------------------------------------------------------- */
+
+export const opsBriefings = pgTable(
+	"ops_briefings",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		items: jsonb("items").$type<BriefingItem[]>().notNull(),
+		createdBy: uuid("created_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [index("ops_briefings_created_at_idx").on(table.createdAt)],
+);
+
+/* -------------------------------------------------------------------------- */
 /*  REPLIES  (outbound-only — agent/system messages sent on a ticket. Inbound */
 /*  messages live in `emails`; a ticket's full timeline is the union of its   */
 /*  emails and its replies, ordered by receivedAt/sentAt.)                    */
@@ -598,6 +619,15 @@ export const replies = pgTable(
 		subject: text("subject"),
 		bodyText: text("body_text"),
 		bodyHtml: text("body_html"),
+
+		// Briefing version this draft was written from. Null for classifier
+		// drafts and for template replies.
+		briefingId: uuid("briefing_id").references(() => opsBriefings.id, {
+			onDelete: "set null",
+		}),
+		// System text before an agent edit. Send overwrites body_text, so this
+		// is what we compare against the message that actually went out.
+		originalBodyText: text("original_body_text"),
 
 		// For outbound drafts awaiting a human to hit send.
 		draftedBy: actorTypeEnum("drafted_by").notNull().default("agent"),
@@ -732,6 +762,13 @@ export const actionsRelations = relations(actions, ({ one, many }) => ({
 	replies: many(replies),
 }));
 
+export const opsBriefingsRelations = relations(opsBriefings, ({ one }) => ({
+	author: one(users, {
+		fields: [opsBriefings.createdBy],
+		references: [users.id],
+	}),
+}));
+
 export const repliesRelations = relations(replies, ({ one }) => ({
 	ticket: one(tickets, {
 		fields: [replies.ticketId],
@@ -744,6 +781,10 @@ export const repliesRelations = relations(replies, ({ one }) => ({
 	approver: one(users, {
 		fields: [replies.approvedBy],
 		references: [users.id],
+	}),
+	briefing: one(opsBriefings, {
+		fields: [replies.briefingId],
+		references: [opsBriefings.id],
 	}),
 }));
 
@@ -775,6 +816,9 @@ export type NewAttachment = typeof attachments.$inferInsert;
 
 export type Action = typeof actions.$inferSelect;
 export type NewAction = typeof actions.$inferInsert;
+
+export type OpsBriefing = typeof opsBriefings.$inferSelect;
+export type NewOpsBriefing = typeof opsBriefings.$inferInsert;
 
 export type Reply = typeof replies.$inferSelect;
 export type NewReply = typeof replies.$inferInsert;

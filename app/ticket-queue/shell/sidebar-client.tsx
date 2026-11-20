@@ -57,7 +57,7 @@ function railSectionFor(view: SidebarView | null): RailSection {
 	if (view === "customers" || view === "products" || view === "create-order") {
 		return "store";
 	}
-	if (view === "settings" || view === "docs") return "more";
+	if (view === "settings" || view === "docs" || view === "briefing") return "more";
 	return "home";
 }
 
@@ -82,6 +82,7 @@ export type SidebarView =
 	| "settings"
 	| "create-order"
 	| "docs"
+	| "briefing"
 	| "metrics"
 	| "customers"
 	| "products"
@@ -207,6 +208,19 @@ function ProductsIcon({ className }: { className?: string }) {
 	);
 }
 
+function BriefingIcon({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3 3.5H13M3 6.5H10.5M3 9.5H13M3 12.5H8"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 function DocsIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -293,6 +307,12 @@ const BOTTOM_NAV_ITEMS: NavItem[] = [
 		href: "/create-order",
 		icon: CreateOrderIcon,
 		view: "create-order",
+	},
+	{
+		label: "What's going on",
+		href: "/briefing",
+		icon: BriefingIcon,
+		view: "briefing",
 	},
 	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
 	{
@@ -907,7 +927,10 @@ export function SidebarClient({
 
 						{section === "more" &&
 							BOTTOM_NAV_ITEMS.filter(
-								(item) => item.view === "docs" || item.view === "settings",
+								(item) =>
+									item.view === "docs" ||
+									item.view === "briefing" ||
+									item.view === "settings",
 							).map((item) => (
 								<NavLink
 									key={item.label}
@@ -1109,19 +1132,13 @@ function FolderLink({
 			) : (
 				<>
 					{showHash &&
-						(item.view === ORDER_UPDATES_VIEW || item.view === "metrics" ? (
+						(item.view === ORDER_UPDATES_VIEW || item.view === "metrics") && (
 							<span
 								aria-hidden
 								className="slack-hash flex h-4 w-4 shrink-0 items-center justify-center">
 								<Icon className="h-4 w-4" />
 							</span>
-						) : (
-							<span
-								aria-hidden
-								className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
-								#
-							</span>
-						))}
+						)}
 					<span className="min-w-0 flex-1 truncate">{item.label}</span>
 					{showBadge && <OpenCountBadge count={badgeCount} />}
 				</>
@@ -1205,11 +1222,6 @@ function NavLink({
 				</span>
 			) : (
 				<>
-					<span
-						aria-hidden
-						className="slack-hash w-4 shrink-0 text-center text-[15px] leading-none">
-						#
-					</span>
 					<span className="min-w-0 flex-1 truncate">{item.label}</span>
 					{showBadge && <OpenCountBadge count={badgeCount} tone={badgeTone} />}
 				</>

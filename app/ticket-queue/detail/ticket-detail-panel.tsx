@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { formatWaitingSince } from "../_shared/format";
 import { CloseIcon, ExternalLinkIcon } from "../_shared/icons";
 import { useTicketMobile } from "../shell/ticket-mobile";
@@ -101,6 +102,36 @@ export function TicketDetailPanel({
 								profileEmail={ticket.customerProfile.email}
 							/>
 
+							{ticket.briefingNotes.length > 0 && (
+								<div className="rounded-xl border border-zinc-200 bg-surface px-4 py-3">
+									<div className="flex items-center justify-between gap-2">
+										<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+											What's going on
+										</p>
+										<Link
+											href="/briefing"
+											className="text-[12px] font-medium text-zinc-500 underline-offset-2 hover:underline">
+											Edit
+										</Link>
+									</div>
+									<ul className="mt-2 flex flex-col gap-2">
+										{ticket.briefingNotes.map((note) => (
+											<li key={note.id}>
+												<p className="text-[13px] leading-snug text-foreground">
+													{note.customerMessage}
+												</p>
+												<p className="mt-0.5 text-[12px] leading-snug text-zinc-500">
+													{note.summary}
+													{note.matchedLineItems.length > 0
+														? ` · ${note.matchedLineItems.join(", ")}`
+														: ""}
+													{` · through ${note.reviewBy}`}
+												</p>
+											</li>
+										))}
+									</ul>
+								</div>
+							)}
 							<DetectedReasonCardClient
 								ticketId={ticket.id}
 								actionId={ticket.actionId}
