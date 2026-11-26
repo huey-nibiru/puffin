@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 import { pollGmailInbox } from "@/lib/gmail/poll-inbox";
 import { runTriage } from "@/lib/triage/run-triage";
+import { listGmailWorkspaceIds, runWithWorkspace } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,32 +13,25 @@ export async function GET(request: Request) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
-	let poll: Awaited<ReturnType<typeof pollGmailInbox>> | null = null;
-	let pollError: string | null = null;
-	try {
-		poll = await pollGmailInbox();
-	} catch (error) {
-		pollError =
-			error instanceof Error ? error.message : "Gmail poll failed";
-		console.error("[cron/poll-gmail]", pollError);
-	}
-
-	try {
-		const triage = await runTriage();
-		if (pollError) {
-			return NextResponse.json(
-				{ ok: false, error: pollError, triage },
-				{ status: 500 },
-			);
+	const workspaceIds = await listGmailWorkspaceIds();
+	const results = [];
+	for (const workspaceId of workspaceIds) {
+		try {
+			const result = await runWithWorkspace(workspaceId, async () => {
+				const poll = await pollGmailInbox();
+				const triage = await runTriage();
+				return { poll, triage };
+			});
+			results.push({ workspaceId, ok: true, ...result });
+		} catch (error) {
+			const message = error instanceof Error ? error.message : "Gmail poll failed";
+			console.error("[cron/poll-gmail]", workspaceId, message);
+			results.push({ workspaceId, ok: false, error: message });
 		}
-		return NextResponse.json({ ok: true, poll, triage });
-	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "Gmail triage failed";
-		console.error("[cron/poll-gmail]", message);
-		return NextResponse.json(
-			{ ok: false, error: pollError ?? message, triageError: message },
-			{ status: 500 },
-		);
 	}
+	const failed = results.some((result) => !result.ok);
+	return NextResponse.json(
+		{ ok: !failed, workspaces: results },
+		{ status: failed ? 500 : 200 },
+	);
 }

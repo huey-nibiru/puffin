@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { tickets, type Ticket } from "@/db/schema";
 import { findOrdersByEmail } from "@/lib/shopify/orders";
+import { formatTicketNumber } from "@/lib/workspace";
 
 const CATEGORIES = [
 	"damaged_item",
@@ -108,7 +109,7 @@ export async function createFormTicket(
 		return {
 			ok: true,
 			ticket,
-			ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
+			ticketNumber: formatTicketNumber(ticket.id),
 		};
 	} catch (error) {
 		console.error("[create-form-ticket]", error);

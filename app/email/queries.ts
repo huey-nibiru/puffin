@@ -8,7 +8,8 @@ import {
 	isShopifyContactMailer,
 } from "@/lib/triage/contact-form";
 import { htmlToPlainText } from "@/lib/triage/email-body";
-import { isSupportFromEmail, SUPPORT_FROM_EMAIL } from "@/lib/gmail/send-reply";
+import { isSupportFromEmail } from "@/lib/gmail/send-reply";
+import { currentBrand } from "@/lib/workspace";
 import { getObjectUrl } from "@/lib/s3/client";
 import { createTtlCache } from "@/lib/ttl-cache";
 import { findCustomerByEmail } from "@/lib/shopify/customers";
@@ -262,8 +263,8 @@ function appendTicketFilter(conditions: SQL[], filter: MailTicketFilter | undefi
 }
 
 /** Sort expression over the `latest` inbox alias. Nulls sort last. */
-function threadSortKey(field: MailSortField): SQL {
-	const support = SUPPORT_FROM_EMAIL.toLowerCase();
+function threadSortKey(field: MailSortField, supportEmail: string): SQL {
+	const support = supportEmail.toLowerCase();
 	switch (field) {
 		case "activity":
 			return sql`GREATEST(
@@ -424,7 +425,9 @@ export async function loadInbox(
 	await requireAgent();
 	const where = listWhere(params, scope);
 	const direction = params.sort === "oldest" ? sql`ASC` : sql`DESC`;
-	const sortKey = params.sortBy ? threadSortKey(params.sortBy) : sql`latest.received_at`;
+	const sortKey = params.sortBy
+		? threadSortKey(params.sortBy, currentBrand()?.supportFromEmail ?? "")
+		: sql`latest.received_at`;
 	const offset = (params.page - 1) * PAGE_SIZE;
 
 	return readOnly(async (tx) => {

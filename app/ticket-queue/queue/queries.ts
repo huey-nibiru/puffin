@@ -1,4 +1,14 @@
-import { and, asc, eq, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	max,
+	or,
+	sql,
+} from "drizzle-orm";
 import type { TicketViewFilter } from "./ticket-view-filters";
 import { ticketViewWhere } from "./ticket-view-query";
 import {
@@ -8,8 +18,22 @@ import {
 import { getOrderUpdateCount } from "../order-updates/queries";
 import { cache } from "react";
 import { db } from "@/db";
-import { actions, attachments, emails, replies, tickets, users, type Action } from "@/db/schema";
+import {
+	actions,
+	attachments,
+	emails,
+	memberships,
+	replies,
+	tickets,
+	users,
+	type Action,
+} from "@/db/schema";
 import { auth } from "@/lib/auth";
+import {
+	currentWorkspaceId,
+	formatTicketNumber,
+	supportWrotePattern,
+} from "@/lib/workspace";
 import {
 	findCustomerByEmail,
 	type ShopifyCustomer,
@@ -41,7 +65,10 @@ import {
 import { lineItemLabels, matchBriefingItems } from "@/lib/briefing/match";
 import { getLatestBriefing } from "@/lib/briefing/store";
 import { gmailThreadUrl } from "@/lib/gmail/thread-url";
-import { omitPreviousMessageTimestamp, stripQuotedHtml } from "@/lib/gmail/strip-quoted";
+import {
+	omitPreviousMessageTimestamp,
+	stripQuotedHtml,
+} from "@/lib/gmail/strip-quoted";
 import { syncGmailThread } from "@/lib/gmail/sync-thread";
 import {
 	invalidateTicketReadCache,
@@ -108,9 +135,6 @@ import {
  * ─────────────────────────────────────────────────────────────────────────
  */
 
-const NOOLY_WROTE_HEADER =
-	/^On .+ Nooly Syrup\s*<hello@drinknooly\.com>\s*wrote:\s*$/im;
-
 function normalizeMessageText(value: string): string {
 	return value.replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -133,19 +157,23 @@ function textsOverlap(a: string, b: string): boolean {
 
 function stripQuotedReplyLines(body: string): string {
 	const withoutTimestamp = omitPreviousMessageTimestamp(body);
-	const headerMatch = NOOLY_WROTE_HEADER.exec(withoutTimestamp);
-	const withoutNoolyQuote = headerMatch
+	const headerMatch = supportWrotePattern().exec(withoutTimestamp);
+	const withoutpuffinQuote = headerMatch
 		? withoutTimestamp.slice(0, headerMatch.index)
 		: withoutTimestamp;
-	return withoutNoolyQuote
+	return withoutpuffinQuote
 		.split(/\r?\n/)
 		.filter((line) => !line.trimStart().startsWith(">"))
 		.join("\n")
 		.trim();
 }
 
-function pickPendingAction<T extends { status: string }>(actions: T[]): T | null {
-	const pending = actions.find((action) => action.status === "pending_approval");
+function pickPendingAction<T extends { status: string }>(
+	actions: T[],
+): T | null {
+	const pending = actions.find(
+		(action) => action.status === "pending_approval",
+	);
 	return pending ?? actions[0] ?? null;
 }
 
@@ -153,10 +181,15 @@ function asActionType(value: string | null | undefined): ActionType | null {
 	return value && isActionType(value) ? value : null;
 }
 
-function toQueueStatus(pendingAction: { status: string; type: string } | null): QueueStatus {
+function toQueueStatus(
+	pendingAction: { status: string; type: string } | null,
+): QueueStatus {
 	if (pendingAction?.status === "pending_approval") return "needs_you";
 	if (pendingAction?.type === "escalate_to_human") return "needs_you";
-	if (pendingAction?.type === "send_info_reply" || pendingAction?.type === "send_tracking_info") {
+	if (
+		pendingAction?.type === "send_info_reply" ||
+		pendingAction?.type === "send_tracking_info"
+	) {
 		return "reply_only";
 	}
 	return "waiting";
@@ -258,7 +291,10 @@ function parseItemIndexes(
 	return indexes;
 }
 
-function parseRefundAmount(payload: unknown, orderTotal: number | null): number | null {
+function parseRefundAmount(
+	payload: unknown,
+	orderTotal: number | null,
+): number | null {
 	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
 		return null;
 	}
@@ -273,7 +309,11 @@ function parseRefundAmount(payload: unknown, orderTotal: number | null): number 
 	if (Number.isFinite(parsedAmount)) {
 		return Math.max(0, roundToCents(parsedAmount));
 	}
-	if (typeof record.refundPercent === "number" && Number.isFinite(record.refundPercent) && orderTotal != null) {
+	if (
+		typeof record.refundPercent === "number" &&
+		Number.isFinite(record.refundPercent) &&
+		orderTotal != null
+	) {
 		const percent = Math.min(100, Math.max(0, record.refundPercent));
 		return Math.max(0, roundToCents((orderTotal * percent) / 100));
 	}
@@ -447,125 +487,149 @@ export async function getAdminUsers(): Promise<TicketAssignee[]> {
 	return admins;
 }
 
-export const getQueueStaff = cache(async (): Promise<{
-	assignableUsers: TicketAssignee[];
-	admins: TicketAssignee[];
-}> => {
-	const rows = await db
-		.select({
-			id: users.id,
-			name: users.name,
-			email: users.email,
-			role: users.role,
-		})
-		.from(users)
-		.where(inArray(users.status, ["active", "invited"]))
-		.orderBy(asc(users.email));
-
-	return {
-		assignableUsers: rows.map(({ id, name, email }) => ({ id, name, email })),
-		admins: rows
-			.filter((row) => row.role === "admin")
-			.map(({ id, name, email }) => ({ id, name, email })),
-	};
-});
-
-export const getSidebarViewCounts = cache(async (): Promise<{
-	open: number;
-	snoozed: number;
-	closed: number;
-	orderUpdates: number;
-}> => {
-	// Open matches the inbox: unfiled mail plus unassigned open tickets.
-	const [openRow, snoozedRow, closedRow, filedSnoozedRow, filedClosedRow, orderUpdates] =
-		await Promise.all([
-		db
+export const getQueueStaff = cache(
+	async (): Promise<{
+		assignableUsers: TicketAssignee[];
+		admins: TicketAssignee[];
+	}> => {
+		const workspaceId = currentWorkspaceId();
+		if (!workspaceId) return { assignableUsers: [], admins: [] };
+		const rows = await db
 			.select({
-				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				role: memberships.role,
 			})
-			.from(emails)
-			.where(threadsInOpenSection(sql`${emails.gmailThreadId}`)),
-		db
-			.select({ count: sql<number>`count(*)::int` })
-			.from(tickets)
-			.where(eq(tickets.status, "snoozed")),
-		db
-			.select({ count: sql<number>`count(*)::int` })
-			.from(tickets)
-			.where(eq(tickets.status, "closed")),
-		db
-			.select({
-				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
-			})
-			.from(emails)
+			.from(memberships)
+			.innerJoin(users, eq(users.id, memberships.userId))
 			.where(
 				and(
-					eq(emails.queueStatus, "snoozed"),
-					sql`NOT EXISTS (
+					eq(memberships.workspaceId, workspaceId),
+					inArray(memberships.status, ["active", "invited"]),
+				),
+			)
+			.orderBy(asc(users.email));
+
+		return {
+			assignableUsers: rows.map(({ id, name, email }) => ({ id, name, email })),
+			admins: rows
+				.filter((row) => row.role === "admin")
+				.map(({ id, name, email }) => ({ id, name, email })),
+		};
+	},
+);
+
+export const getSidebarViewCounts = cache(
+	async (): Promise<{
+		open: number;
+		snoozed: number;
+		closed: number;
+		orderUpdates: number;
+	}> => {
+		// Open matches the inbox: unfiled mail plus unassigned open tickets.
+		const [
+			openRow,
+			snoozedRow,
+			closedRow,
+			filedSnoozedRow,
+			filedClosedRow,
+			orderUpdates,
+		] = await Promise.all([
+			db
+				.select({
+					count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
+				})
+				.from(emails)
+				.where(threadsInOpenSection(sql`${emails.gmailThreadId}`)),
+			db
+				.select({ count: sql<number>`count(*)::int` })
+				.from(tickets)
+				.where(eq(tickets.status, "snoozed")),
+			db
+				.select({ count: sql<number>`count(*)::int` })
+				.from(tickets)
+				.where(eq(tickets.status, "closed")),
+			db
+				.select({
+					count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
+				})
+				.from(emails)
+				.where(
+					and(
+						eq(emails.queueStatus, "snoozed"),
+						sql`NOT EXISTS (
 						SELECT 1 FROM tickets
 						WHERE tickets.gmail_thread_id = ${emails.gmailThreadId}
 					)`,
+					),
 				),
-			),
-		db
-			.select({
-				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
-			})
-			.from(emails)
-			.where(
-				and(
-					eq(emails.queueStatus, "closed"),
-					sql`NOT EXISTS (
+			db
+				.select({
+					count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
+				})
+				.from(emails)
+				.where(
+					and(
+						eq(emails.queueStatus, "closed"),
+						sql`NOT EXISTS (
 						SELECT 1 FROM tickets
 						WHERE tickets.gmail_thread_id = ${emails.gmailThreadId}
 					)`,
+					),
 				),
-			),
-		getOrderUpdateCount(),
-	]);
+			getOrderUpdateCount(),
+		]);
 
-	return {
-		open: openRow[0]?.count ?? 0,
-		snoozed: (snoozedRow[0]?.count ?? 0) + (filedSnoozedRow[0]?.count ?? 0),
-		closed: (closedRow[0]?.count ?? 0) + (filedClosedRow[0]?.count ?? 0),
-		orderUpdates,
-	};
-});
+		return {
+			open: openRow[0]?.count ?? 0,
+			snoozed: (snoozedRow[0]?.count ?? 0) + (filedSnoozedRow[0]?.count ?? 0),
+			closed: (closedRow[0]?.count ?? 0) + (filedClosedRow[0]?.count ?? 0),
+			orderUpdates,
+		};
+	},
+);
 
 /** Ticket totals for each assignee, matching the Team queue (any status). */
-export const getAssigneeTicketCounts = cache(async (): Promise<Record<string, number>> => {
-	const rows = await db
-		.select({
-			assignedTo: tickets.assignedTo,
-			count: sql<number>`count(*)::int`,
-		})
-		.from(tickets)
-		.where(isNotNull(tickets.assignedTo))
-		.groupBy(tickets.assignedTo);
+export const getAssigneeTicketCounts = cache(
+	async (): Promise<Record<string, number>> => {
+		const rows = await db
+			.select({
+				assignedTo: tickets.assignedTo,
+				count: sql<number>`count(*)::int`,
+			})
+			.from(tickets)
+			.where(isNotNull(tickets.assignedTo))
+			.groupBy(tickets.assignedTo);
 
-	const counts: Record<string, number> = {};
-	for (const row of rows) {
-		if (row.assignedTo) counts[row.assignedTo] = row.count ?? 0;
-	}
-	return counts;
-});
+		const counts: Record<string, number> = {};
+		for (const row of rows) {
+			if (row.assignedTo) counts[row.assignedTo] = row.count ?? 0;
+		}
+		return counts;
+	},
+);
 
-export const getTicketAlertSnapshot = cache(async (): Promise<TicketAlertSnapshot | null> => {
-	const session = await auth();
-	const userId = session?.user?.id;
-	if (!session?.hasAccess || !userId) return null;
+export const getTicketAlertSnapshot = cache(
+	async (): Promise<TicketAlertSnapshot | null> => {
+		const session = await auth();
+		const userId = session?.user?.id;
+		if (!session?.hasAccess || !userId) return null;
 
-	try {
-		return await loadTicketAlertSnapshot(userId);
-	} catch (error) {
-		// A new socket to the Neon pooler sometimes dies during handshake.
-		// The next checkout uses a fresh connection and usually succeeds.
-		if (!isTransientConnectionError(error)) throw error;
-		return loadTicketAlertSnapshot(userId);
-	}
-});
+		try {
+			return await loadTicketAlertSnapshot(userId);
+		} catch (error) {
+			// A new socket to the Neon pooler sometimes dies during handshake.
+			// The next checkout uses a fresh connection and usually succeeds.
+			if (!isTransientConnectionError(error)) throw error;
+			return loadTicketAlertSnapshot(userId);
+		}
+	},
+);
 
-async function loadTicketAlertSnapshot(userId: string): Promise<TicketAlertSnapshot> {
+async function loadTicketAlertSnapshot(
+	userId: string,
+): Promise<TicketAlertSnapshot> {
 	// One connection at a time. Promise.all checked out two clients per poll,
 	// and the extra handshake is what times out when the pooler is slow.
 	const openRows = await db
@@ -610,144 +674,156 @@ function isTransientConnectionError(error: unknown): boolean {
 		) {
 			return true;
 		}
-		current = "cause" in current ? (current as { cause?: unknown }).cause : undefined;
+		current =
+			"cause" in current ? (current as { cause?: unknown }).cause : undefined;
 	}
 	return false;
 }
 
-function toIsoTimestamp(value: Date | string | null | undefined): string | null {
+function toIsoTimestamp(
+	value: Date | string | null | undefined,
+): string | null {
 	if (!value) return null;
 	const date = value instanceof Date ? value : new Date(value);
 	return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export const getQueueTickets = cache(async (
-	view: QueueView = "open",
-	sort: QueueSort = "newest",
-	search?: string,
-	criteria?: TicketViewFilter | null,
-): Promise<QueueTicketItem[]> => {
-	const trimmedSearch = search?.trim() ?? "";
-	const textMatch = trimmedSearch
-		? await ticketRecordMatchesText(trimmedSearch)
-		: null;
-	const needsUser =
-		!textMatch &&
-		(criteria ? criteria.assigned_to === "me" : view === "mine");
-	const currentUserId = needsUser ? (await auth())?.user?.id : undefined;
-	if (!textMatch && needsUser && !currentUserId) {
-		return [];
-	}
+export const getQueueTickets = cache(
+	async (
+		view: QueueView = "open",
+		sort: QueueSort = "newest",
+		search?: string,
+		criteria?: TicketViewFilter | null,
+	): Promise<QueueTicketItem[]> => {
+		const trimmedSearch = search?.trim() ?? "";
+		const textMatch = trimmedSearch
+			? await ticketRecordMatchesText(trimmedSearch)
+			: null;
+		const needsUser =
+			!textMatch &&
+			(criteria ? criteria.assigned_to === "me" : view === "mine");
+		const currentUserId = needsUser ? (await auth())?.user?.id : undefined;
+		if (!textMatch && needsUser && !currentUserId) {
+			return [];
+		}
 
-	const rows = await db.query.tickets.findMany({
-		columns: {
-			id: true,
-			customerName: true,
-			customerEmail: true,
-			openedAt: true,
-			orderId: true,
-			category: true,
-			status: true,
-			assignedTo: true,
-			aiSummary: true,
-		},
-		extras: {
-			// Queue rows only render a one-line preview, so don't pull the full body.
-			messagePreview: sql<string | null>`left(${tickets.message}, 500)`.as(
-				"message_preview",
+		const rows = await db.query.tickets.findMany({
+			columns: {
+				id: true,
+				customerName: true,
+				customerEmail: true,
+				openedAt: true,
+				orderId: true,
+				category: true,
+				status: true,
+				assignedTo: true,
+				aiSummary: true,
+			},
+			extras: {
+				// Queue rows only render a one-line preview, so don't pull the full body.
+				messagePreview: sql<string | null>`left(${tickets.message}, 500)`.as(
+					"message_preview",
+				),
+			},
+			where: (tickets, { and, eq, isNull }) => {
+				if (textMatch) return textMatch;
+				if (criteria) {
+					return ticketViewWhere(criteria, currentUserId ?? null);
+				}
+				if (view === "mine") {
+					return and(
+						eq(tickets.assignedTo, currentUserId as string),
+						inArray(tickets.status, ["open", "snoozed"]),
+					);
+				}
+				if (view === "open") {
+					return and(eq(tickets.status, "open"), isNull(tickets.assignedTo));
+				}
+				if (view === "order-updates") {
+					return sql`false`;
+				}
+				return eq(tickets.status, view);
+			},
+			orderBy: (tickets, { asc, desc }) => {
+				if (sort === "oldest") return [asc(tickets.openedAt)];
+				if (sort === "updated") return [desc(tickets.updatedAt)];
+				return [desc(tickets.openedAt)];
+			},
+			with: {
+				assignee: {
+					columns: { id: true, name: true, email: true },
+				},
+				actions: {
+					columns: { type: true, status: true, createdAt: true },
+					orderBy: (actions, { desc }) => [desc(actions.createdAt)],
+				},
+			},
+		});
+
+		const orderIds = [
+			...new Set(
+				rows
+					.map((ticket) => ticket.orderId?.trim())
+					.filter((orderId): orderId is string => Boolean(orderId)),
 			),
-		},
-		where: (tickets, { and, eq, isNull }) => {
-			if (textMatch) return textMatch;
-			if (criteria) {
-				return ticketViewWhere(criteria, currentUserId ?? null);
-			}
-			if (view === "mine") {
-				return and(
-					eq(tickets.assignedTo, currentUserId as string),
-					inArray(tickets.status, ["open", "snoozed"]),
-				);
-			}
-			if (view === "open") {
-				return and(eq(tickets.status, "open"), isNull(tickets.assignedTo));
-			}
-			if (view === "order-updates") {
-				return sql`false`;
-			}
-			return eq(tickets.status, view);
-		},
-		orderBy: (tickets, { asc, desc }) => {
-			if (sort === "oldest") return [asc(tickets.openedAt)];
-			if (sort === "updated") return [desc(tickets.updatedAt)];
-			return [desc(tickets.openedAt)];
-		},
-		with: {
-			assignee: {
-				columns: { id: true, name: true, email: true },
-			},
-			actions: {
-				columns: { type: true, status: true, createdAt: true },
-				orderBy: (actions, { desc }) => [desc(actions.createdAt)],
-			},
-		},
-	});
+		];
+		const orderSummaries =
+			orderIds.length === 0
+				? new Map<string, { total: number | null; itemCount: number }>()
+				: await getOrderSummariesByIds(orderIds).catch((err) => {
+						console.error(
+							"[getQueueTickets] Shopify order summaries failed:",
+							err,
+						);
+						return new Map<
+							string,
+							{ total: number | null; itemCount: number }
+						>();
+					});
 
-	const orderIds = [
-		...new Set(
-			rows
-				.map((ticket) => ticket.orderId?.trim())
-				.filter((orderId): orderId is string => Boolean(orderId)),
-		),
-	];
-	const orderSummaries =
-		orderIds.length === 0
-			? new Map<string, { total: number | null; itemCount: number }>()
-			: await getOrderSummariesByIds(orderIds).catch((err) => {
-					console.error("[getQueueTickets] Shopify order summaries failed:", err);
-					return new Map<string, { total: number | null; itemCount: number }>();
-				});
+		const items: QueueTicketItem[] = rows.map((ticket) => {
+			const pendingAction = pickPendingAction(ticket.actions);
+			const orderMatched = Boolean(ticket.orderId);
 
-	const items: QueueTicketItem[] = rows.map((ticket) => {
-		const pendingAction = pickPendingAction(ticket.actions);
-		const orderMatched = Boolean(ticket.orderId);
+			return {
+				id: ticket.id,
+				ticketNumber: formatTicketNumber(ticket.id),
+				ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
+				customerName: ticket.customerName,
+				customerEmail: ticket.customerEmail,
+				receivedAt: ticket.openedAt.toISOString(),
+				queueStatus: toQueueStatus(pendingAction),
+				assignedTo: ticket.assignee
+					? {
+							id: ticket.assignee.id,
+							name: ticket.assignee.name,
+							email: ticket.assignee.email,
+						}
+					: null,
+				orderMatched,
+				hasWarning: !orderMatched,
+				tags: toTags(ticket, pendingAction),
+				aiSummary: ticketPreview(ticket.aiSummary, ticket.messagePreview),
+				orderTotal: ticket.orderId
+					? (orderSummaries.get(ticket.orderId)?.total ?? null)
+					: null,
+				orderItemCount: ticket.orderId
+					? (orderSummaries.get(ticket.orderId)?.itemCount ?? null)
+					: null,
+				selectedActionType: asActionType(pendingAction?.type),
+			};
+		});
 
-		return {
-			id: ticket.id,
-			ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
-			ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
-			customerName: ticket.customerName,
-			customerEmail: ticket.customerEmail,
-			receivedAt: ticket.openedAt.toISOString(),
-			queueStatus: toQueueStatus(pendingAction),
-			assignedTo: ticket.assignee
-				? {
-						id: ticket.assignee.id,
-						name: ticket.assignee.name,
-						email: ticket.assignee.email,
-					}
-				: null,
-			orderMatched,
-			hasWarning: !orderMatched,
-			tags: toTags(ticket, pendingAction),
-			aiSummary: ticketPreview(ticket.aiSummary, ticket.messagePreview),
-			orderTotal: ticket.orderId
-				? (orderSummaries.get(ticket.orderId)?.total ?? null)
-				: null,
-			orderItemCount: ticket.orderId
-				? (orderSummaries.get(ticket.orderId)?.itemCount ?? null)
-				: null,
-			selectedActionType: asActionType(pendingAction?.type),
-		};
-	});
+		return items;
+	},
+);
 
-	return items;
-});
-
-function toOrderSummary(order: ShopifyOrder | null | undefined): TicketOrderSummary {
+function toOrderSummary(
+	order: ShopifyOrder | null | undefined,
+): TicketOrderSummary {
 	if (!order) return null;
 
-	const status =
-		order.fulfillmentStatus ?? order.financialStatus ?? "unknown";
+	const status = order.fulfillmentStatus ?? order.financialStatus ?? "unknown";
 	const parsedTotal = order.total == null ? NaN : Number(order.total);
 
 	return {
@@ -854,7 +930,9 @@ function formatCityLine(address: {
 	provinceCode: string | null;
 	zip?: string | null;
 }): string {
-	const cityState = [address.city, address.provinceCode].filter(Boolean).join(", ");
+	const cityState = [address.city, address.provinceCode]
+		.filter(Boolean)
+		.join(", ");
 	return [cityState, address.zip].filter(Boolean).join(" ");
 }
 
@@ -973,7 +1051,8 @@ function splitCustomerName(
 		shopifyCustomer?.displayName ||
 		customerName ||
 		null;
-	const initialsSource = [firstName, lastName].filter(Boolean).join(" ") || name || "";
+	const initialsSource =
+		[firstName, lastName].filter(Boolean).join(" ") || name || "";
 	return {
 		name,
 		firstName,
@@ -1047,38 +1126,47 @@ async function getCustomerProfile(
 ): Promise<CustomerProfile> {
 	const email = customerEmail.toLowerCase();
 
-	const [orders, shopifyCustomer, ticketCountRows, resolutionRows] = await Promise.all([
-		findOrdersByEmail(email, { first: 50, detail: "history" }).catch((err) => {
-			console.error("[getCustomerProfile] Shopify order lookup failed:", err);
-			return [] as ShopifyOrder[];
-		}),
-		findCustomerByEmail(email).catch((err) => {
-			console.error("[getCustomerProfile] Shopify customer lookup failed:", err);
-			return null;
-		}),
-		db
-			.select({ count: sql<number>`count(*)::int` })
-			.from(tickets)
-			.where(sql`lower(${tickets.customerEmail}) = ${email}`),
-		db
-			.select({
-				ticketId: actions.ticketId,
-				type: actions.type,
-				createdAt: actions.createdAt,
-				executedAt: actions.executedAt,
-				payload: actions.payload,
-				orderId: tickets.orderId,
-			})
-			.from(actions)
-			.innerJoin(tickets, eq(actions.ticketId, tickets.id))
-			.where(
-				and(
-					sql`lower(${tickets.customerEmail}) = ${email}`,
-					inArray(actions.type, ["issue_replacement", "issue_refund"]),
-					inArray(actions.status, ["approved", "executing", "executed"]),
-				),
+	const [orders, shopifyCustomer, ticketCountRows, resolutionRows] =
+		await Promise.all([
+			findOrdersByEmail(email, { first: 50, detail: "history" }).catch(
+				(err) => {
+					console.error(
+						"[getCustomerProfile] Shopify order lookup failed:",
+						err,
+					);
+					return [] as ShopifyOrder[];
+				},
 			),
-	]);
+			findCustomerByEmail(email).catch((err) => {
+				console.error(
+					"[getCustomerProfile] Shopify customer lookup failed:",
+					err,
+				);
+				return null;
+			}),
+			db
+				.select({ count: sql<number>`count(*)::int` })
+				.from(tickets)
+				.where(sql`lower(${tickets.customerEmail}) = ${email}`),
+			db
+				.select({
+					ticketId: actions.ticketId,
+					type: actions.type,
+					createdAt: actions.createdAt,
+					executedAt: actions.executedAt,
+					payload: actions.payload,
+					orderId: tickets.orderId,
+				})
+				.from(actions)
+				.innerJoin(tickets, eq(actions.ticketId, tickets.id))
+				.where(
+					and(
+						sql`lower(${tickets.customerEmail}) = ${email}`,
+						inArray(actions.type, ["issue_replacement", "issue_refund"]),
+						inArray(actions.status, ["approved", "executing", "executed"]),
+					),
+				),
+		]);
 
 	const rechargeSubscriptions = likelyHasSubscription(shopifyCustomer)
 		? await listSubscriptionsByEmail(email).catch((err) => {
@@ -1135,7 +1223,9 @@ function buildCustomerProfile({
 	let refundsIssued = 0;
 	const itemCounts = new Map<string, number>();
 	const tagSet = new Set<string>(shopifyCustomer?.tags ?? []);
-	const recentOrders: CustomerProfile["recentOrders"] = new Array(orders.length);
+	const recentOrders: CustomerProfile["recentOrders"] = new Array(
+		orders.length,
+	);
 
 	for (let i = 0; i < orders.length; i++) {
 		const order = orders[i];
@@ -1189,7 +1279,9 @@ function buildCustomerProfile({
 	}
 
 	if (recentOrders.length > 1) {
-		recentOrders.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+		recentOrders.sort((a, b) =>
+			a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
+		);
 	}
 	if (recentOrders.length > 50) recentOrders.length = 50;
 
@@ -1230,7 +1322,7 @@ function buildCustomerProfile({
 			? officialSpend
 			: spendFromOrders > 0
 				? spendFromOrders
-				: officialSpend ?? 0;
+				: (officialSpend ?? 0);
 	const orderCount = shopifyCustomer?.numberOfOrders ?? orders.length;
 	const averageOrderValue =
 		orderCount > 0 && lifetimeSpend > 0
@@ -1298,7 +1390,9 @@ function buildCustomerProfile({
 		lastResolution: buildLastResolution(orders, resolutionRows),
 		lifetimeSpend,
 		averageOrderValue,
-		lastOrdered: lastOrderAt ? formatCustomerSince(lastOrderAt.toISOString()) : null,
+		lastOrdered: lastOrderAt
+			? formatCustomerSince(lastOrderAt.toISOString())
+			: null,
 		cancelledOrderCount,
 		refundedOrderCount,
 		refundRate,
@@ -1354,7 +1448,9 @@ function buildCustomerStanding({
 	const summary = [
 		orderCount === 1 ? "1 order" : `${orderCount} orders`,
 		lifetimeSpend > 0 ? `${formatCurrency(lifetimeSpend)} lifetime` : null,
-		lastOrderAt ? `last order ${formatRelativeDaysAgo(lastOrderAt.toISOString())}` : null,
+		lastOrderAt
+			? `last order ${formatRelativeDaysAgo(lastOrderAt.toISOString())}`
+			: null,
 	]
 		.filter(Boolean)
 		.join(" · ");
@@ -1458,9 +1554,10 @@ const EMAIL_COLUMNS = {
 
 /** Present when the row has HTML, without selecting the HTML itself. */
 const HAS_HTML = {
-	hasHtml: sql<boolean>`(${emails.bodyHtml} is not null and ${emails.bodyHtml} <> '')`.as(
-		"has_html",
-	),
+	hasHtml:
+		sql<boolean>`(${emails.bodyHtml} is not null and ${emails.bodyHtml} <> '')`.as(
+			"has_html",
+		),
 };
 
 const ATTACHMENT_COLUMNS = {
@@ -1484,9 +1581,10 @@ const REPLY_COLUMNS = {
 } as const;
 
 const REPLY_HAS_HTML = {
-	hasHtml: sql<boolean>`(${replies.bodyHtml} is not null and ${replies.bodyHtml} <> '')`.as(
-		"has_html",
-	),
+	hasHtml:
+		sql<boolean>`(${replies.bodyHtml} is not null and ${replies.bodyHtml} <> '')`.as(
+			"has_html",
+		),
 };
 
 function emptyCustomerProfile(
@@ -1711,11 +1809,7 @@ async function assembleTicketDetail(
 		: 0;
 	const refundItemIndexes =
 		pendingAction?.type === "issue_refund"
-			? parseItemIndexes(
-					pendingAction.payload,
-					"refundItemIndexes",
-					itemCount,
-				)
+			? parseItemIndexes(pendingAction.payload, "refundItemIndexes", itemCount)
 			: null;
 	const replacementItemIndexes =
 		pendingAction?.type === "issue_replacement"
@@ -1772,7 +1866,7 @@ async function assembleTicketDetail(
 
 	return {
 		id: ticket.id,
-		ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
+		ticketNumber: formatTicketNumber(ticket.id),
 		customerName: ticket.customerName,
 		customerEmail: ticket.customerEmail,
 		isFirstTimeCustomer: shopify.customerProfile.orderCount <= 1,
@@ -1788,7 +1882,9 @@ async function assembleTicketDetail(
 		shopifyOrderId: ticket.orderId ?? null,
 		shopifyCustomerEmail: ticket.shopifyCustomerEmail ?? null,
 		shopifyOrder: matchedOrder,
-		shopifyAdminUrl: ticket.orderId ? shopifyAdminOrderUrl(ticket.orderId) : null,
+		shopifyAdminUrl: ticket.orderId
+			? shopifyAdminOrderUrl(ticket.orderId)
+			: null,
 		category: ticket.category,
 		approvalOutcome: toApprovalOutcome(
 			asActionType(pendingAction?.type),
@@ -1798,7 +1894,8 @@ async function assembleTicketDetail(
 			shopify.escalateTo,
 		),
 		replyDraft:
-			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
+			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ??
+			null,
 		briefingNotes,
 		selectedActionType: asActionType(pendingAction?.type),
 		actionId: pendingAction?.id ?? null,
@@ -1897,100 +1994,105 @@ const loadThreadRich = cache(async (ticketId: string): Promise<ThreadRich> => {
 });
 
 /** Syncs the Gmail thread, then returns the full agent/customer conversation. */
-export const getTicketThread = cache(async (
-	ticketId: string,
-): Promise<TicketDetail | null> => {
-	const thread = await loadTicketThreadData(ticketId);
-	if (!thread) return null;
-	const pendingAction = pickPendingAction(thread.ticket.actions);
-	const escalateToUserId =
-		pendingAction?.type === "escalate_to_human"
-			? parseEscalateToUserId(pendingAction.payload)
-			: null;
-	return assembleTicketDetail(thread.ticket, thread.messageBody, thread.messages, {
-		order: null,
-		customerProfile: emptyCustomerProfile(
-			thread.ticket.shopifyCustomerEmail || thread.ticket.customerEmail,
-			thread.ticket.customerName,
-		),
-		escalateTo: null,
-		escalateToUserId,
-	});
-});
+export const getTicketThread = cache(
+	async (ticketId: string): Promise<TicketDetail | null> => {
+		const thread = await loadTicketThreadData(ticketId);
+		if (!thread) return null;
+		const pendingAction = pickPendingAction(thread.ticket.actions);
+		const escalateToUserId =
+			pendingAction?.type === "escalate_to_human"
+				? parseEscalateToUserId(pendingAction.payload)
+				: null;
+		return assembleTicketDetail(
+			thread.ticket,
+			thread.messageBody,
+			thread.messages,
+			{
+				order: null,
+				customerProfile: emptyCustomerProfile(
+					thread.ticket.shopifyCustomerEmail || thread.ticket.customerEmail,
+					thread.ticket.customerName,
+				),
+				escalateTo: null,
+				escalateToUserId,
+			},
+		);
+	},
+);
 
-export const getTicketDetail = cache(async (
-	ticketId: string,
-): Promise<TicketDetail | null> => {
-	const thread = await loadTicketThreadData(ticketId);
-	if (!thread) return null;
+export const getTicketDetail = cache(
+	async (ticketId: string): Promise<TicketDetail | null> => {
+		const thread = await loadTicketThreadData(ticketId);
+		if (!thread) return null;
 
-	const ticket = thread.ticket;
-	const pendingAction = pickPendingAction(ticket.actions);
-	const escalateToUserId =
-		pendingAction?.type === "escalate_to_human"
-			? parseEscalateToUserId(pendingAction.payload)
-			: null;
+		const ticket = thread.ticket;
+		const pendingAction = pickPendingAction(ticket.actions);
+		const escalateToUserId =
+			pendingAction?.type === "escalate_to_human"
+				? parseEscalateToUserId(pendingAction.payload)
+				: null;
 
-	const escalatePromise = escalateToUserId
-		? db
-				.select({
-					id: users.id,
-					name: users.name,
-					email: users.email,
+		const escalatePromise = escalateToUserId
+			? db
+					.select({
+						id: users.id,
+						name: users.name,
+						email: users.email,
+					})
+					.from(users)
+					.where(eq(users.id, escalateToUserId))
+					.limit(1)
+					.then((rows) => rows[0] ?? null)
+			: Promise.resolve(null);
+
+		const linkedEmail = ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? "";
+		const ticketEmail = ticket.customerEmail.trim().toLowerCase();
+		const preliminaryEmail = linkedEmail || ticketEmail;
+
+		// A hover prefetch fills this cache. Reuse it on the click that follows.
+		// A cold open still bypasses the cache so the order is live. Shopify
+		// mutations drop the entry before the page revalidates.
+		// The profile for the linked/ticket email starts at the same time. If the
+		// order belongs to a different email, that profile is discarded below and
+		// the order customer's profile is loaded — same person as before.
+		const shopifyOrderPromise = ticket.orderId
+			? getOrderById(ticket.orderId, {
+					bust: !hasFreshOrder(ticket.orderId),
+				}).catch((err) => {
+					console.error("[getTicketDetail] Shopify order lookup failed:", err);
+					return null;
 				})
-				.from(users)
-				.where(eq(users.id, escalateToUserId))
-				.limit(1)
-				.then((rows) => rows[0] ?? null)
-		: Promise.resolve(null);
+			: Promise.resolve(null);
 
-	const linkedEmail = ticket.shopifyCustomerEmail?.trim().toLowerCase() ?? "";
-	const ticketEmail = ticket.customerEmail.trim().toLowerCase();
-	const preliminaryEmail = linkedEmail || ticketEmail;
+		const [shopifyOrder, preliminaryProfile, escalateTo] = await Promise.all([
+			shopifyOrderPromise,
+			getCustomerProfile(
+				preliminaryEmail,
+				preliminaryEmail === ticketEmail ? ticket.customerName : null,
+				ticket.orderId,
+			),
+			escalatePromise,
+		]);
 
-	// A hover prefetch fills this cache. Reuse it on the click that follows.
-	// A cold open still bypasses the cache so the order is live. Shopify
-	// mutations drop the entry before the page revalidates.
-	// The profile for the linked/ticket email starts at the same time. If the
-	// order belongs to a different email, that profile is discarded below and
-	// the order customer's profile is loaded — same person as before.
-	const shopifyOrderPromise = ticket.orderId
-		? getOrderById(ticket.orderId, {
-				bust: !hasFreshOrder(ticket.orderId),
-			}).catch((err) => {
-				console.error("[getTicketDetail] Shopify order lookup failed:", err);
-				return null;
-			})
-		: Promise.resolve(null);
+		const orderEmail = shopifyOrder?.email?.trim().toLowerCase() ?? "";
+		const profileEmail = orderEmail || linkedEmail || ticketEmail;
+		const customerProfile =
+			profileEmail === preliminaryEmail
+				? preliminaryProfile
+				: await getCustomerProfile(
+						profileEmail,
+						profileEmail === ticketEmail ? ticket.customerName : null,
+						ticket.orderId,
+					);
 
-	const [shopifyOrder, preliminaryProfile, escalateTo] = await Promise.all([
-		shopifyOrderPromise,
-		getCustomerProfile(
-			preliminaryEmail,
-			preliminaryEmail === ticketEmail ? ticket.customerName : null,
-			ticket.orderId,
-		),
-		escalatePromise,
-	]);
-
-	const orderEmail = shopifyOrder?.email?.trim().toLowerCase() ?? "";
-	const profileEmail = orderEmail || linkedEmail || ticketEmail;
-	const customerProfile =
-		profileEmail === preliminaryEmail
-			? preliminaryProfile
-			: await getCustomerProfile(
-					profileEmail,
-					profileEmail === ticketEmail ? ticket.customerName : null,
-					ticket.orderId,
-				);
-
-	return assembleTicketDetail(ticket, thread.messageBody, thread.messages, {
-		order: shopifyOrder,
-		customerProfile,
-		escalateTo,
-		escalateToUserId,
-	});
-});
+		return assembleTicketDetail(ticket, thread.messageBody, thread.messages, {
+			order: shopifyOrder,
+			customerProfile,
+			escalateTo,
+			escalateToUserId,
+		});
+	},
+);
 
 function toThreadMessages(
 	inboundEmails: {
@@ -2040,7 +2142,8 @@ function toThreadMessages(
 	}): TicketThreadAttachment {
 		return {
 			id: file.id,
-			filename: file.originalFilename || file.s3Key.split("/").pop() || "attachment",
+			filename:
+				file.originalFilename || file.s3Key.split("/").pop() || "attachment",
 			contentType: file.contentType,
 			// Signed in getThreadRich so the text shell does not wait on it.
 			url: null,
@@ -2077,7 +2180,8 @@ function toThreadMessages(
 		.slice()
 		.sort(
 			(a, b) =>
-				(a.sentAt ?? a.createdAt).getTime() - (b.sentAt ?? b.createdAt).getTime(),
+				(a.sentAt ?? a.createdAt).getTime() -
+				(b.sentAt ?? b.createdAt).getTime(),
 		);
 
 	for (const reply of sentReplies) {
@@ -2115,7 +2219,8 @@ function toThreadMessages(
 	}[] = [];
 
 	for (const email of inboundEmails) {
-		if (email.gmailMessageId && replyGmailIds.has(email.gmailMessageId)) continue;
+		if (email.gmailMessageId && replyGmailIds.has(email.gmailMessageId))
+			continue;
 		quoteSources.push({
 			id: email.id,
 			fromEmail: email.fromEmail ?? null,
@@ -2135,7 +2240,10 @@ function toThreadMessages(
 
 	for (const source of quoteSources) {
 		const previous = getQuotedPreviousMessage(source.bodyText);
-		if (!previous || messages.some((message) => textsOverlap(message.body, previous))) {
+		if (
+			!previous ||
+			messages.some((message) => textsOverlap(message.body, previous))
+		) {
 			continue;
 		}
 		messages.push({

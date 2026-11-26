@@ -5,6 +5,7 @@ import { revalidateTicketView } from "../_shared/ticket-read-cache";
 import { db } from "@/db";
 import { actions, emails, replies, tickets, users } from "@/db/schema";
 import { recordActionReviewed } from "@/lib/agent-kpis";
+import { supportFromAddress } from "@/lib/gmail/send-reply";
 import { type SubscriptionOperation } from "@/lib/recharge/subscriptions";
 import {
 	clampUnitQuantity,
@@ -51,7 +52,12 @@ async function getPendingAction(ticketId: string) {
 			payload: actions.payload,
 		})
 		.from(actions)
-		.where(and(eq(actions.ticketId, ticketId), eq(actions.status, "pending_approval")))
+		.where(
+			and(
+				eq(actions.ticketId, ticketId),
+				eq(actions.status, "pending_approval"),
+			),
+		)
 		.limit(1);
 	return pendingAction ?? null;
 }
@@ -88,7 +94,10 @@ async function getTicketOrderTotal(ticketId: string): Promise<number | null> {
 }
 
 /** Existing behavior: swap the proposed action type via the dropdown ("Do something else"). */
-export async function selectTicketAction(ticketId: string, actionType: ActionType) {
+export async function selectTicketAction(
+	ticketId: string,
+	actionType: ActionType,
+) {
 	if (!isActionType(actionType)) {
 		throw new Error("Invalid action type");
 	}
@@ -101,7 +110,9 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 		actionType === "issue_refund" ? await getTicketOrderTotal(ticketId) : null;
 
 	const previousType =
-		pendingAction && isActionType(pendingAction.type) ? pendingAction.type : null;
+		pendingAction && isActionType(pendingAction.type)
+			? pendingAction.type
+			: null;
 	const summaryChanged = previousType !== actionType;
 
 	if (pendingAction) {
@@ -137,7 +148,11 @@ export async function selectTicketAction(ticketId: string, actionType: ActionTyp
 			status: "pending_approval",
 			payload:
 				actionType === "issue_refund" && orderTotal != null
-					? { refundAmount: orderTotal, includeShipping: true, includeDiscount: true }
+					? {
+							refundAmount: orderTotal,
+							includeShipping: true,
+							includeDiscount: true,
+						}
 					: {},
 		});
 	}
@@ -199,11 +214,14 @@ function lineItemTotal(item: {
 	) {
 		const qty = item.quantity > 0 ? item.quantity : 1;
 		const refundable =
-			typeof item.refundableQuantity === "number" && item.refundableQuantity >= 0
+			typeof item.refundableQuantity === "number" &&
+			item.refundableQuantity >= 0
 				? item.refundableQuantity
 				: qty;
 		const tax = Number(item.taxAmount);
-		const taxAmount = Number.isFinite(tax) ? tax * Math.min(1, refundable / qty) : 0;
+		const taxAmount = Number.isFinite(tax)
+			? tax * Math.min(1, refundable / qty)
+			: 0;
 		return roundToCents(after + taxAmount);
 	}
 	if (item.discountedTotal != null && item.discountedTotal !== "") {
@@ -224,7 +242,10 @@ async function getTicketOrderLineItems(ticketId: string) {
 	if (!ticket?.orderId) return [];
 
 	const order = await getOrderById(ticket.orderId).catch((err) => {
-		console.error("[getTicketOrderLineItems] Shopify order lookup failed:", err);
+		console.error(
+			"[getTicketOrderLineItems] Shopify order lookup failed:",
+			err,
+		);
 		return null;
 	});
 	return (order?.lineItems ?? []).filter((item) =>
@@ -347,7 +368,9 @@ export async function updateEscalateTarget(
 		.limit(1);
 
 	if (!action || action.type !== "escalate_to_human") {
-		throw new Error("Escalate target can only be set on escalate to management");
+		throw new Error(
+			"Escalate target can only be set on escalate to management",
+		);
 	}
 
 	const [admin] = await db
@@ -408,8 +431,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 	}
 
 	let executionResult = asPayload(action.executionResult);
-	let executedAt =
-		action.executedAt instanceof Date ? action.executedAt : now;
+	let executedAt = action.executedAt instanceof Date ? action.executedAt : now;
 	const shouldExecuteShopify =
 		isShopifyResolutionAction(action.type) && !action.executedAt;
 	const shouldSendEscalation =
@@ -568,7 +590,11 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 }
 
 /** "Edit the reply" — overwrite the drafted reply before it goes out. */
-export async function updateReplyDraft(ticketId: string, actionId: string, body: string) {
+export async function updateReplyDraft(
+	ticketId: string,
+	actionId: string,
+	body: string,
+) {
 	await requireTicketEditor(ticketId);
 	await upsertReplyDraft(ticketId, actionId, body, "user", new Date());
 	revalidateTicketView(ticketId);
@@ -589,12 +615,18 @@ async function writeConfirmedActionReply(options: {
 		options.actionType === "send_tracking_info" ||
 		options.actionType === "escalate_to_human";
 	if (!overwrite) {
-		const existing = await existingDraftBody(options.ticketId, options.actionId);
+		const existing = await existingDraftBody(
+			options.ticketId,
+			options.actionId,
+		);
 		if (existing?.trim()) return;
 	}
 	if (
 		options.actionType === "send_tracking_info" &&
-		(await briefingDraftStandsWithoutTracking(options.ticketId, options.actionId))
+		(await briefingDraftStandsWithoutTracking(
+			options.ticketId,
+			options.actionId,
+		))
 	) {
 		return;
 	}
@@ -723,7 +755,7 @@ async function upsertReplyDraft(
 		ticketId,
 		actionId,
 		status: "draft",
-		fromEmail: "hello@drinknooly.com",
+		fromEmail: supportFromAddress().email,
 		toEmail: ticket.customerEmail,
 		subject: originatingEmail?.subject ?? null,
 		bodyText: body,
@@ -907,12 +939,12 @@ function buildSubscriptionReply(
 	if (extras.subscriptionAlreadyCancelled) {
 		return signedReply(ctx.firstName, [
 			`${plan ? `Your ${plan} subscription` : "Your subscription"} is already cancelled, so you won't be charged again.`,
-			"Thanks for being a Nooly customer — we're here if you ever want to come back.",
+			"Thanks for being a puffin customer — we're here if you ever want to come back.",
 		]);
 	}
 	return signedReply(ctx.firstName, [
 		`I've cancelled${planBit}. You won't be charged again.`,
-		"Thanks for being a Nooly customer — we're here if you ever want to come back.",
+		"Thanks for being a puffin customer — we're here if you ever want to come back.",
 	]);
 }
 
@@ -975,9 +1007,14 @@ function buildOtherReply(ctx: ReplyContext): string {
 }
 
 function signedReply(firstName: string, paragraphs: string[]): string {
-	return [`Hi ${firstName},`, "", paragraphs.join("\n\n"), "", "Best,", "Nooly Support"].join(
-		"\n",
-	);
+	return [
+		`Hi ${firstName},`,
+		"",
+		paragraphs.join("\n\n"),
+		"",
+		"Best,",
+		"puffin Support",
+	].join("\n");
 }
 
 function firstPositiveAmount(...values: unknown[]): number | null {
@@ -995,7 +1032,10 @@ function firstPositiveAmount(...values: unknown[]): number | null {
 	return null;
 }
 
-function refundAmountLabel(amount: unknown, currencyCode: unknown): string | null {
+function refundAmountLabel(
+	amount: unknown,
+	currencyCode: unknown,
+): string | null {
 	const parsed = firstPositiveAmount(amount);
 	if (parsed == null) return null;
 	const currency =
@@ -1070,7 +1110,7 @@ async function executeShopifyResolution(
 	if (actionType === "cancel_order") {
 		const result = await cancelShopifyOrder({
 			order,
-			note: `Cancelled from Nooly support for ${order.name}`,
+			note: `Cancelled from puffin support for ${order.name}`,
 		});
 		invalidateCachedOrder(ticket.orderId);
 		return {
@@ -1107,7 +1147,7 @@ async function executeShopifyResolution(
 			amount: clampRefundAmount(amount),
 			includeShipping: payload.includeShipping !== false,
 			includeDiscount: payload.includeDiscount !== false,
-			note: `Refund issued from Nooly support for ${order.name}`,
+			note: `Refund issued from puffin support for ${order.name}`,
 			idempotencyKey: actionId,
 		});
 		invalidateCachedOrder(ticket.orderId);
@@ -1233,7 +1273,10 @@ async function writeIssueSummaryRemark(
 
 	let body: string;
 	if (event.kind === "changed") {
-		const previousLabel = issueSummaryLabel(event.previousType ?? null, category);
+		const previousLabel = issueSummaryLabel(
+			event.previousType ?? null,
+			category,
+		);
 		body = `Changed issue summary from ${previousLabel} to ${nextLabel}.`;
 	} else if (event.kind === "set") {
 		body = `Set issue summary to ${nextLabel}.`;

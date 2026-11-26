@@ -127,3 +127,84 @@ export const SYRUP_PUMP: CatalogProduct = {
 };
 
 export const CATALOG: CatalogProduct[] = [...FLAVORS, SYRUP_PUMP];
+
+export type StoreCatalogProduct = {
+	id: string;
+	handle: string;
+	name: string;
+	kind: ProductKind;
+	price: number;
+	imageFile: string;
+	shopifyHandle: string;
+};
+
+export type StoreCatalog = {
+	stockUpTiers: { bottles: number; percent: number }[];
+	products: StoreCatalogProduct[];
+};
+
+export const PRODUCT_IMAGES: Record<string, StaticImageData> = {
+	"Almond_Croissant.png": almondCroissant,
+	"Blueberry_Pancake.png": blueberryPancake,
+	"Cinnamon_Roll.png": cinnamonRoll,
+	"Classic_Vanilla.png": classicVanilla,
+	"Cookue_Butter_Syrup.png": cookieButter,
+	"Dulce_de_Leche.png": dulceDeLeche,
+	"Peach_Cobble.png": peachCobble,
+	"Salted_Pistachio.png": saltedPistachio,
+	"syrup_pump.png": syrupPump,
+};
+
+const EMPTY_CATALOG: StoreCatalog = { stockUpTiers: [], products: [] };
+
+export function parseStoreCatalog(value: unknown): StoreCatalog {
+	if (!value || typeof value !== "object") return EMPTY_CATALOG;
+	const raw = value as { stockUpTiers?: unknown; products?: unknown };
+	const stockUpTiers = Array.isArray(raw.stockUpTiers)
+		? raw.stockUpTiers.flatMap((tier) => {
+				if (!tier || typeof tier !== "object") return [];
+				const row = tier as { bottles?: unknown; percent?: unknown };
+				const bottles = Number(row.bottles);
+				const percent = Number(row.percent);
+				if (!Number.isFinite(bottles) || !Number.isFinite(percent)) return [];
+				return [{ bottles, percent }];
+			})
+		: [];
+	const products = Array.isArray(raw.products)
+		? raw.products.flatMap((product) => {
+				if (!product || typeof product !== "object") return [];
+				const row = product as Partial<StoreCatalogProduct>;
+				if (
+					typeof row.id !== "string" ||
+					typeof row.name !== "string" ||
+					(row.kind !== "flavor" && row.kind !== "pump") ||
+					typeof row.shopifyHandle !== "string"
+				) {
+					return [];
+				}
+				const price = Number(row.price);
+				if (!Number.isFinite(price)) return [];
+				return [
+					{
+						id: row.id,
+						handle: typeof row.handle === "string" ? row.handle : row.id,
+						name: row.name,
+						kind: row.kind,
+						price,
+						imageFile: typeof row.imageFile === "string" ? row.imageFile : "",
+						shopifyHandle: row.shopifyHandle,
+					},
+				];
+			})
+		: [];
+	return { stockUpTiers, products };
+}
+
+/** Stored on the workspace. Local images are attached again by filename when present. */
+export const CATALOG_SEED = {
+	stockUpTiers: STOCK_UP_TIERS.map((tier) => ({
+		bottles: tier.bottles,
+		percent: tier.percent,
+	})),
+	products: CATALOG.map(({ image: _image, ...product }) => product),
+};

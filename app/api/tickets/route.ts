@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { unscopedQuery } from "@/db";
 import { createFormTicket } from "@/lib/create-form-ticket";
+import { runWithWorkspace, workspaceBySlug } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,7 +39,20 @@ export async function POST(request: Request) {
 	}
 
 	const payload = body as Record<string, unknown>;
-	const result = await createFormTicket({
+	const slug = typeof payload.workspaceSlug === "string" ? payload.workspaceSlug : "";
+	const named = slug ? await workspaceBySlug(slug) : null;
+	const only = named
+		? null
+		: await unscopedQuery<{ id: string }>(
+				`SELECT id FROM workspaces ORDER BY created_at LIMIT 2`,
+			);
+	const workspaceId =
+		named?.id ?? (only && only.length === 1 ? only[0]?.id : null);
+	if (!workspaceId) {
+		return json({ error: "Unknown store." }, 400);
+	}
+	const result = await runWithWorkspace(workspaceId, () =>
+		createFormTicket({
 		customerName: typeof payload.name === "string" ? payload.name : "",
 		customerEmail: typeof payload.email === "string" ? payload.email : "",
 		orderNumber:
@@ -51,7 +66,8 @@ export async function POST(request: Request) {
 					: typeof payload.subject === "string"
 						? payload.subject
 						: "",
-	});
+		}),
+	);
 
 	if (!result.ok) {
 		return json(

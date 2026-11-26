@@ -11,7 +11,10 @@ import {
  * Compact "waiting since" label used in the queue list and detail header,
  * e.g. "3d", "6h", "30m". Falls back to "now" for anything under a minute.
  */
-export function formatWaitingSince(isoDate: string, now: Date = new Date()): string {
+export function formatWaitingSince(
+	isoDate: string,
+	now: Date = new Date(),
+): string {
 	const receivedAt = new Date(isoDate);
 	const diffMs = now.getTime() - receivedAt.getTime();
 	const minutes = Math.floor(diffMs / (1000 * 60));
@@ -47,7 +50,10 @@ export function formatRemarkTimestamp(at: Date): string {
 }
 
 /** e.g. "Mar 12, 2024 · 1y 5mo" — first-order date plus elapsed time. */
-export function formatCustomerSince(isoDate: string, now: Date = new Date()): string {
+export function formatCustomerSince(
+	isoDate: string,
+	now: Date = new Date(),
+): string {
 	const start = new Date(isoDate);
 	const dateLabel = new Intl.DateTimeFormat("en-US", {
 		month: "short",
@@ -71,13 +77,16 @@ export function formatCustomerSince(isoDate: string, now: Date = new Date()): st
 
 	const years = Math.floor(months / 12);
 	const leftoverMonths = months % 12;
-	if (years > 0 && leftoverMonths > 0) return `${dateLabel} · ${years}y ${leftoverMonths}mo`;
+	if (years > 0 && leftoverMonths > 0)
+		return `${dateLabel} · ${years}y ${leftoverMonths}mo`;
 	if (years > 0) return `${dateLabel} · ${years}y`;
 	return `${dateLabel} · ${leftoverMonths}mo`;
 }
 
 /** Shopify enum / snake_case → "In transit". */
-export function formatShopifyStatus(value: string | null | undefined): string | null {
+export function formatShopifyStatus(
+	value: string | null | undefined,
+): string | null {
 	if (!value) return null;
 	const spaced = value.replace(/_/g, " ").trim().toLowerCase();
 	if (!spaced) return null;
@@ -101,7 +110,10 @@ export function formatLongDate(isoDate: string): string {
 }
 
 /** e.g. "today", "yesterday", "18d ago", "3mo ago". */
-export function formatRelativeDaysAgo(isoDate: string, now: Date = new Date()): string {
+export function formatRelativeDaysAgo(
+	isoDate: string,
+	now: Date = new Date(),
+): string {
 	const start = new Date(isoDate);
 	const days = Math.max(
 		0,
@@ -183,14 +195,8 @@ export function getLatestMessage(body: string | null | undefined): string {
 
 function stripQuoteAttribution(block: string): string {
 	let current = omitPreviousMessageTimestamp(block).trim();
-	current = current.replace(
-		/^-{2,}[ \t]*Original Message[ \t]*-{2,}\s*/i,
-		"",
-	);
-	current = current.replace(
-		/^_{5,}\s*/,
-		"",
-	);
+	current = current.replace(/^-{2,}[ \t]*Original Message[ \t]*-{2,}\s*/i, "");
+	current = current.replace(/^_{5,}\s*/, "");
 	current = current.replace(
 		/^From:[ \t][^\n]*\n(?:[ \t]*(?:Sent|Date|To|Subject|Cc):[^\n]*\n){1,6}\s*/i,
 		"",
@@ -251,7 +257,7 @@ export function formatInitials(name: string) {
 		.join("");
 }
 
-/** Name plus email, e.g. "Ada Chen · ada@drinknooly.com". */
+/** Name plus email, e.g. "Ada Chen · ada@drinkpuffin.com". */
 export function formatAssigneeWithEmail(user: {
 	name: string | null;
 	email: string;

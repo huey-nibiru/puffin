@@ -44,7 +44,7 @@ export function TicketDetailActions({
 				setActionError(message);
 				return;
 			}
-			window.dispatchEvent(new Event("nooly:focus-reply"));
+			window.dispatchEvent(new Event("puffin:focus-reply"));
 			router.refresh();
 		});
 	}

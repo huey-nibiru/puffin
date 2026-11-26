@@ -1,4 +1,4 @@
-This guide is for support agents working customer email in Nooly CX. Tickets are created automatically from inbound mail. Your job is to review the proposed action, write or send the reply, and keep the queue moving.
+This guide is for support agents working the Shopify store they are signed into. Tickets are created automatically from that store's inbox. Your job is to review the proposed action, write or send the reply, and keep the queue moving.
 
 ---
 
@@ -19,7 +19,7 @@ After you sign in you land on the queue. The screen has four parts:
 
 Select a ticket in the queue to open the conversation and details.
 
-Collapse the sidebar with the arrow next to the Nooly mark if you need more room. A yellow count on **Open** (or on **Ticket Queue** when that section or the sidebar is collapsed) is how many unassigned open tickets are waiting. A violet count on **My Tickets** is how many of your tickets have a new customer message you have not opened yet.
+Collapse the sidebar with the arrow next to the store name if you need more room. A yellow count on **Open** (or on **Ticket Queue** when that section or the sidebar is collapsed) is how many unassigned open tickets are waiting. A violet count on **My Tickets** is how many of your tickets have a new customer message you have not opened yet.
 
 ---
 
@@ -55,7 +55,7 @@ Tickets already marked spam or trash. They stay out of the working queue and sho
 
 ## Store
 
-The **Store** dropdown in the sidebar is the live Shopify catalog for this shop. Use it when you need to look someone up or check stock without leaving Nooly CX.
+The **Store** dropdown in the sidebar is the live Shopify catalog for this shop. Use it when you need to look someone up or check stock without leaving the desk.
 
 Open or refresh the page to see current Shopify data. The spreadsheet does not change by itself while you leave it open — if a customer just placed an order, reload to see the new spend or inventory.
 
@@ -102,7 +102,7 @@ Each row shows the customer name (or email), wait time, and short tags for the c
 
 ## Alerts
 
-Keep the app open while you work. After you click once in the page (browsers block sound until then), Nooly plays a short alert when:
+Keep the app open while you work. After you click once in the page (browsers block sound until then), the desk plays a short alert when:
 
 - A new ticket lands in **Open**
 - A customer message arrives on a ticket in **My Tickets**
@@ -145,7 +145,7 @@ Spam and Trash stay out of Open / My Tickets. You cannot send a customer reply f
 
 Sign in from **Integrations → Slack**, or from **Sign in with Slack** in the share panel. The first person to sign in connects the workspace. Everyone after that is sent into that same workspace automatically.
 
-In ticket details, click the **Slack** icon. Pick a channel you already belong to, optionally add a note, and send. Type **@** in the note to tag a Slack teammate so they are notified. The note clears after the message is sent. Tagging people needs the Slack bot’s `users:read` permission. Add that scope, reinstall the app, and update the bot token in **Settings**. The card is posted as you. It includes the ticket number, customer name, category and proposed action, assignee, order (or none matched), and AI summary, plus a link back to Nooly. The customer’s email and the full message stay in Nooly. An internal remark records that you shared it.
+In ticket details, click the **Slack** icon. Pick a channel you already belong to, optionally add a note, and send. Type **@** in the note to tag a Slack teammate so they are notified. The note clears after the message is sent. Tagging people needs the Slack bot’s `users:read` permission. Add that scope, reinstall the app, and update the bot token in **Settings**. The card is posted as you. It includes the ticket number, customer name, category and proposed action, assignee, order (or none matched), and AI summary, plus a link back to the desk. The customer’s email and the full message stay in the desk. An internal remark records that you shared it.
 
 ---
 
@@ -208,7 +208,7 @@ Switch to **Remarks**, type in the composer, and click **Add remark**.
 
 The composer at the bottom of the conversation is how you email the customer. Drag the handle above it to give yourself more room.
 
-Drafts are written in Nooly’s voice: short, warm, specific to the order, and signed **Rachid & Johnny**. Edit them so they still sound like that — not like a support desk.
+Drafts are written in store signature: short, warm, specific to the order, and signed **store owner**. Edit them so they still sound like that — not like a support desk.
 
 - Replies go out as **Email**.
 - A draft may already be filled in from triage. Edit it before you send.
@@ -229,13 +229,13 @@ You cannot send from **Spam** or **Trash**.
 
 These work when you are not typing in the composer or another field.
 
-| Key | Action |
-| --- | --- |
-| **A** | Confirm the pending action |
-| **E** | Edit the drafted reply in the details pane |
-| **O** | Choose a different action |
-| **S** | Snooze the ticket (move it to Snoozed) |
-| **Escape** | Close the edit or action picker |
+| Key        | Action                                     |
+| ---------- | ------------------------------------------ |
+| **A**      | Confirm the pending action                 |
+| **E**      | Edit the drafted reply in the details pane |
+| **O**      | Choose a different action                  |
+| **S**      | Snooze the ticket (move it to Snoozed)     |
+| **Escape** | Close the edit or action picker            |
 
 ---
 
@@ -245,7 +245,7 @@ These work when you are not typing in the composer or another field.
 2. Read the thread and check whether the order matched. Use **Order status** and **View** in Shopify if you need the live order.
 3. **Assign to me** so it moves to **My Tickets**.
 4. Confirm or change the detected action. For refunds, check the line items and amount. For order cancellations, confirm the order is the right one. For subscriptions, pick pause or cancel on the Recharge card.
-5. Edit the reply (or use a slash command / macro) so it still sounds like Nooly.
+5. Edit the reply (or use a slash command / macro) so it still sounds like the store.
 6. Add a remark if the next person will need context.
 7. **Send** if you are still waiting on something; **Send & Close** if the issue is done. Use the status menu to snooze, spam, trash, or close without a reply.
 8. Press **S** to snooze if you cannot finish yet.
@@ -285,4 +285,4 @@ Admins can:
 
 Inbound Gmail is triaged automatically. Real support issues become tickets with a category, a proposed action, a reply draft, and (when possible) a matched Shopify order. Marketing, receipts, vendor mail, and similar messages are ignored and do not enter the queue. While you have the app open, new Open tickets and new messages on your tickets are called out with a sound and, for your tickets, a violet unread mark.
 
-You are the last check: confirm the customer, the order, and the action, then send a reply that sounds like Nooly.
+You are the last check: confirm the customer, the order, and the action, then send a reply that sounds like the store.

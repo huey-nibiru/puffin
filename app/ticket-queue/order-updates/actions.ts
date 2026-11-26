@@ -5,11 +5,9 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, emails, orderUpdates, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { currentBrand, formatTicketNumber } from "@/lib/workspace";
 import { createProposedAction } from "@/lib/triage/create-proposed-action";
-import {
-	getOrderUpdateById,
-	markOrderUpdateTicketed,
-} from "./queries";
+import { getOrderUpdateById, markOrderUpdateTicketed } from "./queries";
 
 export type CreateTicketFromOrderUpdateResult =
 	| { ok: true; ticketId: string; ticketNumber: string }
@@ -33,7 +31,7 @@ export async function createTicketFromOrderUpdate(
 		return {
 			ok: true,
 			ticketId: update.ticketId,
-			ticketNumber: `NOOLY-CX-${update.ticketId.slice(0, 5)}`,
+			ticketNumber: formatTicketNumber(update.ticketId),
 		};
 	}
 	if (update.status !== "new") {
@@ -56,7 +54,8 @@ export async function createTicketFromOrderUpdate(
 
 	const customerEmail =
 		update.customerEmail?.trim().toLowerCase() ||
-		"unknown@drinknooly.com";
+		currentBrand()?.supportFromEmail ||
+		"unknown@support.local";
 	const message = `${update.summary}. Opened from Tools → Workflows.`;
 	const aiSummary = `Agent opened a ticket from Shopify Flow workflow ${update.orderName}.`;
 	const gmailThreadId =
@@ -123,7 +122,7 @@ export async function createTicketFromOrderUpdate(
 		return {
 			ok: true,
 			ticketId: ticket.id,
-			ticketNumber: `NOOLY-CX-${ticket.id.slice(0, 5)}`,
+			ticketNumber: formatTicketNumber(ticket.id),
 		};
 	} catch (error) {
 		console.error("[createTicketFromOrderUpdate]", error);

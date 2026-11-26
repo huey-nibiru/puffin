@@ -2,8 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { actions, replies } from "@/db/schema";
 import type { ActionType } from "@/app/ticket-queue/_shared/action-types";
-
-const SUPPORT_FROM_EMAIL = "hello@drinknooly.com";
+import { supportFromAddress } from "@/lib/gmail/send-reply";
 
 export async function createProposedAction(options: {
 	ticketId: string;
@@ -90,7 +89,7 @@ export async function createProposedAction(options: {
 		ticketId: options.ticketId,
 		actionId,
 		status: "draft",
-		fromEmail: SUPPORT_FROM_EMAIL,
+		fromEmail: supportFromAddress().email,
 		toEmail: options.customerEmail,
 		subject: options.subject,
 		bodyText: draft,

@@ -34,7 +34,7 @@ export const INTEGRATIONS: IntegrationOption[] = [
 		name: "Gmail",
 		group: "Applications",
 		description:
-			"Pulls hello@drinknooly.com into the ticket queue. Reconnect after a Google password change.",
+			"Pulls the store's Gmail inbox into the ticket queue. Reconnect after a Google password change.",
 		loginUrl: "/api/gmail/connect?next=%2Fintegrations%3Fapp%3Dgmail",
 	},
 	{
@@ -42,7 +42,7 @@ export const INTEGRATIONS: IntegrationOption[] = [
 		name: "Slack",
 		group: "Applications",
 		description:
-			"Sign in with Slack. Nooly connects you to the workspace and you can share a ticket into a channel you already belong to.",
+			"Sign in with Slack so you can share a ticket into a channel you already belong to.",
 		loginUrl: "/api/slack/connect?next=%2Fintegrations%3Fapp%3Dslack",
 	},
 	{

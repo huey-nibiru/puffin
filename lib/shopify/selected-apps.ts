@@ -1,6 +1,7 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { shopifySelectedApps } from "@/db/schema";
+import { currentWorkspaceId } from "@/lib/workspace";
 import { isDefaultShopifyStoreApp, type ShopifyStoreApp } from "./store-app";
 
 export async function listSelectedShopifyApps(): Promise<ShopifyStoreApp[]> {
@@ -32,15 +33,23 @@ export async function setSelectedShopifyApp(
 	picked: boolean,
 	userId: string,
 ): Promise<void> {
+	const workspaceId = currentWorkspaceId();
+	if (!workspaceId) return;
 	if (!picked) {
 		await db
 			.delete(shopifySelectedApps)
-			.where(eq(shopifySelectedApps.appId, app.id));
+			.where(
+				and(
+					eq(shopifySelectedApps.workspaceId, workspaceId),
+					eq(shopifySelectedApps.appId, app.id),
+				),
+			);
 		return;
 	}
 	await db
 		.insert(shopifySelectedApps)
 		.values({
+			workspaceId,
 			appId: app.id,
 			handle: app.handle,
 			title: app.title,
@@ -49,7 +58,7 @@ export async function setSelectedShopifyApp(
 			selectedAt: new Date(),
 		})
 		.onConflictDoUpdate({
-			target: shopifySelectedApps.appId,
+			target: [shopifySelectedApps.workspaceId, shopifySelectedApps.appId],
 			set: {
 				handle: app.handle,
 				title: app.title,

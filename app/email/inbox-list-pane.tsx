@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+	useEffect,
+	useRef,
+	useState,
+	type CSSProperties,
+	type KeyboardEvent as ReactKeyboardEvent,
+	type PointerEvent as ReactPointerEvent,
+	type ReactNode,
+} from "react";
 
-const WIDTH_KEY = "nooly-email-list-width";
-const COLLAPSED_KEY = "nooly-email-list-collapsed";
+const WIDTH_KEY = "puffin-email-list-width";
+const COLLAPSED_KEY = "puffin-email-list-collapsed";
 
 /** Dragging narrower than the labeled minimum snaps to this rail. */
 const COLLAPSED_WIDTH = 16;
@@ -88,14 +96,16 @@ export function InboxListPane({
 
 	function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
 		if (!dragRef.current) return;
-		const raw = dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
+		const raw =
+			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
 		const next = Math.min(MAX_WIDTH, Math.max(COLLAPSED_WIDTH, raw));
 		setDragWidth(next);
 	}
 
 	function finishResize(event: ReactPointerEvent<HTMLDivElement>) {
 		if (!dragRef.current) return;
-		const raw = dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
+		const raw =
+			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
 		const next = Math.min(MAX_WIDTH, Math.max(COLLAPSED_WIDTH, raw));
 		dragRef.current = null;
 		setDragging(false);

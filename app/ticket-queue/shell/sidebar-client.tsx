@@ -16,6 +16,7 @@ import { CloseIcon, MenuIcon, SearchIcon } from "../_shared/icons";
 import type { QueueView, TicketAssignee } from "../_shared/queue-types";
 import { SidebarViews, type BuiltinViewCounts } from "./sidebar-views";
 import { ThemeToggle } from "./theme-toggle";
+import { switchWorkspace } from "./switch-workspace";
 import {
 	INTEGRATIONS,
 	type IntegrationGroup,
@@ -26,19 +27,19 @@ export function MobileMenuButton({ className }: { className?: string }) {
 		<button
 			type="button"
 			aria-label="Open menu"
-			onClick={() => window.dispatchEvent(new Event("nooly:open-sidebar"))}
+			onClick={() => window.dispatchEvent(new Event("puffin:open-sidebar"))}
 			className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-foreground transition-colors hover:bg-zinc-100 lg:hidden ${className ?? ""}`}>
 			<MenuIcon className="h-4 w-4" />
 		</button>
 	);
 }
 
-const SIDEBAR_COLLAPSED_KEY = "nooly-sidebar-collapsed";
-const SIDEBAR_WIDTH_KEY = "nooly-sidebar-width";
-const STORE_OPEN_KEY = "nooly-store-open";
-const APPS_OPEN_KEY = "nooly-integration-apps-open";
-const CHANNELS_OPEN_KEY = "nooly-sales-channels-open";
-const ORDER_UPDATES_OPEN_KEY = "nooly-order-updates-open";
+const SIDEBAR_COLLAPSED_KEY = "puffin-sidebar-collapsed";
+const SIDEBAR_WIDTH_KEY = "puffin-sidebar-width";
+const STORE_OPEN_KEY = "puffin-store-open";
+const APPS_OPEN_KEY = "puffin-integration-apps-open";
+const CHANNELS_OPEN_KEY = "puffin-sales-channels-open";
+const ORDER_UPDATES_OPEN_KEY = "puffin-order-updates-open";
 
 /** Workspace icon rail. Always visible; collapsing hides the channel column. */
 const RAIL_WIDTH = 64;
@@ -57,7 +58,8 @@ function railSectionFor(view: SidebarView | null): RailSection {
 	if (view === "customers" || view === "products" || view === "create-order") {
 		return "store";
 	}
-	if (view === "settings" || view === "docs" || view === "briefing") return "more";
+	if (view === "settings" || view === "docs" || view === "briefing")
+		return "more";
 	return "home";
 }
 
@@ -353,6 +355,8 @@ type SidebarProps = {
 	viewCounts?: BuiltinViewCounts;
 	assignees?: TicketAssignee[];
 	assigneeCounts?: Record<string, number>;
+	workspaces?: { id: string; name: string }[];
+	activeWorkspaceId?: string | null;
 };
 
 function TicketSearchFallback({ collapsed }: { collapsed: boolean }) {
@@ -428,9 +432,15 @@ function TicketSearch({
 		return (
 			<button
 				type="button"
-				title={query ? `Search tickets and mail (${query})` : "Search tickets and mail"}
+				title={
+					query
+						? `Search tickets and mail (${query})`
+						: "Search tickets and mail"
+				}
 				aria-label={
-					query ? `Search tickets and mail, ${query}` : "Search tickets and mail"
+					query
+						? `Search tickets and mail, ${query}`
+						: "Search tickets and mail"
 				}
 				onClick={() => {
 					onExpand();
@@ -504,7 +514,10 @@ export function SidebarClient({
 	viewCounts,
 	assignees = [],
 	assigneeCounts = {},
+	workspaces = [],
+	activeWorkspaceId = null,
 }: SidebarProps) {
+	const router = useRouter();
 	const [collapsed, setCollapsed] = useState(false);
 	const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
 	const [dragWidth, setDragWidth] = useState<number | null>(null);
@@ -558,8 +571,8 @@ export function SidebarClient({
 		function onOpen() {
 			setMobileOpen(true);
 		}
-		window.addEventListener("nooly:open-sidebar", onOpen);
-		return () => window.removeEventListener("nooly:open-sidebar", onOpen);
+		window.addEventListener("puffin:open-sidebar", onOpen);
+		return () => window.removeEventListener("puffin:open-sidebar", onOpen);
 	}, []);
 
 	useEffect(() => {
@@ -811,9 +824,27 @@ export function SidebarClient({
 						compact ? "hidden" : "flex flex-1"
 					}`}>
 					<div className="flex h-12 items-center gap-1 px-3">
-						<span className="min-w-0 flex-1 truncate text-[15px] font-bold text-foreground">
-							Nooly
-						</span>
+						{workspaces.length > 1 ? (
+							<select
+								aria-label="Workspace"
+								className="min-w-0 flex-1 truncate bg-transparent text-[15px] font-bold text-foreground"
+								value={activeWorkspaceId ?? ""}
+								onChange={(event) => {
+									void switchWorkspace(event.target.value).then(() =>
+										router.refresh(),
+									);
+								}}>
+								{workspaces.map((workspace) => (
+									<option key={workspace.id} value={workspace.id}>
+										{workspace.name}
+									</option>
+								))}
+							</select>
+						) : (
+							<span className="min-w-0 flex-1 truncate text-[15px] font-bold text-foreground">
+								{workspaces[0]?.name ?? "Support"}
+							</span>
+						)}
 						<button
 							type="button"
 							onClick={toggleCollapsed}

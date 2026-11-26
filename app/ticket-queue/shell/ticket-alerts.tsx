@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation";
 import type { TicketAlertSnapshot } from "../_shared/queue-types";
 
 const POLL_MS = 4_000;
-const LAST_READ_KEY_PREFIX = "nooly-ticket-last-read:";
+const LAST_READ_KEY_PREFIX = "puffin-ticket-last-read:";
 const ALERT_SRC = "/new-ticket-alert.mp3";
 
 type TicketAlertsContextValue = {
@@ -25,7 +25,9 @@ type TicketAlertsContextValue = {
 	releaseUnreadSuppress: (ticketId: string) => void;
 };
 
-const TicketAlertsContext = createContext<TicketAlertsContextValue | null>(null);
+const TicketAlertsContext = createContext<TicketAlertsContextValue | null>(
+	null,
+);
 
 const EMPTY_ALERTS: TicketAlertsContextValue = {
 	unreadCount: 0,
@@ -246,7 +248,8 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 				inboundAtRef.current.set(ticket.id, ticket.latestInboundAt);
 
 				if (!(ticket.id in lastRead)) {
-					lastRead[ticket.id] = ticket.latestInboundAt ?? new Date().toISOString();
+					lastRead[ticket.id] =
+						ticket.latestInboundAt ?? new Date().toISOString();
 					lastReadChanged = true;
 				}
 
@@ -289,7 +292,10 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 
 		function onInbound(event: Event) {
 			const detail = (
-				event as CustomEvent<{ ticketId?: string; latestInboundAt?: string | null }>
+				event as CustomEvent<{
+					ticketId?: string;
+					latestInboundAt?: string | null;
+				}>
 			).detail;
 			if (!detail?.ticketId) return;
 
@@ -325,12 +331,12 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 			if (timer !== undefined) window.clearTimeout(timer);
 			void poll();
 		}
-		window.addEventListener("nooly:inbound-message", onInbound);
+		window.addEventListener("puffin:inbound-message", onInbound);
 		document.addEventListener("visibilitychange", onVisible);
 		return () => {
 			cancelled = true;
 			if (timer !== undefined) window.clearTimeout(timer);
-			window.removeEventListener("nooly:inbound-message", onInbound);
+			window.removeEventListener("puffin:inbound-message", onInbound);
 			document.removeEventListener("visibilitychange", onVisible);
 		};
 	}, [loadLastRead, persistLastRead, playAlert, refreshQueue]);
@@ -344,7 +350,13 @@ export function TicketAlertsProvider({ children }: { children: ReactNode }) {
 			markTicketUnread,
 			releaseUnreadSuppress,
 		}),
-		[unreadIds.length, unreadSet, markTicketRead, markTicketUnread, releaseUnreadSuppress],
+		[
+			unreadIds.length,
+			unreadSet,
+			markTicketRead,
+			markTicketUnread,
+			releaseUnreadSuppress,
+		],
 	);
 
 	return (

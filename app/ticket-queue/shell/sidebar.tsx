@@ -3,6 +3,8 @@ import {
 	getQueueStaff,
 	getSidebarViewCounts,
 } from "../queue/queries";
+import { auth } from "@/lib/auth";
+import { membershipsForUser } from "@/lib/workspace";
 import { SidebarClient, type SidebarView } from "./sidebar-client";
 
 export { MobileMenuButton } from "./sidebar-client";
@@ -16,10 +18,12 @@ export async function Sidebar({
 	activeView = "open",
 	activeSavedViewId = null,
 }: SidebarProps) {
-	const [viewCounts, staff, assigneeCounts] = await Promise.all([
+	const session = await auth();
+	const [viewCounts, staff, assigneeCounts, workspaces] = await Promise.all([
 		getSidebarViewCounts(),
 		getQueueStaff(),
 		getAssigneeTicketCounts(),
+		session?.user?.id ? membershipsForUser(session.user.id) : Promise.resolve([]),
 	]);
 	return (
 		<SidebarClient
@@ -29,6 +33,11 @@ export async function Sidebar({
 			viewCounts={viewCounts}
 			assignees={staff.assignableUsers}
 			assigneeCounts={assigneeCounts}
+			workspaces={workspaces.map((workspace) => ({
+				id: workspace.workspaceId,
+				name: workspace.name,
+			}))}
+			activeWorkspaceId={session?.activeWorkspaceId ?? null}
 		/>
 	);
 }

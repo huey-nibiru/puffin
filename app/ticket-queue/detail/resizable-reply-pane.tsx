@@ -16,7 +16,7 @@ const MIN_REPLY_HEIGHT_MOBILE = 140;
 const MIN_THREAD_HEIGHT = 220;
 const DEFAULT_REPLY_HEIGHT = 300;
 const DEFAULT_REPLY_HEIGHT_MOBILE = 180;
-const REPLY_HEIGHT_KEY = "nooly-reply-pane-height";
+const REPLY_HEIGHT_KEY = "puffin-reply-pane-height";
 const MOBILE_BREAKPOINT = 1024;
 
 function isMobileViewport() {
@@ -28,7 +28,9 @@ function minReplyHeight() {
 }
 
 function defaultReplyHeight() {
-	return isMobileViewport() ? DEFAULT_REPLY_HEIGHT_MOBILE : DEFAULT_REPLY_HEIGHT;
+	return isMobileViewport()
+		? DEFAULT_REPLY_HEIGHT_MOBILE
+		: DEFAULT_REPLY_HEIGHT;
 }
 
 function clampReplyHeight(height: number, parent: HTMLElement | null) {
@@ -47,7 +49,10 @@ export function ResizableReplyPane({ children }: { children: ReactNode }) {
 	const [dragging, setDragging] = useState(false);
 
 	const applyHeight = useCallback((next: number) => {
-		const clamped = clampReplyHeight(next, rootRef.current?.parentElement ?? null);
+		const clamped = clampReplyHeight(
+			next,
+			rootRef.current?.parentElement ?? null,
+		);
 		heightRef.current = clamped;
 		setHeight(clamped);
 		return clamped;
@@ -61,7 +66,9 @@ export function ResizableReplyPane({ children }: { children: ReactNode }) {
 			// Ignore storage access errors (private browsing, etc).
 		}
 		const initial =
-			Number.isFinite(stored) && stored >= minReplyHeight() ? stored : defaultReplyHeight();
+			Number.isFinite(stored) && stored >= minReplyHeight()
+				? stored
+				: defaultReplyHeight();
 		applyHeight(initial);
 	}, [applyHeight]);
 

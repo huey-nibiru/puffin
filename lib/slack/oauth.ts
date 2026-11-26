@@ -4,7 +4,12 @@ import { db } from "@/db";
 import { slackInstallations, users } from "@/db/schema";
 import { integrationEnvValue } from "@/lib/integration-env";
 
-const USER_SCOPES = ["channels:read", "groups:read", "chat:write", "users:read"];
+const USER_SCOPES = [
+	"channels:read",
+	"groups:read",
+	"chat:write",
+	"users:read",
+];
 /** Requested only until the workspace has a bot token, so the app is installed once. */
 const BOT_SCOPES = [
 	"chat:write",
@@ -110,7 +115,10 @@ export async function completeSlackOAuth(options: {
 	});
 	const payload = (await response.json()) as SlackOAuthResponse;
 	if (!response.ok || !payload.ok) {
-		console.error("[slack oauth] exchange failed:", payload.error ?? response.status);
+		console.error(
+			"[slack oauth] exchange failed:",
+			payload.error ?? response.status,
+		);
 		throw new Error("exchange_failed");
 	}
 
@@ -233,8 +241,12 @@ export function safeNextPath(value: string | null): string {
 	return value;
 }
 
-export function slackResultUrl(nextPath: string, status: string, reason?: string): string {
-	const url = new URL(safeNextPath(nextPath), "http://nooly.local");
+export function slackResultUrl(
+	nextPath: string,
+	status: string,
+	reason?: string,
+): string {
+	const url = new URL(safeNextPath(nextPath), "http://puffin.local");
 	url.searchParams.set("slack", status);
 	if (reason) url.searchParams.set("reason", reason);
 	return `${url.pathname}${url.search}`;
@@ -247,17 +259,22 @@ function createSlackState(userId: string, next: string): string {
 		exp: Date.now() + STATE_TTL_MS,
 	};
 	const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-	const sig = createHmac("sha256", stateSecret()).update(body).digest("base64url");
+	const sig = createHmac("sha256", stateSecret())
+		.update(body)
+		.digest("base64url");
 	return `${body}.${sig}`;
 }
 
 function readSlackState(state: string): StatePayload | null {
 	const [body, sig] = state.split(".");
 	if (!body || !sig) return null;
-	const expected = createHmac("sha256", stateSecret()).update(body).digest("base64url");
+	const expected = createHmac("sha256", stateSecret())
+		.update(body)
+		.digest("base64url");
 	const left = Buffer.from(sig);
 	const right = Buffer.from(expected);
-	if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
+	if (left.length !== right.length || !timingSafeEqual(left, right))
+		return null;
 	try {
 		const payload = JSON.parse(
 			Buffer.from(body, "base64url").toString("utf8"),
@@ -270,13 +287,15 @@ function readSlackState(state: string): StatePayload | null {
 }
 
 function stateSecret(): string {
-	const secret = process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim();
+	const secret =
+		process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim();
 	if (!secret) throw new Error("missing_config");
 	return secret;
 }
 
 function appOrigin(request: Request): string {
-	const envUrl = process.env.AUTH_URL?.trim() || process.env.NEXTAUTH_URL?.trim();
+	const envUrl =
+		process.env.AUTH_URL?.trim() || process.env.NEXTAUTH_URL?.trim();
 	if (envUrl) return envUrl.replace(/\/$/, "");
 	const url = new URL(request.url);
 	const forwardedHost = request.headers.get("x-forwarded-host");

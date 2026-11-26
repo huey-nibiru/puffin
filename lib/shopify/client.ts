@@ -1,74 +1,29 @@
+import { unscopedQuery } from "@/db";
+import { currentWorkspaceId } from "@/lib/workspace";
+
 const SHOPIFY_API_VERSION = "2026-07";
 
-const shopDomain = process.env.SHOPIFY_SHOP_DOMAIN; // e.g. "drinknooly.myshopify.com"
-const clientId = process.env.SHOPIFY_CLIENT_ID;
-const clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
+type TokenRow = {
+	id: string;
+	shopify_shop_domain: string | null;
+	shopify_access_token: string | null;
+	shopify_refresh_token: string | null;
+	shopify_token_expires_at: Date | string | null;
+};
 
-if (!shopDomain || !clientId || !clientSecret) {
-	throw new Error(
-		"SHOPIFY_SHOP_DOMAIN, SHOPIFY_CLIENT_ID, and SHOPIFY_CLIENT_SECRET must all be set to use the Shopify client",
-	);
-}
-
-export function getShopifyShopDomain(): string {
-	return shopDomain!;
-}
-
-const tokenEndpoint = `https://${shopDomain}/admin/oauth/access_token`;
-const graphqlEndpoint = `https://${shopDomain}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`;
-
-interface CachedToken {
+type CachedToken = {
 	accessToken: string;
-	expiresAt: number; // epoch ms
-}
+	expiresAt: number;
+};
 
-// Module-level cache. Persists across warm invocations on Vercel Fluid
-// compute within the same process, so most requests skip the token fetch
-// entirely. On a cold start this is just null and gets refetched once —
-// no external store needed for a single-process cron job like this.
-let cachedToken: CachedToken | null = null;
+const tokenCache = new Map<string, CachedToken>();
 
-// Dev Dashboard apps (anything created after Jan 1, 2026) use the OAuth
-// client credentials grant instead of a static shpat_ token. Tokens expire
-// after 24h (86399s) — this fetches a fresh one and refreshes automatically
-// a minute before expiry, rather than requiring a human to paste a new
-// token into .env periodically.
-async function getAccessToken(forceRefresh = false): Promise<string> {
-	const now = Date.now();
-
-	if (!forceRefresh && cachedToken && cachedToken.expiresAt - now > 60_000) {
-		return cachedToken.accessToken;
+export async function getShopifyShopDomain(): Promise<string> {
+	const row = await tokenRow();
+	if (!row.shopify_shop_domain) {
+		throw new Error("This workspace has no Shopify store connected");
 	}
-
-	const res = await fetch(tokenEndpoint, {
-		method: "POST",
-		headers: { "Content-Type": "application/x-www-form-urlencoded" },
-		body: new URLSearchParams({
-			grant_type: "client_credentials",
-			client_id: clientId!,
-			client_secret: clientSecret!,
-		}),
-	});
-
-	if (!res.ok) {
-		const body = await res.text();
-		throw new Error(
-			`Failed to obtain Shopify access token (${res.status}): ${body}`,
-		);
-	}
-
-	const json = (await res.json()) as {
-		access_token: string;
-		scope: string;
-		expires_in: number;
-	};
-
-	cachedToken = {
-		accessToken: json.access_token,
-		expiresAt: now + json.expires_in * 1000,
-	};
-
-	return cachedToken.accessToken;
+	return row.shopify_shop_domain;
 }
 
 interface GraphQLResponse<T> {
@@ -76,10 +31,7 @@ interface GraphQLResponse<T> {
 	errors?: Array<{ message: string }>;
 	extensions?: {
 		cost?: {
-			requestedQueryCost: number;
-			actualQueryCost: number;
 			throttleStatus: {
-				maximumAvailable: number;
 				currentlyAvailable: number;
 				restoreRate: number;
 			};
@@ -88,30 +40,35 @@ interface GraphQLResponse<T> {
 }
 
 /**
- * Executes a GraphQL Admin API request, retrying on throttling and on an
- * expired/rejected token (a 401 forces one token refresh + retry, in case
- * the cached token was revoked or clock drift put us past its actual
- * expiry despite the 60s buffer).
+ * Admin GraphQL for the active workspace. The shop and token come from that
+ * workspace, not from process env.
  */
-export async function shopifyGraphQL<T = any>(
+export async function shopifyGraphQL<T = unknown>(
 	query: string,
 	variables?: Record<string, unknown>,
 	retriesLeft = 5,
 ): Promise<T> {
-	const accessToken = await getAccessToken();
+	const row = await tokenRow();
+	const domain = row.shopify_shop_domain;
+	if (!domain) throw new Error("This workspace has no Shopify store connected");
+	const accessToken = await accessTokenFor(row);
 
-	const res = await fetch(graphqlEndpoint, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			"X-Shopify-Access-Token": accessToken,
+	const res = await fetch(
+		`https://${domain}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`,
+		{
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"X-Shopify-Access-Token": accessToken,
+			},
+			body: JSON.stringify({ query, variables }),
+			signal: AbortSignal.timeout(12_000),
 		},
-		body: JSON.stringify({ query, variables }),
-		signal: AbortSignal.timeout(12_000),
-	});
+	);
 
 	if (res.status === 401 && retriesLeft > 0) {
-		await getAccessToken(true); // force a fresh token
+		tokenCache.delete(row.id);
+		await accessTokenFor(row, true);
 		return shopifyGraphQL<T>(query, variables, retriesLeft - 1);
 	}
 
@@ -128,8 +85,8 @@ export async function shopifyGraphQL<T = any>(
 	const json = (await res.json()) as GraphQLResponse<T>;
 
 	if (json.errors?.length) {
-		const throttled = json.errors.some((e) =>
-			e.message.toLowerCase().includes("throttled"),
+		const throttled = json.errors.some((error) =>
+			error.message.toLowerCase().includes("throttled"),
 		);
 		if (throttled && retriesLeft > 0) {
 			const throttle = json.extensions?.cost?.throttleStatus;
@@ -141,7 +98,7 @@ export async function shopifyGraphQL<T = any>(
 			return shopifyGraphQL<T>(query, variables, retriesLeft - 1);
 		}
 		throw new Error(
-			`Shopify GraphQL errors: ${json.errors.map((e) => e.message).join("; ")}`,
+			`Shopify GraphQL errors: ${json.errors.map((error) => error.message).join("; ")}`,
 		);
 	}
 
@@ -150,6 +107,137 @@ export async function shopifyGraphQL<T = any>(
 	}
 
 	return json.data;
+}
+
+async function tokenRow(): Promise<TokenRow> {
+	const workspaceId = currentWorkspaceId();
+	if (!workspaceId) throw new Error("No workspace is active for Shopify");
+	const rows = await unscopedQuery<TokenRow>(
+		`SELECT id, shopify_shop_domain, shopify_access_token, shopify_refresh_token, shopify_token_expires_at
+		 FROM workspaces WHERE id = $1 LIMIT 1`,
+		[workspaceId],
+	);
+	const row = rows[0];
+	if (!row) throw new Error("Workspace not found");
+	return row;
+}
+
+async function accessTokenFor(row: TokenRow, force = false): Promise<string> {
+	const cached = tokenCache.get(row.id);
+	const now = Date.now();
+	if (!force && cached && cached.expiresAt - now > 60_000) return cached.accessToken;
+
+	const expiresAt = row.shopify_token_expires_at
+		? new Date(row.shopify_token_expires_at).getTime()
+		: null;
+	if (
+		!force &&
+		row.shopify_access_token &&
+		(expiresAt == null || expiresAt - now > 60_000)
+	) {
+		tokenCache.set(row.id, {
+			accessToken: row.shopify_access_token,
+			expiresAt: expiresAt ?? now + 60 * 60 * 1000,
+		});
+		return row.shopify_access_token;
+	}
+
+	if (row.shopify_refresh_token && row.shopify_shop_domain) {
+		const refreshed = await refreshOfflineToken(
+			row.shopify_shop_domain,
+			row.shopify_refresh_token,
+		);
+		await storeToken(row.id, refreshed);
+		tokenCache.set(row.id, refreshed);
+		return refreshed.accessToken;
+	}
+
+	if (row.shopify_shop_domain) {
+		const minted = await clientCredentialsToken(row.shopify_shop_domain);
+		tokenCache.set(row.id, minted);
+		return minted.accessToken;
+	}
+
+	throw new Error("This workspace has no Shopify credentials");
+}
+
+async function refreshOfflineToken(
+	shop: string,
+	refreshToken: string,
+): Promise<CachedToken & { refreshToken: string }> {
+	const body = await tokenRequest(shop, {
+		client_id: requiredEnv("SHOPIFY_CLIENT_ID"),
+		client_secret: requiredEnv("SHOPIFY_CLIENT_SECRET"),
+		grant_type: "refresh_token",
+		refresh_token: refreshToken,
+	});
+	return {
+		accessToken: body.access_token,
+		refreshToken: body.refresh_token ?? refreshToken,
+		expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000,
+	};
+}
+
+/** Dev Dashboard client-credentials grant for a store that installed this app. */
+async function clientCredentialsToken(shop: string): Promise<CachedToken> {
+	const body = await tokenRequest(shop, {
+		grant_type: "client_credentials",
+		client_id: requiredEnv("SHOPIFY_CLIENT_ID"),
+		client_secret: requiredEnv("SHOPIFY_CLIENT_SECRET"),
+	});
+	return {
+		accessToken: body.access_token,
+		expiresAt: Date.now() + body.expires_in * 1000,
+	};
+}
+
+async function storeToken(
+	workspaceId: string,
+	token: CachedToken & { refreshToken?: string },
+): Promise<void> {
+	await unscopedQuery(
+		`UPDATE workspaces
+		 SET shopify_access_token = $2,
+		     shopify_refresh_token = COALESCE($3, shopify_refresh_token),
+		     shopify_token_expires_at = $4,
+		     updated_at = now()
+		 WHERE id = $1`,
+		[
+			workspaceId,
+			token.accessToken,
+			token.refreshToken ?? null,
+			new Date(token.expiresAt).toISOString(),
+		],
+	);
+}
+
+type TokenResponse = {
+	access_token: string;
+	refresh_token?: string;
+	expires_in: number;
+	scope?: string;
+};
+
+export async function tokenRequest(
+	shop: string,
+	params: Record<string, string>,
+): Promise<TokenResponse> {
+	const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+		method: "POST",
+		headers: { "Content-Type": "application/x-www-form-urlencoded" },
+		body: new URLSearchParams(params),
+	});
+	if (!res.ok) {
+		const body = await res.text();
+		throw new Error(`Shopify token request failed (${res.status}): ${body}`);
+	}
+	return (await res.json()) as TokenResponse;
+}
+
+function requiredEnv(name: string): string {
+	const value = process.env[name]?.trim();
+	if (!value) throw new Error(`${name} is not set`);
+	return value;
 }
 
 function sleep(ms: number) {

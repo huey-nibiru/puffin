@@ -7,6 +7,7 @@ declare module "next-auth" {
 		user: DefaultSession["user"] & { id: string };
 		role: "admin" | "agent" | null;
 		hasAccess: boolean;
+		activeWorkspaceId: string | null;
 	}
 }
 
@@ -14,5 +15,6 @@ declare module "next-auth/jwt" {
 	interface JWT {
 		role: "admin" | "agent" | null;
 		hasAccess: boolean;
+		activeWorkspaceId: string | null;
 	}
 }

@@ -5,10 +5,7 @@ import { useRouter } from "next/navigation";
 import { Ban, Check, Loader2, TriangleAlert } from "lucide-react";
 import { cn } from "../_shared/cn";
 import { formatCurrency } from "../_shared/format";
-import {
-	orderDiscountLabel,
-	parseMoneyAmount,
-} from "../_shared/shopify-order";
+import { orderDiscountLabel, parseMoneyAmount } from "../_shared/shopify-order";
 import { confirmedActionError } from "../_shared/action-types";
 import { confirmTicketAction } from "../actions/select-action";
 import { useShopifyOrder } from "./use-shopify-order";
@@ -65,13 +62,13 @@ export function CancelOrderCard({
 				const orderName =
 					result && typeof result.cancelledOrderName === "string"
 						? result.cancelledOrderName
-						: order?.name ?? "the order";
+						: (order?.name ?? "the order");
 				setStatusMessage(
 					result && result.alreadyCancelled === true
 						? `${orderName} was already cancelled in Shopify.`
 						: `${orderName} cancelled and refunded.`,
 				);
-				window.dispatchEvent(new Event("nooly:focus-reply"));
+				window.dispatchEvent(new Event("puffin:focus-reply"));
 				router.refresh();
 			} catch (err) {
 				setStatus("error");

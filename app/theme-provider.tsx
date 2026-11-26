@@ -9,7 +9,7 @@ import {
 	type ReactNode,
 } from "react";
 
-export const THEME_STORAGE_KEY = "nooly-theme";
+export const THEME_STORAGE_KEY = "puffin-theme";
 
 export type Theme = "light" | "dark";
 

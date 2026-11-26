@@ -1,9 +1,9 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { auditLog, users, type User } from "@/db/schema";
+import { auditLog, memberships, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
 
 export type InviteState = {
@@ -26,23 +26,17 @@ function isValidEmail(email: string): boolean {
 	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-async function requireAdmin(): Promise<Pick<User, "id">> {
+async function requireAdmin(): Promise<{ id: string; workspaceId: string }> {
 	const session = await auth();
 	if (!session?.hasAccess || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 
-	const [user] = await db
-		.select({ id: users.id, role: users.role })
-		.from(users)
-		.where(eq(users.id, session.user.id))
-		.limit(1);
-
-	if (!user || user.role !== "admin") {
+	if (session.role !== "admin" || !session.activeWorkspaceId) {
 		throw new Error("Unauthorized");
 	}
 
-	return user;
+	return { id: session.user.id, workspaceId: session.activeWorkspaceId };
 }
 
 export async function inviteUser(
@@ -58,37 +52,30 @@ export async function inviteUser(
 
 	const now = new Date();
 	const [existing] = await db
-		.select({ id: users.id, status: users.status })
+		.select({ id: users.id })
 		.from(users)
 		.where(eq(users.email, email))
 		.limit(1);
 
 	if (existing) {
-		if (existing.status !== "revoked") {
+		const [membership] = await db
+			.select({ status: memberships.status })
+			.from(memberships)
+			.where(
+				and(
+					eq(memberships.workspaceId, admin.workspaceId),
+					eq(memberships.userId, existing.id),
+				),
+			)
+			.limit(1);
+		if (membership && membership.status !== "revoked") {
 			return { error: "This email is already on the team." };
 		}
-
-		await db
-			.update(users)
-			.set({
-				status: "invited",
-				invitedBy: admin.id,
-				invitedAt: now,
-				updatedAt: now,
-			})
-			.where(eq(users.id, existing.id));
-
-		await db.insert(auditLog).values({
-			entityType: "user",
-			entityId: existing.id,
-			event: "user.invited",
-			actorType: "user",
-			actorId: admin.id,
-			metadata: { email, reinvited: true },
-		});
-
+		await upsertMembership(admin.workspaceId, existing.id, admin.id, now);
 		revalidatePath("/settings");
-		return { success: `Re-invited ${email}.` };
+		return {
+			success: membership ? `Re-invited ${email}.` : `Invite sent to ${email}.`,
+		};
 	}
 
 	const [created] = await db
@@ -105,6 +92,8 @@ export async function inviteUser(
 	if (!created) {
 		return { error: "Couldn't create the invite." };
 	}
+
+	await upsertMembership(admin.workspaceId, created.id, admin.id, now);
 
 	await db.insert(auditLog).values({
 		entityType: "user",
@@ -141,6 +130,15 @@ export async function updateAgentStatus(userId: string, status: string) {
 
 	const now = new Date();
 	await db
+		.update(memberships)
+		.set({ status, updatedAt: now })
+		.where(
+			and(
+				eq(memberships.workspaceId, admin.workspaceId),
+				eq(memberships.userId, userId),
+			),
+		);
+	await db
 		.update(users)
 		.set({ status, updatedAt: now })
 		.where(eq(users.id, userId));
@@ -155,4 +153,26 @@ export async function updateAgentStatus(userId: string, status: string) {
 	});
 
 	revalidatePath("/settings");
+}
+
+async function upsertMembership(
+	workspaceId: string,
+	userId: string,
+	invitedBy: string,
+	now: Date,
+) {
+	await db
+		.insert(memberships)
+		.values({
+			workspaceId,
+			userId,
+			role: "agent",
+			status: "invited",
+			invitedBy,
+			invitedAt: now,
+		})
+		.onConflictDoUpdate({
+			target: [memberships.workspaceId, memberships.userId],
+			set: { status: "invited", invitedBy, invitedAt: now, updatedAt: now },
+		});
 }

@@ -5,6 +5,7 @@ import { TicketMobileProvider } from "../shell/ticket-mobile";
 import { canEditTicket } from "../_shared/can-edit-ticket";
 import { getQueueStaff, getThreadRich, getTicketDetail, getTicketThread } from "./queries";
 import { auth } from "@/lib/auth";
+import { currentBrand } from "@/lib/workspace";
 import type { QueueSort, QueueView } from "../_shared/queue-types";
 import {
 	appendTicketViewQuery,
@@ -202,6 +203,7 @@ async function SelectedTicketPanes({
 				shopifyCustomerEmail={ticket.shopifyCustomerEmail}
 				recentOrders={ticket.customerProfile.recentOrders}
 				backHref={queueHref(view, sort, search, viewQuery)}
+				storeName={currentBrand()?.supportFromName ?? "Support"}
 			/>
 			<Suspense fallback={<DetailPanelFallback />}>
 				<TicketShopifyDetail ticketId={ticketId} canEdit={canEditContents} />

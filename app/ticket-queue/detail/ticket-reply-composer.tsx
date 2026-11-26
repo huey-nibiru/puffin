@@ -43,6 +43,7 @@ type TicketReplyComposerProps = {
 	customerEmail: string;
 	replyDraft: string | null;
 	mode?: ComposerMode;
+	storeName?: string;
 };
 
 type ComposerFile = {
@@ -53,40 +54,42 @@ type ComposerFile = {
 
 const CHANNELS = ["Email"] as const;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
-const SIGN_OFF = "Best,\nNooly Support";
 
-const MACROS = [
-	{
-		name: "Order tracking",
-		tags: ["wismo", "shipping"],
-		body: "Hi {{name}},\n\nYour order is on the way. You can track it here, and it should arrive within the delivery window shown on the tracking page.\n\nLet me know if you need anything else.\n\nBest,\nNooly Support\n",
-	},
-	{
-		name: "Refund issued",
-		tags: ["refund"],
-		body: "Hi {{name}},\n\nI've issued your refund. It should show back on the original payment method within 5–10 business days.\n\nThanks for your patience — we're here if you have any other questions.\n\nBest,\nNooly Support\n",
-	},
-	{
-		name: "Damaged item",
-		tags: ["damage", "replacement"],
-		body: "Hi {{name}},\n\nI'm sorry your order arrived damaged. I've gone ahead and arranged a replacement for you at no extra cost.\n\nYou'll get a confirmation email shortly with the new shipping details.\n\nBest,\nNooly Support\n",
-	},
-	{
-		name: "Cancel order",
-		tags: ["cancel", "refund"],
-		body: "Hi {{name}},\n\nI've cancelled your order and issued a refund to the original payment method. It should show back within 5–10 business days.\n\nThanks for your patience — we're here if you have any other questions.\n\nBest,\nNooly Support\n",
-	},
-	{
-		name: "Escalate to Management",
-		tags: ["escalate", "management"],
-		body: "Hi {{name}},\n\nI've shared this with our management team, and they'll follow up with you shortly.\n\nBest,\nNooly Support\n",
-	},
-	{
-		name: "Generic greeting",
-		tags: ["greeting"],
-		body: "Hi {{name}},\n\nThanks for reaching out to Nooly support — happy to help.\n\nBest,\nNooly Support\n",
-	},
-];
+function macrosFor(storeName: string) {
+	const sign = `Best,\n${storeName}`;
+	return [
+		{
+			name: "Order tracking",
+			tags: ["wismo", "shipping"],
+			body: `Hi {{name}},\n\nYour order is on the way. You can track it here, and it should arrive within the delivery window shown on the tracking page.\n\nLet me know if you need anything else.\n\n${sign}\n`,
+		},
+		{
+			name: "Refund issued",
+			tags: ["refund"],
+			body: `Hi {{name}},\n\nI've issued your refund. It should show back on the original payment method within 5–10 business days.\n\nThanks for your patience — we're here if you have any other questions.\n\n${sign}\n`,
+		},
+		{
+			name: "Damaged item",
+			tags: ["damage", "replacement"],
+			body: `Hi {{name}},\n\nI'm sorry your order arrived damaged. I've gone ahead and arranged a replacement for you at no extra cost.\n\nYou'll get a confirmation email shortly with the new shipping details.\n\n${sign}\n`,
+		},
+		{
+			name: "Cancel order",
+			tags: ["cancel", "refund"],
+			body: `Hi {{name}},\n\nI've cancelled your order and issued a refund to the original payment method. It should show back within 5–10 business days.\n\nThanks for your patience — we're here if you have any other questions.\n\n${sign}\n`,
+		},
+		{
+			name: "Escalate to Management",
+			tags: ["escalate", "management"],
+			body: `Hi {{name}},\n\nI've shared this with our management team, and they'll follow up with you shortly.\n\n${sign}\n`,
+		},
+		{
+			name: "Generic greeting",
+			tags: ["greeting"],
+			body: `Hi {{name}},\n\nThanks for reaching out to ${storeName} support — happy to help.\n\n${sign}\n`,
+		},
+	];
+}
 
 const SLASH_COMMANDS = [
 	{
@@ -123,7 +126,7 @@ const SLASH_COMMANDS = [
 		trigger: "greeting",
 		label: "Greeting",
 		description: "Warm opening line",
-		body: "Hi there — thanks for reaching out to Nooly support. Happy to help.",
+		body: "Hi there — thanks for reaching out. Happy to help.",
 	},
 ];
 
@@ -141,7 +144,10 @@ export function TicketReplyComposer({
 	customerEmail,
 	replyDraft,
 	mode = "reply",
+	storeName = "Support",
 }: TicketReplyComposerProps) {
+	const macros = useMemo(() => macrosFor(storeName), [storeName]);
+	const signOff = `Best,\n${storeName}`;
 	const router = useRouter();
 	const editorRef = useRef<HTMLDivElement>(null);
 	const savedRange = useRef<Range | null>(null);
@@ -157,20 +163,21 @@ export function TicketReplyComposer({
 	const [isPending, startTransition] = useTransition();
 	const [channelOpen, setChannelOpen] = useState(false);
 	const [channel, setChannel] = useState<(typeof CHANNELS)[number]>("Email");
-	const [recipient, setRecipient] = useState<{ name: string; email: string } | null>(
-		{
-			name: customerName ?? customerEmail,
-			email: customerEmail,
-		},
-	);
+	const [recipient, setRecipient] = useState<{
+		name: string;
+		email: string;
+	} | null>({
+		name: customerName ?? customerEmail,
+		email: customerEmail,
+	});
 	const [recipientDraft, setRecipientDraft] = useState("");
 	const [macroQuery, setMacroQuery] = useState("");
 	const [macrosOpen, setMacrosOpen] = useState(false);
 	const [slashIndex, setSlashIndex] = useState(0);
 	const [slashDismissed, setSlashDismissed] = useState(false);
-	const [activePopover, setActivePopover] = useState<
-		null | "emoji" | "link"
-	>(null);
+	const [activePopover, setActivePopover] = useState<null | "emoji" | "link">(
+		null,
+	);
 	const [linkUrl, setLinkUrl] = useState("https://");
 	const [formats, setFormats] = useState({
 		bold: false,
@@ -205,7 +212,8 @@ export function TicketReplyComposer({
 	}, [ticketId, replyDraft, customerName, customerEmail]);
 
 	useEffect(() => {
-		const next = mode === "remark" ? remarkBodyRef.current : replyBodyRef.current;
+		const next =
+			mode === "remark" ? remarkBodyRef.current : replyBodyRef.current;
 		if (editorRef.current) {
 			editorRef.current.innerText = next;
 		}
@@ -224,7 +232,8 @@ export function TicketReplyComposer({
 		};
 	}, []);
 
-	const firstName = (customerName ?? customerEmail).split(/[\s@]/)[0] || "there";
+	const firstName =
+		(customerName ?? customerEmail).split(/[\s@]/)[0] || "there";
 
 	const slashQuery = useMemo(() => {
 		const match = /(?:^|\n)\/([^\s]*)$/.exec(draft.replace(/\u00a0/g, " "));
@@ -245,14 +254,14 @@ export function TicketReplyComposer({
 
 	const filteredMacros = useMemo(() => {
 		const q = macroQuery.trim().toLowerCase();
-		if (!q) return MACROS;
-		return MACROS.filter(
+		if (!q) return macros;
+		return macros.filter(
 			(macro) =>
 				macro.name.toLowerCase().includes(q) ||
 				macro.tags.some((tag) => tag.includes(q)) ||
 				macro.body.toLowerCase().includes(q),
 		);
-	}, [macroQuery]);
+	}, [macroQuery, macros]);
 
 	useEffect(() => {
 		setSlashIndex(0);
@@ -272,7 +281,8 @@ export function TicketReplyComposer({
 			});
 		}
 		document.addEventListener("selectionchange", onSelectionChange);
-		return () => document.removeEventListener("selectionchange", onSelectionChange);
+		return () =>
+			document.removeEventListener("selectionchange", onSelectionChange);
 	}, []);
 
 	function syncFromEditor() {
@@ -320,7 +330,7 @@ export function TicketReplyComposer({
 
 	function applyTemplate(body: string) {
 		const editor = editorRef.current;
-		const next = withSignOff(body.replaceAll("{{name}}", firstName));
+		const next = withSignOff(body.replaceAll("{{name}}", firstName), signOff);
 		if (editor) {
 			editor.innerHTML = escapeHtml(next).replace(/\n/g, "<br>");
 			editor.focus();
@@ -478,7 +488,8 @@ export function TicketReplyComposer({
 			if (event.key === "ArrowUp") {
 				event.preventDefault();
 				setSlashIndex(
-					(current) => (current - 1 + slashMatches.length) % slashMatches.length,
+					(current) =>
+						(current - 1 + slashMatches.length) % slashMatches.length,
 				);
 				return;
 			}
@@ -555,10 +566,15 @@ export function TicketReplyComposer({
 														setChannelOpen(false);
 													}}
 													className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50">
-													<Mail className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.75} />
+													<Mail
+														className="h-3.5 w-3.5 text-zinc-400"
+														strokeWidth={1.75}
+													/>
 													{option}
 													{channel === option && (
-														<span className="ml-auto text-[11px] text-zinc-400">Selected</span>
+														<span className="ml-auto text-[11px] text-zinc-400">
+															Selected
+														</span>
 													)}
 												</button>
 											))}
@@ -611,45 +627,53 @@ export function TicketReplyComposer({
 				)}
 
 				{!isRemark && (
-				<div className="relative shrink-0 border-b border-zinc-200">
-					<div className="flex items-center gap-2 px-3.5 py-2">
-						<Zap className="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
-						<input
-							value={macroQuery}
-							onChange={(event) => {
-								setMacroQuery(event.target.value);
-								setMacrosOpen(true);
-							}}
-							onFocus={() => setMacrosOpen(true)}
-							onBlur={() => {
-								window.setTimeout(() => setMacrosOpen(false), 150);
-							}}
-							placeholder="Search macros by name, tags or body..."
-							className="w-full bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
-						/>
-					</div>
-					{macrosOpen && (
-						<div className="absolute inset-x-0 top-full z-20 max-h-56 overflow-y-auto border-b border-zinc-200 bg-surface shadow-lg">
-							{filteredMacros.length === 0 ? (
-								<p className="px-3.5 py-3 text-[13px] text-zinc-400">No macros match that search.</p>
-							) : (
-								filteredMacros.map((macro) => (
-									<button
-										key={macro.name}
-										type="button"
-										onMouseDown={(event) => event.preventDefault()}
-										onClick={() => applyTemplate(macro.body)}
-										className="flex w-full cursor-pointer flex-col gap-0.5 px-3.5 py-2.5 text-left hover:bg-zinc-50">
-										<span className="text-[13px] font-medium text-zinc-800">{macro.name}</span>
-										<span className="truncate text-[12px] text-zinc-400">
-											{macro.tags.join(" · ")} · {macro.body.replace(/\s+/g, " ").trim()}
-										</span>
-									</button>
-								))
-							)}
+					<div className="relative shrink-0 border-b border-zinc-200">
+						<div className="flex items-center gap-2 px-3.5 py-2">
+							<Zap
+								className="h-4 w-4 shrink-0 text-zinc-400"
+								strokeWidth={1.75}
+							/>
+							<input
+								value={macroQuery}
+								onChange={(event) => {
+									setMacroQuery(event.target.value);
+									setMacrosOpen(true);
+								}}
+								onFocus={() => setMacrosOpen(true)}
+								onBlur={() => {
+									window.setTimeout(() => setMacrosOpen(false), 150);
+								}}
+								placeholder="Search macros by name, tags or body..."
+								className="w-full bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
+							/>
 						</div>
-					)}
-				</div>
+						{macrosOpen && (
+							<div className="absolute inset-x-0 top-full z-20 max-h-56 overflow-y-auto border-b border-zinc-200 bg-surface shadow-lg">
+								{filteredMacros.length === 0 ? (
+									<p className="px-3.5 py-3 text-[13px] text-zinc-400">
+										No macros match that search.
+									</p>
+								) : (
+									filteredMacros.map((macro) => (
+										<button
+											key={macro.name}
+											type="button"
+											onMouseDown={(event) => event.preventDefault()}
+											onClick={() => applyTemplate(macro.body)}
+											className="flex w-full cursor-pointer flex-col gap-0.5 px-3.5 py-2.5 text-left hover:bg-zinc-50">
+											<span className="text-[13px] font-medium text-zinc-800">
+												{macro.name}
+											</span>
+											<span className="truncate text-[12px] text-zinc-400">
+												{macro.tags.join(" · ")} ·{" "}
+												{macro.body.replace(/\s+/g, " ").trim()}
+											</span>
+										</button>
+									))
+								)}
+							</div>
+						)}
+					</div>
 				)}
 
 				<div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
@@ -684,7 +708,9 @@ export function TicketReplyComposer({
 					)}
 					{!draft.trim() && (
 						<p className="pointer-events-none absolute left-3.5 top-3 text-[14px] leading-6 text-zinc-400">
-							{isRemark ? "Add a remark for the team…" : "Type '/' for commands"}
+							{isRemark
+								? "Add a remark for the team…"
+								: "Type '/' for commands"}
 						</p>
 					)}
 					<div
@@ -702,7 +728,10 @@ export function TicketReplyComposer({
 						<ul className="mt-3 flex flex-wrap gap-2">
 							{files.map((item) => (
 								<li key={item.id}>
-									<ComposerFileChip item={item} onRemove={() => removeFile(item.id)} />
+									<ComposerFileChip
+										item={item}
+										onRemove={() => removeFile(item.id)}
+									/>
 								</li>
 							))}
 						</ul>
@@ -772,7 +801,9 @@ export function TicketReplyComposer({
 							title="Insert link"
 							onMouseDown={(event) => event.preventDefault()}
 							onClick={() => {
-								setActivePopover((current) => (current === "link" ? null : "link"));
+								setActivePopover((current) =>
+									current === "link" ? null : "link",
+								);
 								setLinkUrl("https://");
 							}}
 							className={iconBtnClass}>
@@ -837,7 +868,9 @@ export function TicketReplyComposer({
 							title="Emoji"
 							onMouseDown={(event) => event.preventDefault()}
 							onClick={() =>
-								setActivePopover((current) => (current === "emoji" ? null : "emoji"))
+								setActivePopover((current) =>
+									current === "emoji" ? null : "emoji",
+								)
 							}
 							className={iconBtnClass}>
 							<Smile className="h-4 w-4" strokeWidth={1.75} />
@@ -927,7 +960,11 @@ function ComposerFileChip({
 	if (type.startsWith("video/") && item.previewUrl) {
 		return (
 			<div className="relative h-24 w-40 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
-				<video src={item.previewUrl} className="h-full w-full object-cover" muted />
+				<video
+					src={item.previewUrl}
+					className="h-full w-full object-cover"
+					muted
+				/>
 				<RemoveFileButton onRemove={onRemove} />
 			</div>
 		);
@@ -937,8 +974,12 @@ function ComposerFileChip({
 		<div className="relative flex max-w-[220px] items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2">
 			<FileText className="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
 			<div className="min-w-0 pr-4">
-				<p className="truncate text-[12px] font-medium text-zinc-700">{item.file.name}</p>
-				<p className="text-[11px] text-zinc-400">{formatFileSize(item.file.size)}</p>
+				<p className="truncate text-[12px] font-medium text-zinc-700">
+					{item.file.name}
+				</p>
+				<p className="text-[11px] text-zinc-400">
+					{formatFileSize(item.file.size)}
+				</p>
 			</div>
 			<RemoveFileButton onRemove={onRemove} />
 		</div>
@@ -985,12 +1026,10 @@ function ToolbarMenu({
 	);
 }
 
-function withSignOff(body: string): string {
+function withSignOff(body: string, signOff: string): string {
 	const trimmed = body.replace(/\s+$/g, "");
-	if (/(?:^|\n)Best,\nNooly Support$/i.test(trimmed)) {
-		return `${trimmed}\n`;
-	}
-	return `${trimmed}\n\n${SIGN_OFF}\n`;
+	if (trimmed.endsWith(signOff)) return `${trimmed}\n`;
+	return `${trimmed}\n\n${signOff}\n`;
 }
 
 function escapeHtml(value: string) {

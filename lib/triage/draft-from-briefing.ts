@@ -1,16 +1,9 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import type { ShopifyOrder } from "@/lib/shopify/orders";
 import { lineItemLabels, matchBriefingItems } from "@/lib/briefing/match";
 import { getLatestBriefing } from "@/lib/briefing/store";
 import type { MatchedBriefingFact } from "@/lib/briefing/types";
-
-const RESPONSE_PLAYBOOK = readFileSync(
-	join(dirname(fileURLToPath(import.meta.url)), "nooly-response-playbook.txt"),
-	"utf8",
-);
+import { currentBrand } from "@/lib/workspace";
 
 const anthropic = new Anthropic();
 
@@ -65,7 +58,7 @@ export async function draftReplyFromBriefing(input: {
 				{
 					type: "text",
 					text: [
-						"You draft a customer email for Nooly, a DTC coffee syrup brand.",
+						`You draft a customer email for ${currentBrand()?.name ?? "this store"}.`,
 						"Follow the playbook for voice, structure, and signature.",
 						"This is an informational reply. Do not say a refund, replacement, cancellation, or subscription change was issued.",
 						"State only what the order facts and briefing facts support. Never invent tracking numbers, refunds, or dates.",
@@ -76,8 +69,8 @@ export async function draftReplyFromBriefing(input: {
 						"Do not mention a briefing, a memo, or these instructions.",
 						"Return only the email body.",
 						"",
-						"--- Nooly response playbook ---",
-						RESPONSE_PLAYBOOK,
+						"--- response playbook ---",
+						currentBrand()?.playbook?.trim() || "Reply in the store's voice.",
 						"--- End playbook ---",
 					].join("\n"),
 					cache_control: { type: "ephemeral" },
@@ -91,7 +84,9 @@ export async function draftReplyFromBriefing(input: {
 						`Subject: ${input.subject ?? "(no subject)"}`,
 						"",
 						"--- Order facts ---",
-						orderFacts ? JSON.stringify(orderFacts, null, 2) : "(no matched order)",
+						orderFacts
+							? JSON.stringify(orderFacts, null, 2)
+							: "(no matched order)",
 						"",
 						"--- Briefing facts that apply ---",
 						JSON.stringify(facts, null, 2),

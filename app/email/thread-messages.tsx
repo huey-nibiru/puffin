@@ -13,7 +13,7 @@ function formatBytes(bytes: number | null): string | null {
 }
 
 function senderLabel(message: ThreadMessage): string {
-	if (message.fromSupport) return "Nooly";
+	if (message.fromSupport) return "puffin";
 	return message.fromName?.trim() || message.fromEmail;
 }
 
@@ -23,7 +23,13 @@ function senderInitial(message: ThreadMessage): string {
 	return letter || "?";
 }
 
-function MessageCard({ message, showSubject }: { message: ThreadMessage; showSubject: boolean }) {
+function MessageCard({
+	message,
+	showSubject,
+}: {
+	message: ThreadMessage;
+	showSubject: boolean;
+}) {
 	const support = message.fromSupport;
 	return (
 		<article className="group flex gap-2 rounded-lg px-2 py-1.5 hover:bg-zinc-100/80 dark:hover:bg-white/[0.04]">
@@ -44,15 +50,21 @@ function MessageCard({ message, showSubject }: { message: ThreadMessage; showSub
 							{message.fromEmail}
 						</span>
 					)}
-					<time dateTime={message.sentAt} className="shrink-0 text-[12px] text-zinc-500">
+					<time
+						dateTime={message.sentAt}
+						className="shrink-0 text-[12px] text-zinc-500">
 						{formatReceivedAt(message.sentAt)}
 					</time>
 				</header>
 				{message.toEmail && (
-					<p className="truncate text-[12px] text-zinc-500">To: {message.toEmail}</p>
+					<p className="truncate text-[12px] text-zinc-500">
+						To: {message.toEmail}
+					</p>
 				)}
 				{showSubject && message.subject && (
-					<p className="truncate text-[13px] text-foreground">Subject: {message.subject}</p>
+					<p className="truncate text-[13px] text-foreground">
+						Subject: {message.subject}
+					</p>
 				)}
 				<div className="mt-0.5 text-[15px] leading-6 text-foreground">
 					<MessageBody
@@ -69,7 +81,9 @@ function MessageCard({ message, showSubject }: { message: ThreadMessage; showSub
 							const size = formatBytes(file.sizeBytes);
 							const meta = [file.contentType, size].filter(Boolean).join(" · ");
 							return (
-								<li key={file.id} className="flex items-center justify-between gap-3 text-[12px]">
+								<li
+									key={file.id}
+									className="flex items-center justify-between gap-3 text-[12px]">
 									<span className="min-w-0">
 										<span className="block truncate font-medium text-foreground">
 											{file.filename}
@@ -82,7 +96,9 @@ function MessageCard({ message, showSubject }: { message: ThreadMessage; showSub
 											target="_blank"
 											rel="noreferrer"
 											className="shrink-0 font-medium text-accent hover:underline">
-											{file.contentType.startsWith("image/") ? "Preview" : "Download"}
+											{file.contentType.startsWith("image/")
+												? "Preview"
+												: "Download"}
 										</a>
 									) : (
 										<span className="shrink-0 text-zinc-400">Unavailable</span>
@@ -109,7 +125,8 @@ export function ThreadMessages({
 	const collapse = !expanded && messages.length > 2;
 	const hidden = collapse ? messages.slice(0, -1) : [];
 	const visible = collapse ? messages.slice(-1) : messages;
-	const firstSubject = messages.find((message) => message.subject)?.subject ?? null;
+	const firstSubject =
+		messages.find((message) => message.subject)?.subject ?? null;
 
 	return (
 		<div className="space-y-1">
@@ -118,14 +135,17 @@ export function ThreadMessages({
 					type="button"
 					onClick={() => setExpanded(true)}
 					className="w-full rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-[13px] font-medium text-zinc-600 hover:bg-zinc-50">
-					Show {hidden.length} earlier {hidden.length === 1 ? "message" : "messages"}
+					Show {hidden.length} earlier{" "}
+					{hidden.length === 1 ? "message" : "messages"}
 				</button>
 			)}
 			{visible.map((message) => (
 				<MessageCard
 					key={message.id}
 					message={message}
-					showSubject={Boolean(message.subject && message.subject !== firstSubject)}
+					showSubject={Boolean(
+						message.subject && message.subject !== firstSubject,
+					)}
 				/>
 			))}
 			{expanded && messages.length > 2 && (

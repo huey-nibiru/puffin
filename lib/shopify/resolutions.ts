@@ -383,7 +383,9 @@ function namedLineItems(order: ResolutionOrder): ResolutionLineItem[] {
 	);
 }
 
-export function visibleResolutionItems(order: ResolutionOrder): ResolutionLineItem[] {
+export function visibleResolutionItems(
+	order: ResolutionOrder,
+): ResolutionLineItem[] {
 	return namedLineItems(order);
 }
 
@@ -494,7 +496,9 @@ export async function refundSelectedItems(input: {
 	const suggestedTotal = parseAmount(suggested.amountSet?.shopMoney.amount);
 	// Partial refunds skip the bundle discount, so they can exceed Shopify's
 	// discounted suggestion. Cap at the payment still left on the order.
-	const paymentCap = parseAmount(suggested.maximumRefundableSet?.shopMoney.amount);
+	const paymentCap = parseAmount(
+		suggested.maximumRefundableSet?.shopMoney.amount,
+	);
 	const ceiling =
 		paymentCap != null && paymentCap > 0 ? paymentCap : suggestedTotal;
 	const requested = Math.max(0, Math.round(input.amount * 100) / 100);
@@ -514,8 +518,7 @@ export async function refundSelectedItems(input: {
 		targetAmount,
 	);
 	const hasDiscrepancy =
-		suggestedTotal == null ||
-		Math.abs(suggestedTotal - targetAmount) > 0.009;
+		suggestedTotal == null || Math.abs(suggestedTotal - targetAmount) > 0.009;
 	if (hasDiscrepancy && transactions.length === 0) {
 		throw new Error(
 			"This order has no refundable payment to apply a custom amount to.",
@@ -556,7 +559,8 @@ export async function refundSelectedItems(input: {
 		refundId: refund.id,
 		amount: moneyString(issuedAmount),
 		currencyCode:
-			refund.totalRefundedSet?.shopMoney.currencyCode ?? input.order.currencyCode,
+			refund.totalRefundedSet?.shopMoney.currencyCode ??
+			input.order.currencyCode,
 	};
 }
 
@@ -619,7 +623,7 @@ export async function createReplacementOrder(input: {
 		customAttributes: [{ key: "replacement_for", value: input.order.name }],
 		metafields: [
 			{
-				namespace: "nooly",
+				namespace: "puffin",
 				key: "replacement_for",
 				type: "single_line_text_field",
 				value: input.order.name,
@@ -796,7 +800,8 @@ async function calculateReplacementShippingRates(
 			if (withDiscount.length > 0) return withDiscount;
 			return await requestAvailableShippingRates(input, false);
 		} catch (error) {
-			if (!isStillCalculatingError(error) || Date.now() >= deadline) throw error;
+			if (!isStillCalculatingError(error) || Date.now() >= deadline)
+				throw error;
 			await sleep(Math.min(delay, Math.max(50, deadline - Date.now())));
 			delay = Math.min(Math.round(delay * 1.5), 1500);
 		}
@@ -833,13 +838,18 @@ async function requestAvailableShippingRates(
 		data.draftOrderCalculate.userErrors,
 		"Couldn't calculate shipping for this replacement",
 	);
-	return data.draftOrderCalculate.calculatedDraftOrder?.availableShippingRates ?? [];
+	return (
+		data.draftOrderCalculate.calculatedDraftOrder?.availableShippingRates ?? []
+	);
 }
 
 function freeReplacementShippingLine(
 	rates: ShippingRateOption[],
 	currencyCode: string,
-): { title: string; priceWithCurrency: { amount: string; currencyCode: string } } {
+): {
+	title: string;
+	priceWithCurrency: { amount: string; currencyCode: string };
+} {
 	const chosen =
 		rates.find(
 			(rate) => rate.title.trim() === PREFERRED_REPLACEMENT_SHIPPING_TITLE,
@@ -890,9 +900,8 @@ async function updateReplacementDraftShipping(
 		);
 		const draft = data.draftOrderUpdate.draftOrder;
 		const charged =
-			parseAmount(
-				draft?.shippingLine?.discountedPriceSet?.shopMoney.amount,
-			) ?? null;
+			parseAmount(draft?.shippingLine?.discountedPriceSet?.shopMoney.amount) ??
+			null;
 		if (!draft || charged == null || charged > 0) {
 			throw new Error(
 				"Couldn't set free shipping on this replacement, so it was not completed.",
@@ -1208,7 +1217,10 @@ function mailingAddressInput(address: ResolutionShippingAddress | null) {
 	};
 }
 
-function throwIfUserErrors(errors: UserError[] | null | undefined, fallback: string) {
+function throwIfUserErrors(
+	errors: UserError[] | null | undefined,
+	fallback: string,
+) {
 	if (!errors?.length) return;
 	throw new Error(errors.map((error) => error.message).join("; ") || fallback);
 }

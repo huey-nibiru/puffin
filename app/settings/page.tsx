@@ -1,7 +1,7 @@
 import { eq, asc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { memberships, users } from "@/db/schema";
 import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { signOutAction } from "@/app/main/sign-out-action";
 import { listSavedIntegrationEnv } from "@/lib/integration-env";
@@ -49,18 +49,20 @@ export default async function SettingsPage() {
 		);
 	}
 
-	const isAdmin = currentUser.role === "admin";
-	const [agents, integrationVariables] = isAdmin
+	const isAdmin = session.role === "admin";
+	const [agents, integrationVariables] = isAdmin && session.activeWorkspaceId
 		? await Promise.all([
 				db
 					.select({
 						id: users.id,
 						name: users.name,
 						email: users.email,
-						role: users.role,
-						status: users.status,
+						role: memberships.role,
+						status: memberships.status,
 					})
-					.from(users)
+					.from(memberships)
+					.innerJoin(users, eq(users.id, memberships.userId))
+					.where(eq(memberships.workspaceId, session.activeWorkspaceId))
 					.orderBy(asc(users.email)),
 				listSavedIntegrationEnv(),
 			])

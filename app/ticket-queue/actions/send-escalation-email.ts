@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emails, tickets, users } from "@/db/schema";
 import { sendGmailMessage } from "@/lib/gmail/send-reply";
+import { formatTicketNumber } from "@/lib/workspace";
 import { getOrderById } from "@/lib/shopify/orders";
 import { ticketQueueUrl } from "@/lib/ticket-queue-url";
 import { TICKET_CATEGORY_LABELS } from "../_shared/action-types";
@@ -72,12 +73,15 @@ export async function sendEscalationEmail(options: {
 
 	const order = ticket.orderId
 		? await getOrderById(ticket.orderId).catch((err) => {
-				console.error("[sendEscalationEmail] Shopify order lookup failed:", err);
+				console.error(
+					"[sendEscalationEmail] Shopify order lookup failed:",
+					err,
+				);
 				return null;
 			})
 		: null;
 
-	const ticketNumber = `NOOLY-CX-${ticket.id.slice(0, 5)}`;
+	const ticketNumber = formatTicketNumber(ticket.id);
 	const customerName = ticket.customerName?.trim() || "Unknown customer";
 	const category = ticket.category
 		? (TICKET_CATEGORY_LABELS[ticket.category] ?? ticket.category)
@@ -105,16 +109,17 @@ export async function sendEscalationEmail(options: {
 	const aiSummary = ticket.aiSummary?.trim() || "No AI summary on this ticket.";
 	const emailSubject = originatingEmail?.subject?.trim() || null;
 
-	const fields: Array<{ label: string; value: string; href?: string | null }> = [
-		{ label: "Ticket", value: ticketNumber },
-		{ label: "Escalated by", value: escalatedByName },
-		{ label: "Assigned to", value: formatAssigneeName(admin) },
-		{ label: "Customer", value: `${customerName} <${ticket.customerEmail}>` },
-		{ label: "Category", value: category },
-		{ label: "Priority", value: priority },
-		{ label: "Order", value: orderName, href: shopifyOrderUrl },
-		{ label: "Opened", value: openedAt },
-	];
+	const fields: Array<{ label: string; value: string; href?: string | null }> =
+		[
+			{ label: "Ticket", value: ticketNumber },
+			{ label: "Escalated by", value: escalatedByName },
+			{ label: "Assigned to", value: formatAssigneeName(admin) },
+			{ label: "Customer", value: `${customerName} <${ticket.customerEmail}>` },
+			{ label: "Category", value: category },
+			{ label: "Priority", value: priority },
+			{ label: "Order", value: orderName, href: shopifyOrderUrl },
+			{ label: "Opened", value: openedAt },
+		];
 	if (emailSubject) {
 		fields.splice(1, 0, { label: "Subject", value: emailSubject });
 	}
@@ -133,7 +138,7 @@ export async function sendEscalationEmail(options: {
 		"",
 		"Customer message:",
 		customerMessage || "(no message body)",
-		...(ticketUrl ? ["", `Open in Nooly: ${ticketUrl}`] : []),
+		...(ticketUrl ? ["", `Open in puffin: ${ticketUrl}`] : []),
 	].join("\n");
 
 	const bodyHtml = [
@@ -152,7 +157,7 @@ export async function sendEscalationEmail(options: {
 		`<p style="margin:0 0 4px;color:#666">Customer message</p>`,
 		`<p style="margin:0 0 16px;white-space:pre-wrap">${escapeHtml(customerMessage || "(no message body)")}</p>`,
 		ticketUrl
-			? `<p style="margin:0"><a href="${escapeHtml(ticketUrl)}">Open this ticket in Nooly</a></p>`
+			? `<p style="margin:0"><a href="${escapeHtml(ticketUrl)}">Open this ticket in puffin</a></p>`
 			: "",
 		`</div>`,
 	].join("");

@@ -16,7 +16,7 @@ import { cn } from "../_shared/cn";
 import { formatInitials } from "../_shared/format";
 import type { SlackChannel, SlackUser } from "@/lib/slack/client";
 
-const LAST_SLACK_CHANNEL_KEY = "nooly-slack-last-channel";
+const LAST_SLACK_CHANNEL_KEY = "puffin-slack-last-channel";
 const MAX_NOTE_CHARS = 500;
 const MAX_SUGGESTIONS = 8;
 
@@ -190,7 +190,7 @@ export function TicketSlackPanel({ ticketId }: { ticketId: string }) {
 			</h2>
 			<p className="mt-1 text-sm leading-5 text-zinc-500">
 				Posts a summary to an existing channel. Customer email and the full
-				message stay in Nooly.
+				message stay in puffin.
 			</p>
 			{needsSignIn ? (
 				<a
@@ -209,7 +209,9 @@ export function TicketSlackPanel({ ticketId }: { ticketId: string }) {
 			/>
 			<ul className="mt-2 max-h-64 overflow-y-auto">
 				{loading ? (
-					<li className="px-1 py-2 text-[13px] text-zinc-400">Loading channels…</li>
+					<li className="px-1 py-2 text-[13px] text-zinc-400">
+						Loading channels…
+					</li>
 				) : visible.length === 0 ? (
 					<li className="px-1 py-2 text-[13px] text-zinc-400">
 						{channels && channels.length === 0

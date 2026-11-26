@@ -12,14 +12,16 @@ import { getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
 import { draftReplyFromBriefing } from "./draft-from-briefing";
 import { emailBodyForTriage } from "./email-body";
 
-const SUPPORT_FROM_EMAIL = "hello@drinknooly.com";
+import { supportFromAddress } from "@/lib/gmail/send-reply";
 
 /**
  * Rewrites an unedited system draft when a newer briefing applies, and
  * writes a fresh draft when the customer replies after the last send.
  * Agent edits and template replies are left alone.
  */
-export async function refreshBriefingDraftForTicket(ticketId: string): Promise<void> {
+export async function refreshBriefingDraftForTicket(
+	ticketId: string,
+): Promise<void> {
 	try {
 		await refresh(ticketId);
 	} catch (err) {
@@ -62,7 +64,12 @@ async function refresh(ticketId: string): Promise<void> {
 	const [pending] = await db
 		.select({ id: actions.id, type: actions.type })
 		.from(actions)
-		.where(and(eq(actions.ticketId, ticketId), eq(actions.status, "pending_approval")))
+		.where(
+			and(
+				eq(actions.ticketId, ticketId),
+				eq(actions.status, "pending_approval"),
+			),
+		)
 		.orderBy(desc(actions.createdAt))
 		.limit(1);
 	const actionType = isActionType(pending?.type) ? pending.type : null;
@@ -118,7 +125,7 @@ async function refresh(ticketId: string): Promise<void> {
 		actionId: pending && actionType ? pending.id : null,
 		gmailThreadId: ticket.gmailThreadId,
 		status: "draft",
-		fromEmail: SUPPORT_FROM_EMAIL,
+		fromEmail: supportFromAddress().email,
 		toEmail: ticket.customerEmail,
 		subject: latestEmail?.subject ?? null,
 		bodyText: written.body,
@@ -155,7 +162,8 @@ async function threadText(gmailThreadId: string): Promise<string> {
 		.map((message) => {
 			const who = `${message.fromEmail}${message.fromName ? ` (${message.fromName})` : ""}`;
 			const body = (
-				emailBodyForTriage(message.bodyText, message.bodyHtml) || "(no body text)"
+				emailBodyForTriage(message.bodyText, message.bodyHtml) ||
+				"(no body text)"
 			).slice(0, 2500);
 			return [
 				`[${message.receivedAt.toISOString()}] From: ${who}`,

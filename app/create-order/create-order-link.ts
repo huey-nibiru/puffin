@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@/lib/auth";
+import { currentBrand } from "@/lib/workspace";
 import {
 	buildRechargeCheckoutUrl,
 	createDraftOrderInvoiceUrl,
@@ -39,7 +40,8 @@ function draftNote(draft: OrderLinkDraft): string {
 	const items = draft.items
 		.map((item) => `${item.name} × ${item.quantity}`)
 		.join(", ");
-	return `Created from Nooly CX\n${items}`;
+	const store = currentBrand()?.name ?? "support";
+	return `Created from ${store}\n${items}`;
 }
 
 export async function createOrderLink(
@@ -82,7 +84,7 @@ export async function createOrderLink(
 				};
 			}
 
-			const url = buildRechargeCheckoutUrl(lines, {
+			const url = await buildRechargeCheckoutUrl(lines, {
 				firstShipDate: draft.firstShipDate,
 			});
 			return {

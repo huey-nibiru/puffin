@@ -10,8 +10,14 @@ import {
 } from "../_shared/action-types";
 import { formatAssigneeWithEmail, formatShortDate } from "../_shared/format";
 import { CheckIcon, ExternalLinkIcon, SparkleIcon } from "../_shared/icons";
-import type { OrderTrackingShipment, TicketAssignee } from "../_shared/queue-types";
-import { confirmTicketAction, updateEscalateTarget } from "../actions/select-action";
+import type {
+	OrderTrackingShipment,
+	TicketAssignee,
+} from "../_shared/queue-types";
+import {
+	confirmTicketAction,
+	updateEscalateTarget,
+} from "../actions/select-action";
 import { TicketActionSelect } from "../detail/ticket-action-select";
 
 type DetectedReasonCardProps = {
@@ -62,7 +68,7 @@ export function DetectedReasonCard({
 					setError(actionError);
 					return;
 				}
-				window.dispatchEvent(new Event("nooly:focus-reply"));
+				window.dispatchEvent(new Event("puffin:focus-reply"));
 				router.refresh();
 			} catch (err) {
 				setError(

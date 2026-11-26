@@ -9,7 +9,7 @@ import {
 	getSlackInstallation,
 	isSlackOAuthConfigured,
 } from "@/lib/slack/oauth";
-import { GMAIL_MAILBOX } from "@/lib/gmail/oauth";
+import { currentBrand } from "@/lib/workspace";
 import { buildIntegrationCards, credentialKeysFor } from "./cards";
 import { AppsSection } from "./shopify-apps-section";
 
@@ -49,7 +49,7 @@ function slackNotice(
 		missing_config:
 			"Add the Slack client ID and secret in Settings, then register this app’s redirect URL in Slack.",
 		wrong_workspace:
-			"Sign in to the Slack workspace already connected to Nooly.",
+			"Sign in to the Slack workspace already connected to puffin.",
 		state: "Slack sign-in expired. Try again.",
 		exchange_failed: "Slack couldn’t finish sign-in. Try again.",
 	};
@@ -62,11 +62,14 @@ function slackNotice(
 function gmailNotice(
 	status: string | undefined,
 	reason: string | undefined,
+	mailbox: string | null,
 ): { tone: "ok" | "error"; text: string } | null {
 	if (status === "connected") {
 		return {
 			tone: "ok",
-			text: `Gmail is connected for ${GMAIL_MAILBOX}. New mail can be pulled into the queue.`,
+			text: mailbox
+				? `Gmail is connected for ${mailbox}. New mail can be pulled into the queue.`
+				: "Gmail is connected. New mail can be pulled into the queue.",
 		};
 	}
 	if (status !== "error") return null;
@@ -77,8 +80,9 @@ function gmailNotice(
 		exchange_failed:
 			"Gmail couldn’t finish sign-in. Add this app’s /api/gmail/callback URL to the Google OAuth client, then try again.",
 		no_refresh:
-			"Google did not return a new refresh token. Remove Nooly’s Gmail access in the Google account permissions and try again.",
-		wrong_account: `Sign in as ${GMAIL_MAILBOX}.`,
+			"Google did not return a new refresh token. Remove this app’s Gmail access in the Google account permissions and try again.",
+		wrong_account: "Google did not return the mailbox address.",
+		no_workspace: "Open a workspace before connecting Gmail.",
 	};
 	return {
 		tone: "error",
@@ -93,8 +97,10 @@ export default async function IntegrationsPage({
 
 	const params = await searchParams;
 	const selected = params.app ?? null;
+	const mailbox = currentBrand()?.gmailMailbox ?? null;
 	const notice =
-		gmailNotice(params.gmail, params.reason) ?? slackNotice(params.slack, params.reason);
+		gmailNotice(params.gmail, params.reason, mailbox) ??
+		slackNotice(params.slack, params.reason);
 
 	if (!session?.hasAccess || !session.user?.id) {
 		return (
@@ -122,14 +128,15 @@ export default async function IntegrationsPage({
 		slack: {
 			oauthConnected: Boolean(
 				slack.personal ||
-					(installation &&
-						!installation.disconnected &&
-						installation.botAccessToken),
+				(installation &&
+					!installation.disconnected &&
+					installation.botAccessToken),
 			),
 			teamName: slack.teamName,
 			oauthReady: slackOAuthReady,
 		},
 		gmailCanReconnect: true,
+		gmailMailbox: mailbox,
 	});
 
 	return (

@@ -17,7 +17,7 @@ export type PollInboxResult = {
 // Gmail `after:` is exclusive of that calendar day (Pacific Time), so
 // 2026/09/14 is the search that includes 2026-09-15 onward.
 const INBOX_QUERY = "in:inbox -from:me after:2026/09/14";
-// Sent from hello@drinknooly.com, so `-from:me` never sees them.
+// Sent from hello@drinkpuffin.com, so `-from:me` never sees them.
 const FLOW_ALERT_QUERY = 'subject:"potential damaged order"';
 const INGEST_CONCURRENCY = 3;
 
@@ -60,7 +60,9 @@ async function recordUnclassifiedFlowAlerts(): Promise<{
 		.orderBy(asc(emails.receivedAt));
 
 	const flowAlerts = pending.filter((email) => isDamagedOrderAlertEmail(email));
-	console.log(`[flow-alerts] recording ${flowAlerts.length} unclassified alerts`);
+	console.log(
+		`[flow-alerts] recording ${flowAlerts.length} unclassified alerts`,
+	);
 	let processed = 0;
 	let failed = 0;
 	for (const email of flowAlerts) {
@@ -119,8 +121,12 @@ async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
 			existingRows.map((row) => [row.gmailMessageId, row]),
 		);
 
-		const known = messageRefs.filter((message) => existingByGmailId.has(message.id));
-		const unknown = messageRefs.filter((message) => !existingByGmailId.has(message.id));
+		const known = messageRefs.filter((message) =>
+			existingByGmailId.has(message.id),
+		);
+		const unknown = messageRefs.filter(
+			(message) => !existingByGmailId.has(message.id),
+		);
 
 		for (const message of known) {
 			const existing = existingByGmailId.get(message.id);
@@ -166,12 +172,15 @@ async function mapPool<T>(
 ): Promise<void> {
 	if (items.length === 0) return;
 	let next = 0;
-	const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-		while (next < items.length) {
-			const index = next;
-			next += 1;
-			await fn(items[index]!);
-		}
-	});
+	const workers = Array.from(
+		{ length: Math.min(limit, items.length) },
+		async () => {
+			while (next < items.length) {
+				const index = next;
+				next += 1;
+				await fn(items[index]!);
+			}
+		},
+	);
 	await Promise.all(workers);
 }

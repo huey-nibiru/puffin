@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { attachments, emails, replies, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import {
-	SUPPORT_FROM_EMAIL,
+	supportFromAddress,
 	isSyntheticGmailThreadId,
 	sendGmailThreadReply,
 } from "@/lib/gmail/send-reply";
@@ -175,7 +175,7 @@ export async function sendTicketReply(
 						ticketId,
 						gmailThreadId: ticket.gmailThreadId,
 						status: "draft",
-						fromEmail: SUPPORT_FROM_EMAIL,
+						fromEmail: supportFromAddress().email,
 						toEmail,
 						subject: replySubject,
 						bodyText,
@@ -376,7 +376,7 @@ export async function sendThreadReply(
 			ticketId: ticket?.id ?? null,
 			gmailThreadId,
 			status: "draft",
-			fromEmail: SUPPORT_FROM_EMAIL,
+			fromEmail: supportFromAddress().email,
 			toEmail,
 			subject: latestEmail?.subject ?? null,
 			bodyText,

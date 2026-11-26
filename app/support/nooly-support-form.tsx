@@ -13,10 +13,6 @@ import {
 	Check,
 } from "lucide-react";
 
-const INK = "#171512";
-const CREAM = "#FAF7EF";
-const YELLOW = "#F5D949";
-
 const CATEGORIES = [
 	{ id: "damaged_item", label: "Damaged item", icon: PackageX },
 	{ id: "refund_request", label: "Refund request", icon: RotateCcw },
@@ -36,20 +32,27 @@ type FormErrors = {
 	submit?: string;
 };
 
-function Drip({ n = 7 }: { n?: number }) {
+function Drip({
+	n = 7,
+	ink,
+	accent,
+}: {
+	n?: number;
+	ink: string;
+	accent: string;
+}) {
 	return (
 		<svg
 			viewBox={`0 0 ${n * 24} 30`}
 			width={n * 24}
 			height="30"
 			aria-hidden="true"
-			className="block"
-		>
+			className="block">
 			{Array.from({ length: n }).map((_, i) => (
 				<path
 					key={i}
 					d={`M ${i * 24 + 4} 0 h 16 v 8 c 0 8 -8 8 -8 18 c 0 -10 -8 -10 -8 -18 z`}
-					fill={i % 3 === 0 ? YELLOW : INK}
+					fill={i % 3 === 0 ? accent : ink}
 					opacity={i % 3 === 0 ? 1 : 0.9}
 				/>
 			))}
@@ -57,7 +60,22 @@ function Drip({ n = 7 }: { n?: number }) {
 	);
 }
 
-export default function NoolySupportForm() {
+export default function SupportForm({
+	workspaceSlug,
+	brandName,
+	ink = "#18181b",
+	cream = "#fafafa",
+	accent = "#18181b",
+}: {
+	workspaceSlug: string;
+	brandName: string;
+	ink?: string;
+	cream?: string;
+	accent?: string;
+}) {
+	const INK = ink;
+	const CREAM = cream;
+	const YELLOW = accent;
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
 	const [orderNumber, setOrderNumber] = useState("");
@@ -123,6 +141,7 @@ export default function NoolySupportForm() {
 					orderNumber,
 					category,
 					body,
+					workspaceSlug,
 				}),
 			});
 			const data = (await response.json()) as {
@@ -131,7 +150,9 @@ export default function NoolySupportForm() {
 				error?: string;
 			};
 			if (!response.ok || !data.ticketNumber) {
-				setErrors({ submit: data.error || "Could not send ticket. Try again." });
+				setErrors({
+					submit: data.error || "Could not send ticket. Try again.",
+				});
 				return;
 			}
 			setTicketId(data.ticketNumber);
@@ -157,38 +178,33 @@ export default function NoolySupportForm() {
 		return (
 			<div
 				className="min-h-screen w-full flex items-center justify-center px-4"
-				style={{ backgroundColor: CREAM }}
-			>
+				style={{ backgroundColor: CREAM }}>
 				<div className="w-full max-w-md text-center">
 					<div
 						className="mx-auto mb-6 w-16 h-16 rounded-full flex items-center justify-center"
-						style={{ backgroundColor: INK }}
-					>
+						style={{ backgroundColor: INK }}>
 						<Check color={YELLOW} size={28} strokeWidth={3} />
 					</div>
 					<h1
 						className="uppercase font-black tracking-tight text-3xl mb-3"
-						style={{ color: INK }}
-					>
+						style={{ color: INK }}>
 						Ticket sent
 					</h1>
 					<p className="text-sm mb-1" style={{ color: INK, opacity: 0.7 }}>
-						A real human at Nooly will review it shortly.
+						A real human at {brandName} will review it shortly.
 					</p>
 					<div
 						className="inline-block mt-5 mb-8 px-5 py-2 rounded-full font-bold tracking-wide text-sm uppercase"
-						style={{ backgroundColor: YELLOW, color: INK }}
-					>
+						style={{ backgroundColor: YELLOW, color: INK }}>
 						{ticketId}
 					</div>
 					<div className="flex justify-center mb-8">
-						<Drip n={5} />
+						<Drip n={5} ink={INK} accent={YELLOW} />
 					</div>
 					<button
 						onClick={reset}
 						className="rounded-full px-6 py-3 font-bold uppercase text-sm tracking-wide"
-						style={{ backgroundColor: INK, color: CREAM }}
-					>
+						style={{ backgroundColor: INK, color: CREAM }}>
 						Submit another ticket
 					</button>
 				</div>
@@ -202,15 +218,13 @@ export default function NoolySupportForm() {
 				<div className="mb-2">
 					<span
 						className="uppercase text-xs font-bold tracking-widest"
-						style={{ color: INK, opacity: 0.55 }}
-					>
-						Nooly Support
+						style={{ color: INK, opacity: 0.55 }}>
+						{brandName} Support
 					</span>
 				</div>
 				<h1
 					className="uppercase font-black tracking-tight leading-[0.95] text-4xl sm:text-5xl mb-3"
-					style={{ color: INK }}
-				>
+					style={{ color: INK }}>
 					Something
 					<br />
 					off with your order?
@@ -220,7 +234,7 @@ export default function NoolySupportForm() {
 					business day.
 				</p>
 				<div className="mb-10">
-					<Drip n={9} />
+					<Drip n={9} ink={INK} accent={YELLOW} />
 				</div>
 
 				<form onSubmit={handleSubmit} noValidate>
@@ -228,8 +242,7 @@ export default function NoolySupportForm() {
 						<div>
 							<label
 								className="block uppercase text-xs font-bold tracking-widest mb-2"
-								style={{ color: INK }}
-							>
+								style={{ color: INK }}>
 								Name
 							</label>
 							<input
@@ -252,8 +265,7 @@ export default function NoolySupportForm() {
 						<div>
 							<label
 								className="block uppercase text-xs font-bold tracking-widest mb-2"
-								style={{ color: INK }}
-							>
+								style={{ color: INK }}>
 								Email
 							</label>
 							<input
@@ -278,8 +290,7 @@ export default function NoolySupportForm() {
 					<div className="mb-5">
 						<label
 							className="block uppercase text-xs font-bold tracking-widest mb-2"
-							style={{ color: INK }}
-						>
+							style={{ color: INK }}>
 							Order number
 							<span className="normal-case font-normal opacity-50 tracking-normal">
 								{" "}
@@ -290,7 +301,7 @@ export default function NoolySupportForm() {
 							type="text"
 							value={orderNumber}
 							onChange={(e) => setOrderNumber(e.target.value)}
-							placeholder="#NOOLY-10482"
+							placeholder="Order number"
 							className="w-full rounded-xl px-4 py-3 text-sm outline-none border-2 bg-white"
 							style={{
 								borderColor: "rgba(23,21,18,0.15)",
@@ -302,8 +313,7 @@ export default function NoolySupportForm() {
 					<div className="mb-5">
 						<label
 							className="block uppercase text-xs font-bold tracking-widest mb-2"
-							style={{ color: INK }}
-						>
+							style={{ color: INK }}>
 							What's this about
 						</label>
 						<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -320,8 +330,7 @@ export default function NoolySupportForm() {
 											backgroundColor: active ? INK : "white",
 											color: active ? YELLOW : INK,
 											borderColor: active ? INK : "rgba(23,21,18,0.15)",
-										}}
-									>
+										}}>
 										<Icon size={15} strokeWidth={2.5} />
 										<span className="text-left leading-tight">{c.label}</span>
 									</button>
@@ -338,8 +347,7 @@ export default function NoolySupportForm() {
 					<div className="mb-5">
 						<label
 							className="block uppercase text-xs font-bold tracking-widest mb-2"
-							style={{ color: INK }}
-						>
+							style={{ color: INK }}>
 							Tell us what happened
 						</label>
 						<textarea
@@ -363,8 +371,7 @@ export default function NoolySupportForm() {
 					<div className="mb-8">
 						<label
 							className="block uppercase text-xs font-bold tracking-widest mb-2"
-							style={{ color: INK }}
-						>
+							style={{ color: INK }}>
 							Attachments
 							<span className="normal-case font-normal opacity-50 tracking-normal">
 								{" "}
@@ -382,11 +389,8 @@ export default function NoolySupportForm() {
 							className="rounded-xl border-2 border-dashed px-4 py-6 text-center cursor-pointer"
 							style={{
 								borderColor: dragActive ? INK : "rgba(23,21,18,0.25)",
-								backgroundColor: dragActive
-									? "rgba(245,217,73,0.25)"
-									: "white",
-							}}
-						>
+								backgroundColor: dragActive ? "rgba(245,217,73,0.25)" : "white",
+							}}>
 							<Paperclip
 								size={18}
 								className="mx-auto mb-2"
@@ -394,8 +398,7 @@ export default function NoolySupportForm() {
 							/>
 							<p
 								className="text-xs font-bold uppercase tracking-wide"
-								style={{ color: INK }}
-							>
+								style={{ color: INK }}>
 								Drop files or click to browse
 							</p>
 							<input
@@ -416,8 +419,7 @@ export default function NoolySupportForm() {
 										style={{
 											borderColor: "rgba(23,21,18,0.12)",
 											color: INK,
-										}}
-									>
+										}}>
 										<span className="truncate pr-2">
 											{f.name}{" "}
 											<span style={{ opacity: 0.5 }}>
@@ -427,8 +429,7 @@ export default function NoolySupportForm() {
 										<button
 											type="button"
 											onClick={() => removeFile(f.id)}
-											aria-label={`Remove ${f.name}`}
-										>
+											aria-label={`Remove ${f.name}`}>
 											<X size={14} style={{ color: INK, opacity: 0.5 }} />
 										</button>
 									</li>
@@ -447,8 +448,7 @@ export default function NoolySupportForm() {
 						type="submit"
 						disabled={submitting}
 						className="w-full sm:w-auto rounded-full px-8 py-4 font-bold uppercase text-sm tracking-wide disabled:opacity-60"
-						style={{ backgroundColor: YELLOW, color: INK }}
-					>
+						style={{ backgroundColor: YELLOW, color: INK }}>
 						{submitting ? "Sending..." : "Send ticket"}
 					</button>
 				</form>

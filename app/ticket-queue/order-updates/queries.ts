@@ -3,6 +3,7 @@ import { cache } from "react";
 import { db } from "@/db";
 import { orderUpdates } from "@/db/schema";
 import { shopifyAdminOrderUrl } from "@/app/ticket-queue/_shared/shopify-order";
+import { formatTicketNumber } from "@/lib/workspace";
 import {
 	DEFAULT_WORKFLOW_LIST_QUERY,
 	type WorkflowListQuery,
@@ -83,9 +84,7 @@ export const listOrderUpdates = cache(
 			customerName: row.customerName,
 			summary: row.summary,
 			ticketId: row.ticketId,
-			ticketNumber: row.ticketId
-				? `NOOLY-CX-${row.ticketId.slice(0, 5)}`
-				: null,
+			ticketNumber: row.ticketId ? formatTicketNumber(row.ticketId) : null,
 			adminUrl: row.orderId ? shopifyAdminOrderUrl(row.orderId) : null,
 			createdAt: row.createdAt.toISOString(),
 		}));
@@ -112,7 +111,5 @@ export async function markOrderUpdateTicketed(
 			ticketId,
 			updatedAt: new Date(),
 		})
-		.where(
-			and(eq(orderUpdates.id, updateId), eq(orderUpdates.status, "new")),
-		);
+		.where(and(eq(orderUpdates.id, updateId), eq(orderUpdates.status, "new")));
 }

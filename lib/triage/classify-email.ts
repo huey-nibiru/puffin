@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -24,11 +21,7 @@ import { promoteEmailToTicket } from "./promote-email-to-ticket";
 import { createProposedAction } from "./create-proposed-action";
 import { draftReplyFromBriefing } from "./draft-from-briefing";
 import { refreshBriefingDraftForTicket } from "./refresh-briefing-draft";
-
-const RESPONSE_PLAYBOOK = readFileSync(
-	join(dirname(fileURLToPath(import.meta.url)), "nooly-response-playbook.txt"),
-	"utf8",
-);
+import { currentBrand } from "@/lib/workspace";
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
 
@@ -106,7 +99,7 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 			reply_draft: {
 				type: "string",
 				description:
-					"Set when is_support_request is true. Follow the Nooly response playbook exactly: 2-3 short paragraphs (acknowledge, the fix as already done, what's next), signed Rachid & Johnny. Use candidate-order facts (flavors, order numbers, dates). Do not invent tracking, refunds, or order details. No em dashes. No support-desk cliches. Must not contradict proposed_action. Omit when is_support_request is false.",
+					"Set when is_support_request is true. Follow the workspace response playbook exactly: 2-3 short paragraphs (acknowledge, the fix as already done, what's next), signed the way the playbook specifies. Use candidate-order facts. Do not invent tracking, refunds, or order details. No em dashes. No support-desk cliches. Must not contradict proposed_action. Omit when is_support_request is false.",
 			},
 		},
 		required: ["is_support_request", "priority", "confidence", "reasoning"],
@@ -359,7 +352,8 @@ async function runClassifier(
 		.map((message) => {
 			const who = `${message.fromEmail}${message.fromName ? ` (${message.fromName})` : ""}`;
 			const body =
-				emailBodyForTriage(message.bodyText, message.bodyHtml) || "(no body text)";
+				emailBodyForTriage(message.bodyText, message.bodyHtml) ||
+				"(no body text)";
 			return [
 				`[${message.receivedAt.toISOString()}] From: ${who}`,
 				`Subject: ${message.subject ?? "(no subject)"}`,
@@ -370,12 +364,14 @@ async function runClassifier(
 
 	let response: Anthropic.Message;
 	try {
+		const brand = currentBrand();
+		const playbook = brand?.playbook?.trim() || "Reply in the store's voice.";
 		response = await anthropic.messages.create({
 			model: "claude-sonnet-5",
 			max_tokens: 2048,
 			thinking: { type: "disabled" },
 			system: [
-				"You triage inbound customer emails for Nooly, a DTC coffee syrup brand.",
+				`You triage inbound customer emails for ${brand?.name ?? "this store"}.`,
 				"Decide whether each email is a genuine support issue or something to ignore " +
 					"(receipts, marketing, spam, vendor mail, autoreplies). Be conservative: if genuinely " +
 					"unsure, still make your best call but reflect that uncertainty honestly in `confidence` " +
@@ -387,15 +383,15 @@ async function runClassifier(
 					"then write reply_draft as the email an agent would send after approving that action. " +
 					"Use cancel_order when the customer wants the whole Shopify order cancelled (not a partial refund, replacement, or subscription). " +
 					"Use manage_subscription when they want to pause or cancel a Recharge subscription.",
-				"reply_draft must follow the Nooly Support Response Style & Action Playbook below. " +
+				"reply_draft must follow the workspace response playbook below. " +
 					"It is the source of truth for voice, structure, signature, verification, and what to say by issue type. " +
 					"This inbox is email, so use the email channel rules (2-3 short paragraphs, signed by the ticket's assigned agent, no emoji).",
 				"Look up the matched candidate order before drafting. Name real flavors, order numbers, and dates from that order. " +
 					"Never invent facts. Never ask for an order number the system already has. " +
 					"If no candidate fits, say you'll look it up rather than guessing.",
 				"",
-				"--- Nooly response playbook ---",
-				RESPONSE_PLAYBOOK,
+				"--- response playbook ---",
+				playbook,
 				"--- End playbook ---",
 			].join("\n"),
 			tools: [CLASSIFY_TOOL],
@@ -409,7 +405,8 @@ async function runClassifier(
 							: `Customer: ${customer.name ? `${customer.name} <${customer.email}>` : customer.email}\nStore notification from: ${email.fromEmail}${email.fromName ? ` (${email.fromName})` : ""}\nReply to the customer email above, not the store notification address.`,
 						`Subject: ${email.subject ?? "(no subject)"}`,
 						"",
-						emailBodyForTriage(email.bodyText, email.bodyHtml) || "(no body text)",
+						emailBodyForTriage(email.bodyText, email.bodyHtml) ||
+							"(no body text)",
 						"",
 						"--- Full Gmail thread (oldest first) ---",
 						threadText || "(no thread messages)",

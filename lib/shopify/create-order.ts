@@ -1,3 +1,4 @@
+import { currentBrand } from "@/lib/workspace";
 import { getShopifyShopDomain, shopifyGraphQL } from "./client";
 
 const RECHARGE_APP_ID = "294517";
@@ -97,7 +98,8 @@ function pickQuarterlySellingPlan(
 	];
 	for (const group of rechargeFirst) {
 		for (const plan of group.sellingPlans.nodes) {
-			const haystack = `${plan.name} ${(plan.options ?? []).join(" ")}`.toLowerCase();
+			const haystack =
+				`${plan.name} ${(plan.options ?? []).join(" ")}`.toLowerCase();
 			if (
 				haystack.includes("3-month") ||
 				haystack.includes("3 month") ||
@@ -150,13 +152,17 @@ export async function createDraftOrderInvoiceUrl(
 ): Promise<{ url: string; name: string; id: string }> {
 	const data = await shopifyGraphQL<{
 		draftOrderCreate: {
-			draftOrder: { id: string; name: string; invoiceUrl: string | null } | null;
+			draftOrder: {
+				id: string;
+				name: string;
+				invoiceUrl: string | null;
+			} | null;
 			userErrors: { field: string[] | null; message: string }[];
 		};
 	}>(DRAFT_ORDER_CREATE, {
 		input: {
-			note: options.note ?? "Created from Nooly CX",
-			tags: ["nooly-cx"],
+			note: options.note ?? `Created from ${currentBrand()?.name ?? "support"}`,
+			tags: [currentBrand()?.slug ?? "support"],
 			lineItems: lines.map((line) => ({
 				variantId: line.variantGid,
 				quantity: line.quantity,
@@ -171,7 +177,9 @@ export async function createDraftOrderInvoiceUrl(
 
 	const draft = data.draftOrderCreate.draftOrder;
 	if (!draft?.invoiceUrl) {
-		throw new Error("Shopify created the draft but did not return a checkout link.");
+		throw new Error(
+			"Shopify created the draft but did not return a checkout link.",
+		);
 	}
 
 	return { url: draft.invoiceUrl, name: draft.name, id: draft.id };
@@ -193,11 +201,11 @@ function chargeDelayDays(isoDate: string): number {
  * the selected variants to the store cart with Recharge's 3-month selling
  * plan and sends the customer to Shopify checkout.
  */
-export function buildRechargeCheckoutUrl(
+export async function buildRechargeCheckoutUrl(
 	lines: ResolvedCheckoutLine[],
 	options: { firstShipDate?: string | null } = {},
-): string {
-	const shop = getShopifyShopDomain();
+): Promise<string> {
+	const shop = await getShopifyShopDomain();
 	const params = new URLSearchParams();
 	const firstShipDate = options.firstShipDate?.trim() || null;
 	const delay = firstShipDate ? chargeDelayDays(firstShipDate) : 0;

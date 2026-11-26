@@ -4,6 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { actions, auditLog, emails, tickets, users } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { formatTicketNumber } from "@/lib/workspace";
 import { listSlackUsersForToken, postChannelMessage } from "@/lib/slack/client";
 import { slackAccessForUser } from "@/lib/slack/connection";
 import { slackNoteFallback, slackNoteMrkdwn } from "@/lib/slack/mentions";
@@ -63,12 +64,17 @@ export async function shareTicketToSlack(
 	const safeChannelName = formatChannelName(channelName);
 	const mentionUsers = noteText.includes("@")
 		? await listSlackUsersForToken(access.token).catch((error) => {
-				console.error("[shareTicketToSlack] Slack people lookup failed:", error);
+				console.error(
+					"[shareTicketToSlack] Slack people lookup failed:",
+					error,
+				);
 				return [];
 			})
 		: [];
 	const noteMrkdwn = noteText ? slackNoteMrkdwn(noteText, mentionUsers) : "";
-	const noteFallback = noteText ? slackNoteFallback(noteText, mentionUsers) : "";
+	const noteFallback = noteText
+		? slackNoteFallback(noteText, mentionUsers)
+		: "";
 
 	const [[ticket], [actor], pendingAction] = await Promise.all([
 		db
@@ -94,7 +100,10 @@ export async function shareTicketToSlack(
 			.select({ type: actions.type })
 			.from(actions)
 			.where(
-				and(eq(actions.ticketId, ticketId), eq(actions.status, "pending_approval")),
+				and(
+					eq(actions.ticketId, ticketId),
+					eq(actions.status, "pending_approval"),
+				),
 			)
 			.limit(1)
 			.then((rows) => rows[0] ?? null),
@@ -128,7 +137,7 @@ export async function shareTicketToSlack(
 			})
 		: null;
 
-	const ticketNumber = `NOOLY-CX-${ticket.id.slice(0, 5)}`;
+	const ticketNumber = formatTicketNumber(ticket.id);
 	const actionType = asActionType(pendingAction?.type);
 	const issue = issueSummaryLabel(actionType, ticket.category);
 	const customerName = ticket.customerName?.trim() || "Unknown customer";
@@ -226,7 +235,10 @@ function truncate(value: string, max: number): string {
 }
 
 function escapeMrkdwn(value: string): string {
-	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;");
 }
 
 function buildShareBlocks(options: {
@@ -316,9 +328,9 @@ function buildShareBlocks(options: {
 			elements: [
 				{
 					type: "button",
-					text: { type: "plain_text", text: "Open in Nooly", emoji: true },
+					text: { type: "plain_text", text: "Open in puffin", emoji: true },
 					url: options.ticketUrl,
-					action_id: "open_nooly_ticket",
+					action_id: "open_puffin_ticket",
 				},
 			],
 		});

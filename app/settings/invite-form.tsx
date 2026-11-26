@@ -6,7 +6,10 @@ import { inviteUser, type InviteState } from "./actions";
 const initialState: InviteState = {};
 
 export function InviteForm() {
-	const [state, formAction, isPending] = useActionState(inviteUser, initialState);
+	const [state, formAction, isPending] = useActionState(
+		inviteUser,
+		initialState,
+	);
 	const formRef = useRef<HTMLFormElement>(null);
 
 	useEffect(() => {
@@ -22,7 +25,7 @@ export function InviteForm() {
 					type="email"
 					name="email"
 					required
-					placeholder="agent@drinknooly.com"
+					placeholder="agent@store.com"
 					className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-surface px-3 py-2 text-sm text-foreground outline-none placeholder:text-zinc-400 focus:border-zinc-400"
 				/>
 				<button
@@ -33,7 +36,9 @@ export function InviteForm() {
 				</button>
 			</div>
 			{state.error && <p className="text-sm text-red-600">{state.error}</p>}
-			{state.success && <p className="text-sm text-zinc-600">{state.success}</p>}
+			{state.success && (
+				<p className="text-sm text-zinc-600">{state.success}</p>
+			)}
 		</form>
 	);
 }

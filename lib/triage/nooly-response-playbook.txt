@@ -1,6 +1,6 @@
-# Nooly Support — Response Style & Action Playbook
+# puffin Support — Response Style & Action Playbook
 
-The rules behind how Nooly actually replies, derived from real handled tickets. This is the source of truth for the AI drafting layer's voice profile and for any human writing replies.
+The rules behind how puffin actually replies, derived from real handled tickets. This is the source of truth for the AI drafting layer's voice profile and for any human writing replies.
 
 ---
 
@@ -59,7 +59,7 @@ Two or three short paragraphs. Signed **Rachid & Johnny**.
 > We sincerely apologize for the inconvenience — this is certainly not the experience we strive to deliver. Rest assured, we have escalated your case to our fulfillment team and will process a replacement at the earliest opportunity.
 >
 > Best regards,
-> The Nooly Customer Experience Team
+> The puffin Customer Experience Team
 
 ### When we've failed badly
 
@@ -236,7 +236,7 @@ Never both without a reason. If someone was already refunded, don't send a repla
 
 ### Generosity
 
-Nooly's default is generous. A $19 bottle is not worth an argument or a second round trip.
+puffin's default is generous. A $19 bottle is not worth an argument or a second round trip.
 
 Be **more** generous when:
 - It's a first order, especially a first subscription order

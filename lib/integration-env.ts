@@ -1,7 +1,8 @@
 import { cache } from "react";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { integrationEnv } from "@/db/schema";
+import { currentWorkspaceId } from "@/lib/workspace";
 import {
 	integrationEnvField,
 	isIntegrationEnvKey,
@@ -25,12 +26,10 @@ const loadStored = cache(async (): Promise<Map<string, string>> => {
 	return new Map(rows.map((row) => [row.key, row.value]));
 });
 
-/** Settings value wins. Otherwise the server environment. */
+/** A value saved for this workspace. Platform env is not shared across stores. */
 export async function integrationEnvValue(key: string): Promise<string | null> {
 	const stored = (await loadStored()).get(key)?.trim();
-	if (stored) return stored;
-	const fromEnv = process.env[key]?.trim();
-	return fromEnv || null;
+	return stored || null;
 }
 
 export type IntegrationEnvPresence = {
@@ -49,11 +48,10 @@ export async function integrationEnvPresence(
 	const presence: Record<string, IntegrationEnvPresence> = {};
 	for (const key of keys) {
 		const fromDb = Boolean(stored.get(key)?.trim());
-		const fromEnv = Boolean(process.env[key]?.trim());
 		presence[key] = {
 			stored: fromDb,
-			fromEnv,
-			configured: fromDb || fromEnv,
+			fromEnv: false,
+			configured: fromDb,
 		};
 	}
 	return presence;
@@ -85,18 +83,27 @@ export async function upsertIntegrationEnv(
 	value: string,
 	userId: string,
 ): Promise<void> {
-	if (!isIntegrationEnvKey(key)) return;
+	const workspaceId = currentWorkspaceId();
+	if (!isIntegrationEnvKey(key) || !workspaceId) return;
 	const now = new Date();
 	await db
 		.insert(integrationEnv)
-		.values({ key, value, updatedBy: userId, updatedAt: now })
+		.values({ workspaceId, key, value, updatedBy: userId, updatedAt: now })
 		.onConflictDoUpdate({
-			target: integrationEnv.key,
+			target: [integrationEnv.workspaceId, integrationEnv.key],
 			set: { value, updatedBy: userId, updatedAt: now },
 		});
 }
 
 export async function deleteIntegrationEnv(key: string): Promise<void> {
-	if (!isIntegrationEnvKey(key)) return;
-	await db.delete(integrationEnv).where(eq(integrationEnv.key, key));
+	const workspaceId = currentWorkspaceId();
+	if (!isIntegrationEnvKey(key) || !workspaceId) return;
+	await db
+		.delete(integrationEnv)
+		.where(
+			and(
+				eq(integrationEnv.workspaceId, workspaceId),
+				eq(integrationEnv.key, key),
+			),
+		);
 }

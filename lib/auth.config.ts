@@ -1,5 +1,9 @@
 import Google from "next-auth/providers/google";
 import type { NextAuthConfig } from "next-auth";
+import {
+	readSignedWorkspace,
+	readWorkspaceTokenFromCookieHeader,
+} from "@/lib/shop-session";
 
 export const authConfig = {
 	session: { strategy: "jwt" },
@@ -24,11 +28,17 @@ export const authConfig = {
 				pathname === "/" ||
 				pathname === "/no-access" ||
 				pathname === "/support" ||
+				pathname.startsWith("/w/") ||
 				pathname.startsWith("/api/auth") ||
 				pathname.startsWith("/api/cron") ||
-				pathname.startsWith("/api/tickets");
+				pathname.startsWith("/api/tickets") ||
+				pathname.startsWith("/api/shopify");
 			if (isPublic) return true;
-			return !!auth?.user;
+			if (auth?.user) return true;
+			const token = readWorkspaceTokenFromCookieHeader(
+				request.headers.get("cookie"),
+			);
+			return readSignedWorkspace(token) != null;
 		},
 	},
 } satisfies NextAuthConfig;

@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, type PoolClient, type QueryResult } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
 
@@ -52,5 +52,95 @@ function createPool() {
 
 const pool = globalForPg.pgPool ?? createPool();
 if (process.env.NODE_ENV !== "production") globalForPg.pgPool = pool;
+
+const rawQuery = pool.query.bind(pool) as (
+	queryText: string,
+	values?: unknown[],
+) => Promise<QueryResult>;
+const rawConnect = pool.connect.bind(pool) as () => Promise<PoolClient>;
+
+function queryText(value: unknown): string {
+	if (typeof value === "string") return value;
+	if (value && typeof value === "object" && "text" in value) {
+		return String((value as { text?: unknown }).text ?? "");
+	}
+	return "";
+}
+
+async function activeWorkspaceId(): Promise<string | null> {
+	const { workspaceIdForQuery } = await import("@/lib/workspace");
+	return workspaceIdForQuery();
+}
+
+// Every statement on a checked-out client runs inside one transaction so
+// set_config(..., true) cannot leak to the next borrower of the connection.
+const scopedClients = new WeakSet<PoolClient>();
+
+pool.connect = (async () => {
+	const client = await rawConnect();
+	if (scopedClients.has(client)) return client;
+	scopedClients.add(client);
+	const original = client.query.bind(client) as PoolClient["query"];
+	let open = false;
+	client.query = (async (...args: unknown[]) => {
+		const text = queryText(args[0]);
+		const result = await (original as (...params: unknown[]) => Promise<QueryResult>)(
+			...args,
+		);
+		if (!open && /^\s*BEGIN\b/i.test(text)) {
+			open = true;
+			const workspaceId = await activeWorkspaceId();
+			if (workspaceId) {
+				await original(
+					"SELECT set_config('app.workspace_id', $1, true)",
+					[workspaceId],
+				);
+			}
+		}
+		if (/^\s*(COMMIT|ROLLBACK)\b/i.test(text)) open = false;
+		return result;
+	}) as PoolClient["query"];
+	return client;
+}) as Pool["connect"];
+
+pool.query = (async (...args: unknown[]) => {
+	if (args.some((arg) => typeof arg === "function")) {
+		return (rawQuery as (...params: unknown[]) => Promise<QueryResult>)(...args);
+	}
+	const workspaceId = await activeWorkspaceId();
+	if (!workspaceId) {
+		return (rawQuery as (...params: unknown[]) => Promise<QueryResult>)(...args);
+	}
+	const client = await rawConnect();
+	try {
+		await client.query("BEGIN");
+		await client.query("SELECT set_config('app.workspace_id', $1, true)", [
+			workspaceId,
+		]);
+		const result = await (
+			client.query as (...params: unknown[]) => Promise<QueryResult>
+		)(...args);
+		await client.query("COMMIT");
+		return result;
+	} catch (error) {
+		try {
+			await client.query("ROLLBACK");
+		} catch {
+			// The connection is discarded by release after a failed rollback.
+		}
+		throw error;
+	} finally {
+		client.release();
+	}
+}) as Pool["query"];
+
+/** Queries that must see every workspace: workspaces and memberships. */
+export async function unscopedQuery<T extends Record<string, unknown>>(
+	text: string,
+	values: unknown[] = [],
+): Promise<T[]> {
+	const result = await rawQuery(text, values);
+	return result.rows as T[];
+}
 
 export const db = drizzle({ client: pool, schema });

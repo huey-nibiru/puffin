@@ -128,7 +128,10 @@ export function RefundReplacementCard({
 	const fullDiscount = order ? (orderCardDiscountAmount(order) ?? 0) : 0;
 	// Stock-up / bundle pricing only applies when the whole order is refunded.
 	// A partial selection keeps each line's own price.
-	const bundleDiscountApplies = allRefundableUnitsSelected(orderItems, quantities);
+	const bundleDiscountApplies = allRefundableUnitsSelected(
+		orderItems,
+		quantities,
+	);
 	const discountAmount =
 		bundleDiscountApplies && orderLineSum > 0
 			? roundToCents(fullDiscount * (selectedLineSum / orderLineSum))
@@ -155,14 +158,13 @@ export function RefundReplacementCard({
 			}, 0),
 		);
 		const anySelected = selectedSum > 0;
-		const shippingPart = withShipping && hasShipping ? (shippingAmount ?? 0) : 0;
+		const shippingPart =
+			withShipping && hasShipping ? (shippingAmount ?? 0) : 0;
 		if (!anySelected) return roundToCents(shippingPart);
 		const cardTotal = orderCardTotal(order);
-		const shippingOff = withShipping || !hasShipping ? 0 : (shippingAmount ?? 0);
-		if (
-			cardTotal != null &&
-			allRefundableUnitsSelected(orderItems, next)
-		) {
+		const shippingOff =
+			withShipping || !hasShipping ? 0 : (shippingAmount ?? 0);
+		if (cardTotal != null && allRefundableUnitsSelected(orderItems, next)) {
 			return roundToCents(Math.max(0, cardTotal - shippingOff));
 		}
 		const selectedTax = roundToCents(
@@ -176,7 +178,9 @@ export function RefundReplacementCard({
 		);
 		const partial = roundToCents(selectedSum + selectedTax + shippingPart);
 		if (cardTotal == null) return partial;
-		return roundToCents(Math.min(partial, Math.max(0, cardTotal - shippingOff)));
+		return roundToCents(
+			Math.min(partial, Math.max(0, cardTotal - shippingOff)),
+		);
 	}
 
 	const computedTotal = mode === "refund" ? refundAmountFor(quantities) : 0;
@@ -262,7 +266,9 @@ export function RefundReplacementCard({
 		});
 	}
 
-	async function ensureActionType(needed: "issue_refund" | "issue_replacement") {
+	async function ensureActionType(
+		needed: "issue_refund" | "issue_replacement",
+	) {
 		if (selectedActionType === needed) return;
 		await selectTicketAction(ticketId, needed);
 	}
@@ -342,7 +348,9 @@ export function RefundReplacementCard({
 			} catch (err) {
 				setStatus("error");
 				setStatusMessage(
-					err instanceof Error ? err.message : "Couldn't save this refund amount.",
+					err instanceof Error
+						? err.message
+						: "Couldn't save this refund amount.",
 				);
 			}
 		});
@@ -362,12 +370,7 @@ export function RefundReplacementCard({
 				const selections = selectionList(quantities);
 				const indexes = selections.map((entry) => entry.index);
 				if (mode === "replace") {
-					await updateReplacementItems(
-						ticketId,
-						actionId,
-						indexes,
-						selections,
-					);
+					await updateReplacementItems(ticketId, actionId, indexes, selections);
 				} else {
 					await updateRefundItems(ticketId, actionId, indexes, {
 						includeShipping,
@@ -395,7 +398,7 @@ export function RefundReplacementCard({
 							? `Replacement ${replacementName} created.`
 							: "Replacement order created.",
 				);
-				window.dispatchEvent(new Event("nooly:focus-reply"));
+				window.dispatchEvent(new Event("puffin:focus-reply"));
 				router.refresh();
 			} catch (err) {
 				setStatus("error");
@@ -519,9 +522,7 @@ export function RefundReplacementCard({
 												<span
 													className={cn(
 														"shrink-0 tabular-nums",
-														selectedQty > 0
-															? "text-zinc-800"
-															: "text-zinc-400",
+														selectedQty > 0 ? "text-zinc-800" : "text-zinc-400",
 													)}>
 													{formatCurrency(rowAmount, currency)}
 												</span>
@@ -556,9 +557,7 @@ export function RefundReplacementCard({
 							<div className="flex items-center justify-between gap-3 px-3 py-2 text-[13px] text-zinc-600">
 								<span className="flex min-w-0 items-center gap-1.5">
 									<Tag className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-									<span className="truncate">
-										Discount · {discountLabel}
-									</span>
+									<span className="truncate">Discount · {discountLabel}</span>
 								</span>
 								<span className="shrink-0 tabular-nums text-emerald-700">
 									−{formatCurrency(discountAmount, currency)}
@@ -614,7 +613,9 @@ export function RefundReplacementCard({
 						<label className="mt-3 flex items-center justify-between gap-2">
 							<span className="text-[13px] text-zinc-600">Custom amount</span>
 							<span className="flex items-center gap-1">
-								<span className="text-[13px] font-semibold text-foreground">$</span>
+								<span className="text-[13px] font-semibold text-foreground">
+									$
+								</span>
 								<input
 									type="text"
 									inputMode="decimal"

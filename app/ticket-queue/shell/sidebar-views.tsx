@@ -50,10 +50,10 @@ import {
 	type ViewStatus,
 } from "../queue/ticket-view-filters";
 
-const VIEWS_STORAGE_KEY = "nooly-ticket-views";
-const BUILTIN_STORAGE_KEY = "nooly-ticket-view-builtins";
-const INBOX_OPEN_KEY = "nooly-views-section-open";
-const TEAM_OPEN_KEY = "nooly-team-section-open";
+const VIEWS_STORAGE_KEY = "puffin-ticket-views";
+const BUILTIN_STORAGE_KEY = "puffin-ticket-view-builtins";
+const INBOX_OPEN_KEY = "puffin-views-section-open";
+const TEAM_OPEN_KEY = "puffin-team-section-open";
 const MAX_SAVED_VIEWS = 24;
 
 const INBOX_ITEMS: {
@@ -63,7 +63,13 @@ const INBOX_ITEMS: {
 	icon: TicketViewIcon;
 	countKey?: "open" | "snoozed" | "closed";
 }[] = [
-	{ id: "open", label: "Open", href: "/main?view=open", icon: "open", countKey: "open" },
+	{
+		id: "open",
+		label: "Open",
+		href: "/main?view=open",
+		icon: "open",
+		countKey: "open",
+	},
 	{
 		id: "closed",
 		label: "Closed",
@@ -133,7 +139,10 @@ function isBuiltinId(value: string): value is BuiltinId {
 }
 
 function isViewIcon(value: unknown): value is TicketViewIcon {
-	return typeof value === "string" && (VIEW_ICONS as readonly string[]).includes(value);
+	return (
+		typeof value === "string" &&
+		(VIEW_ICONS as readonly string[]).includes(value)
+	);
 }
 
 function readStoredViews(): SavedTicketView[] {
@@ -179,7 +188,9 @@ function readBuiltinState(): BuiltinState {
 				if (!isTicketViewFilter(record.filter)) continue;
 				overrides[id] = {
 					label: record.label.trim().slice(0, 48),
-					icon: isViewIcon(record.icon) ? record.icon : iconForFilter(record.filter),
+					icon: isViewIcon(record.icon)
+						? record.icon
+						: iconForFilter(record.filter),
 					filter: record.filter,
 					count:
 						typeof record.count === "number" && Number.isFinite(record.count)
@@ -262,16 +273,19 @@ export function SidebarViews({
 				}),
 			);
 			const overrideEntries = await Promise.all(
-				(Object.entries(storedBuiltins.overrides) as [BuiltinId, BuiltinOverride][]).map(
-					async ([id, override]) => {
-						try {
-							const count = await countTicketsForView(override.filter);
-							return [id, { ...override, count }] as const;
-						} catch {
-							return [id, override] as const;
-						}
-					},
-				),
+				(
+					Object.entries(storedBuiltins.overrides) as [
+						BuiltinId,
+						BuiltinOverride,
+					][]
+				).map(async ([id, override]) => {
+					try {
+						const count = await countTicketsForView(override.filter);
+						return [id, { ...override, count }] as const;
+					} catch {
+						return [id, override] as const;
+					}
+				}),
 			);
 			if (cancelled) return;
 			setCustomViews(nextCustom);
@@ -371,7 +385,8 @@ export function SidebarViews({
 			});
 		}
 		const viewing =
-			activeSavedViewId === view.id || (!activeSavedViewId && activeView === view.id);
+			activeSavedViewId === view.id ||
+			(!activeSavedViewId && activeView === view.id);
 		if (viewing) {
 			onNavigate?.();
 			router.push("/main?view=open");
@@ -402,7 +417,9 @@ export function SidebarViews({
 						label="Inbox"
 						listId="sidebar-inbox-queues"
 						expanded={inboxOpen}
-						onToggle={() => toggleSection(inboxOpen, setInboxOpen, INBOX_OPEN_KEY)}>
+						onToggle={() =>
+							toggleSection(inboxOpen, setInboxOpen, INBOX_OPEN_KEY)
+						}>
 						{INBOX_ITEMS.map((item) => (
 							<ViewLink
 								key={item.id}
@@ -476,7 +493,9 @@ export function SidebarViews({
 				open={editor !== null}
 				editor={editor}
 				assignees={assignees}
-				atLimit={editor?.mode !== "edit" && customViews.length >= MAX_SAVED_VIEWS}
+				atLimit={
+					editor?.mode !== "edit" && customViews.length >= MAX_SAVED_VIEWS
+				}
 				onClose={() => setEditor(null)}
 				onSave={saveView}
 			/>
@@ -508,7 +527,10 @@ function SidebarSection({
 					aria-expanded={expanded}
 					aria-controls={listId}
 					className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-2 py-[5px] text-left">
-					<CaretIcon expanded={expanded} className="slack-section-label h-3 w-3" />
+					<CaretIcon
+						expanded={expanded}
+						className="slack-section-label h-3 w-3"
+					/>
 					<span className="slack-section-label truncate text-[13px] font-bold">
 						{label}
 					</span>
@@ -583,7 +605,9 @@ function ViewLink({
 					)}
 				</span>
 			) : (
-				<span aria-hidden className="slack-hash flex h-4 w-4 shrink-0 items-center justify-center">
+				<span
+					aria-hidden
+					className="slack-hash flex h-4 w-4 shrink-0 items-center justify-center">
 					<ViewGlyph icon={icon} className="h-4 w-4" />
 				</span>
 			)}
@@ -690,7 +714,11 @@ function ViewRowMenu({
 		}
 		function onPointer(event: PointerEvent) {
 			const target = event.target as Node;
-			if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+			if (
+				menuRef.current?.contains(target) ||
+				buttonRef.current?.contains(target)
+			)
+				return;
 			close();
 		}
 		function onKey(event: KeyboardEvent) {
@@ -725,7 +753,11 @@ function ViewRowMenu({
 					<div
 						ref={menuRef}
 						role="menu"
-						style={{ position: "fixed", top: position.top, left: position.left }}
+						style={{
+							position: "fixed",
+							top: position.top,
+							left: position.left,
+						}}
 						className="z-[60] w-36 overflow-hidden rounded-lg border border-zinc-200 bg-surface py-1 shadow-lg dark:border-zinc-700">
 						<button
 							type="button"
@@ -785,7 +817,9 @@ function CreateViewModal({
 	const nameId = useId();
 	const [mounted, setMounted] = useState(false);
 	const [name, setName] = useState("");
-	const [filter, setFilter] = useState<TicketViewFilter>(EMPTY_TICKET_VIEW_FILTER);
+	const [filter, setFilter] = useState<TicketViewFilter>(
+		EMPTY_TICKET_VIEW_FILTER,
+	);
 	const [error, setError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
 	const editing = editor?.mode === "edit";
@@ -830,7 +864,8 @@ function CreateViewModal({
 			setError(`You can save up to ${MAX_SAVED_VIEWS} views.`);
 			return;
 		}
-		const label = sanitizeViewName(name) ?? sanitizeViewName(preview) ?? "All tickets";
+		const label =
+			sanitizeViewName(name) ?? sanitizeViewName(preview) ?? "All tickets";
 		setPending(true);
 		setError(null);
 		try {
@@ -868,7 +903,8 @@ function CreateViewModal({
 				margin: 0,
 				height: "fit-content",
 			}}
-			className="z-50 max-h-[calc(100vh-2rem)] w-[min(420px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-zinc-200 bg-surface p-0 text-foreground shadow-2xl backdrop:bg-zinc-950/40">,
+			className="z-50 max-h-[calc(100vh-2rem)] w-[min(420px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-zinc-200 bg-surface p-0 text-foreground shadow-2xl backdrop:bg-zinc-950/40">
+			,
 			<form onSubmit={handleSubmit}>
 				<div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-5 py-4">
 					<div>
@@ -1051,7 +1087,11 @@ function CaretIcon({
 
 function EllipsisIcon({ className }: { className?: string }) {
 	return (
-		<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden className={className}>
+		<svg
+			viewBox="0 0 16 16"
+			fill="currentColor"
+			aria-hidden
+			className={className}>
 			<circle cx="8" cy="3.25" r="1.15" />
 			<circle cx="8" cy="8" r="1.15" />
 			<circle cx="8" cy="12.75" r="1.15" />

@@ -53,7 +53,7 @@ function likeAny(columns: readonly string[], pattern: string): SQL {
 
 const TICKET_TEXT = [
 	"cast(tickets.id as text)",
-	"('nooly-cx-' || left(cast(tickets.id as text), 5))",
+	"('puffin-' || left(cast(tickets.id as text), 5))",
 	"tickets.customer_email",
 	"tickets.customer_name",
 	"tickets.shopify_customer_email",
@@ -262,17 +262,12 @@ export async function mailThreadScope(
 
 	if (filter) {
 		const userId =
-			filter.assigned_to === "me"
-				? ((await auth())?.user?.id ?? null)
-				: null;
+			filter.assigned_to === "me" ? ((await auth())?.user?.id ?? null) : null;
 		return threadsFor(ticketViewWhere(filter, userId));
 	}
 
 	if (view === "open") {
-		return threadsInOpenSection(
-			sql`e.gmail_thread_id`,
-			options?.keepThreadId,
-		);
+		return threadsInOpenSection(sql`e.gmail_thread_id`, options?.keepThreadId);
 	}
 
 	if (view === "mine") {

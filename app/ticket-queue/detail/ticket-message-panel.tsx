@@ -16,7 +16,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessageBody as IsolatedEmailBody } from "@/app/email/message-body";
 import { sanitizeEmailHtml } from "@/app/email/sanitize-html";
-import { formatAssigneeName, formatInitials, formatReceivedAt } from "../_shared/format";
+import {
+	formatAssigneeName,
+	formatInitials,
+	formatReceivedAt,
+} from "../_shared/format";
 import { ChevronLeftIcon } from "../_shared/icons";
 import { MobileMenuButton } from "../shell/sidebar-client";
 import { CopyTicketLinkButton } from "./copy-ticket-link-button";
@@ -42,7 +46,7 @@ const MIN_MESSAGES_HEIGHT = 140;
 const MIN_MESSAGES_HEIGHT_MOBILE = 100;
 const DEFAULT_REPLY_HEIGHT = 280;
 const DEFAULT_REPLY_HEIGHT_MOBILE = 180;
-const REPLY_HEIGHT_KEY = "nooly-reply-pane-height";
+const REPLY_HEIGHT_KEY = "puffin-reply-pane-height";
 const MOBILE_BREAKPOINT = 1024;
 
 function isMobileViewport() {
@@ -58,7 +62,9 @@ function minMessagesHeight() {
 }
 
 function defaultReplyHeight() {
-	return isMobileViewport() ? DEFAULT_REPLY_HEIGHT_MOBILE : DEFAULT_REPLY_HEIGHT;
+	return isMobileViewport()
+		? DEFAULT_REPLY_HEIGHT_MOBILE
+		: DEFAULT_REPLY_HEIGHT;
 }
 
 type TicketMessagePanelProps = {
@@ -80,6 +86,7 @@ type TicketMessagePanelProps = {
 	shopifyCustomerEmail: string | null;
 	recentOrders: CustomerRecentOrder[];
 	backHref: string;
+	storeName?: string;
 };
 
 export function TicketMessagePanel({
@@ -101,6 +108,7 @@ export function TicketMessagePanel({
 	shopifyCustomerEmail,
 	recentOrders,
 	backHref,
+	storeName = "Support",
 }: TicketMessagePanelProps) {
 	const router = useRouter();
 	const { openDetails } = useTicketMobile();
@@ -128,8 +136,8 @@ export function TicketMessagePanel({
 		function onFocusReply() {
 			setPane("messages");
 		}
-		window.addEventListener("nooly:focus-reply", onFocusReply);
-		return () => window.removeEventListener("nooly:focus-reply", onFocusReply);
+		window.addEventListener("puffin:focus-reply", onFocusReply);
+		return () => window.removeEventListener("puffin:focus-reply", onFocusReply);
 	}, []);
 
 	useEffect(() => {
@@ -167,7 +175,7 @@ export function TicketMessagePanel({
 						latestAt: data.latestInboundAt ?? null,
 					};
 					window.dispatchEvent(
-						new CustomEvent("nooly:inbound-message", {
+						new CustomEvent("puffin:inbound-message", {
 							detail: {
 								ticketId,
 								latestInboundAt: data.latestInboundAt ?? null,
@@ -227,10 +235,10 @@ export function TicketMessagePanel({
 	const closed = ticketStatus === "closed";
 	const canReply = Boolean(
 		!closed &&
-			canEdit &&
-			assignedTo &&
-			currentUserId &&
-			assignedTo.id === currentUserId,
+		canEdit &&
+		assignedTo &&
+		currentUserId &&
+		assignedTo.id === currentUserId,
 	);
 	const showComposer = !closed && (pane === "remarks" ? canEdit : canReply);
 
@@ -435,6 +443,7 @@ export function TicketMessagePanel({
 								customerEmail={customerEmail}
 								replyDraft={replyDraft}
 								mode={pane === "remarks" ? "remark" : "reply"}
+								storeName={storeName}
 							/>
 						</div>
 					</>
@@ -505,9 +514,7 @@ const RemarkEntry = memo(function RemarkEntry({
 						<p className="truncate text-[13px] font-semibold text-foreground">
 							{author}
 						</p>
-						{remark.createdAt && (
-							<ReceivedAt value={remark.createdAt} />
-						)}
+						{remark.createdAt && <ReceivedAt value={remark.createdAt} />}
 					</div>
 					<p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-6 text-zinc-700">
 						{remark.body}
@@ -531,7 +538,7 @@ const ThreadMessage = memo(function ThreadMessage({
 	threadRich: Promise<ThreadRich>;
 }) {
 	const isSupport = message.role === "support";
-	const sender = isSupport ? "Nooly Support" : customerName;
+	const sender = isSupport ? "puffin Support" : customerName;
 
 	return (
 		<div className={showDivider ? "border-b border-zinc-100 py-4" : "py-4"}>
@@ -644,13 +651,7 @@ function ReceivedAt({ value }: { value: string }) {
 	);
 }
 
-function MessageBody({
-	html,
-	body,
-}: {
-	html?: string | null;
-	body: string;
-}) {
+function MessageBody({ html, body }: { html?: string | null; body: string }) {
 	const sanitized = useMemo(
 		() => (html ? sanitizeEmailHtml(html) : null),
 		[html],

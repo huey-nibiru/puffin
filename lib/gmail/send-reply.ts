@@ -1,11 +1,20 @@
+import { currentBrand } from "@/lib/workspace";
 import { getGmailClient } from "./client";
 
-export const SUPPORT_FROM_NAME = "Nooly Syrup";
-export const SUPPORT_FROM_EMAIL = "hello@drinknooly.com";
+export function supportFromAddress(): { name: string; email: string } {
+	const brand = currentBrand();
+	if (!brand?.supportFromEmail) {
+		throw new Error("This workspace has no support address");
+	}
+	return { name: brand.supportFromName, email: brand.supportFromEmail };
+}
 
-export function isSupportFromEmail(fromEmail: string | null | undefined): boolean {
-	if (!fromEmail) return false;
-	return fromEmail.trim().toLowerCase() === SUPPORT_FROM_EMAIL.toLowerCase();
+export function isSupportFromEmail(
+	fromEmail: string | null | undefined,
+): boolean {
+	const expected = currentBrand()?.supportFromEmail;
+	if (!fromEmail || !expected) return false;
+	return fromEmail.trim().toLowerCase() === expected.toLowerCase();
 }
 
 type Header = { name?: string | null; value?: string | null };
@@ -31,7 +40,11 @@ const MAILBOX_SPECIALS = /[()<>[\]:;@\\,."]/;
  */
 export function formatMailbox(email: string, name?: string | null): string {
 	const address = email.trim();
-	const displayName = name?.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim() ?? "";
+	const displayName =
+		name
+			?.replace(/[\r\n]+/g, " ")
+			.replace(/\s+/g, " ")
+			.trim() ?? "";
 	if (!displayName || displayName.toLowerCase() === address.toLowerCase()) {
 		return address;
 	}
@@ -114,7 +127,7 @@ export async function sendGmailThreadReply(options: {
 
 	let inReplyTo: string | null = null;
 	let references: string | null = null;
-	let subject = options.subject?.trim() || "Your Nooly support request";
+	let subject = options.subject?.trim() || "Your puffin support request";
 	const threadId = isRealGmailThreadId(options.threadId)
 		? options.threadId
 		: null;
@@ -155,8 +168,9 @@ export async function sendGmailThreadReply(options: {
 		attachments: options.attachments,
 	});
 
+	const from = supportFromAddress();
 	const headerLines = [
-		`From: ${SUPPORT_FROM_NAME} <${SUPPORT_FROM_EMAIL}>`,
+		`From: ${from.name} <${from.email}>`,
 		`To: ${to}`,
 		`Subject: ${encodeHeader(subject)}`,
 		`MIME-Version: 1.0`,
@@ -234,8 +248,8 @@ function buildMimeBody(options: {
 		};
 	}
 
-	const altBoundary = `=_nooly_alt_${Date.now()}`;
-	const mixedBoundary = `=_nooly_mixed_${Date.now()}`;
+	const altBoundary = `=_puffin_alt_${Date.now()}`;
+	const mixedBoundary = `=_puffin_mixed_${Date.now()}`;
 
 	const alternativeParts = [
 		`--${altBoundary}`,

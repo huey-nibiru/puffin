@@ -11,6 +11,7 @@ import {
 	jsonb,
 	uniqueIndex,
 	index,
+	primaryKey,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { BriefingItem } from "@/lib/briefing/types";
@@ -115,6 +116,53 @@ export const replyStatusEnum = pgEnum("reply_status", [
 export const actorTypeEnum = pgEnum("actor_type", ["user", "agent", "system"]);
 
 /* -------------------------------------------------------------------------- */
+/*  WORKSPACES  (one Shopify store)                                           */
+/* -------------------------------------------------------------------------- */
+
+export const workspaces = pgTable(
+	"workspaces",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		slug: varchar("slug", { length: 64 }).notNull(),
+		name: varchar("name", { length: 255 }).notNull(),
+		supportFromName: varchar("support_from_name", { length: 255 }).notNull(),
+		supportFromEmail: varchar("support_from_email", { length: 320 }).notNull(),
+		ticketPrefix: varchar("ticket_prefix", { length: 32 }).notNull(),
+		signature: text("signature").notNull(),
+		playbook: text("playbook").notNull().default(""),
+		catalog: jsonb("catalog"),
+		formBrand: jsonb("form_brand"),
+		shopifyShopDomain: varchar("shopify_shop_domain", { length: 255 }),
+		shopifyAccessToken: text("shopify_access_token"),
+		shopifyRefreshToken: text("shopify_refresh_token"),
+		shopifyScope: text("shopify_scope"),
+		shopifyTokenExpiresAt: timestamp("shopify_token_expires_at", {
+			withTimezone: true,
+		}),
+		gmailMailbox: varchar("gmail_mailbox", { length: 320 }),
+		gmailConnected: boolean("gmail_connected").notNull().default(false),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("workspaces_slug_idx").on(table.slug),
+		uniqueIndex("workspaces_shopify_shop_domain_idx").on(table.shopifyShopDomain),
+	],
+);
+
+/** Tenant tables default this from the transaction-local workspace setting. */
+export function tenantWorkspaceId() {
+	return uuid("workspace_id")
+		.notNull()
+		.default(sql`NULLIF(current_setting('app.workspace_id', true), '')::uuid`)
+		.references(() => workspaces.id, { onDelete: "cascade" });
+}
+
+/* -------------------------------------------------------------------------- */
 /*  USERS  (admins + approved support agents)                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -183,13 +231,53 @@ export const users = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/*  SLACK  (one workspace, plus each agent's Sign in with Slack token)       */
+/*  MEMBERSHIPS  (which stores a person can open, and as whom)               */
+/* -------------------------------------------------------------------------- */
+
+export const memberships = pgTable(
+	"memberships",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: uuid("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		role: userRoleEnum("role").notNull().default("agent"),
+		status: userStatusEnum("status").notNull().default("invited"),
+		invitedBy: uuid("invited_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		invitedAt: timestamp("invited_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		approvedAt: timestamp("approved_at", { withTimezone: true }),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("memberships_workspace_user_idx").on(
+			table.workspaceId,
+			table.userId,
+		),
+		index("memberships_user_idx").on(table.userId),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  SLACK  (one install per support workspace)                                */
 /* -------------------------------------------------------------------------- */
 
 export const slackInstallations = pgTable(
 	"slack_installations",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 		teamId: varchar("team_id", { length: 32 }).notNull(),
 		teamName: varchar("team_name", { length: 255 }),
 		botAccessToken: text("bot_access_token"),
@@ -205,40 +293,58 @@ export const slackInstallations = pgTable(
 			.notNull()
 			.defaultNow(),
 	},
-	(table) => [uniqueIndex("slack_installations_team_id_idx").on(table.teamId)],
+	(table) => [
+		uniqueIndex("slack_installations_workspace_team_idx").on(
+			table.workspaceId,
+			table.teamId,
+		),
+	],
 );
 
 /* -------------------------------------------------------------------------- */
 /*  INTEGRATION_ENV  (admin-managed tokens; override process.env)            */
 /* -------------------------------------------------------------------------- */
 
-export const integrationEnv = pgTable("integration_env", {
-	key: varchar("key", { length: 64 }).primaryKey(),
-	value: text("value").notNull(),
-	updatedBy: uuid("updated_by").references(() => users.id, {
-		onDelete: "set null",
-	}),
-	updatedAt: timestamp("updated_at", { withTimezone: true })
-		.notNull()
-		.defaultNow(),
-});
+export const integrationEnv = pgTable(
+	"integration_env",
+	{
+		workspaceId: tenantWorkspaceId(),
+		key: varchar("key", { length: 64 }).notNull(),
+		value: text("value").notNull(),
+		updatedBy: uuid("updated_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.workspaceId, table.key] }),
+		index("integration_env_workspace_idx").on(table.workspaceId),
+	],
+);
 
 /* -------------------------------------------------------------------------- */
 /*  SHOPIFY_SELECTED_APPS  (apps picked from the store on Integrations)      */
 /* -------------------------------------------------------------------------- */
 
-export const shopifySelectedApps = pgTable("shopify_selected_apps", {
-	appId: varchar("app_id", { length: 255 }).primaryKey(),
-	handle: varchar("handle", { length: 255 }).notNull(),
-	title: varchar("title", { length: 255 }).notNull(),
-	iconUrl: text("icon_url"),
-	selectedBy: uuid("selected_by").references(() => users.id, {
-		onDelete: "set null",
-	}),
-	selectedAt: timestamp("selected_at", { withTimezone: true })
-		.notNull()
-		.defaultNow(),
-});
+export const shopifySelectedApps = pgTable(
+	"shopify_selected_apps",
+	{
+		workspaceId: tenantWorkspaceId(),
+		appId: varchar("app_id", { length: 255 }).notNull(),
+		handle: varchar("handle", { length: 255 }).notNull(),
+		title: varchar("title", { length: 255 }).notNull(),
+		iconUrl: text("icon_url"),
+		selectedBy: uuid("selected_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		selectedAt: timestamp("selected_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [primaryKey({ columns: [table.workspaceId, table.appId] })],
+);
 
 /* -------------------------------------------------------------------------- */
 /*  TICKETS  (business object — created when triage treats an email as a     */
@@ -250,6 +356,7 @@ export const tickets = pgTable(
 	"tickets",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 
 		// Convenience pointer to the Gmail thread this ticket originated from.
 		// Not a dedup key — that lives on emails.gmailMessageId — but lets you
@@ -308,6 +415,11 @@ export const tickets = pgTable(
 			.defaultNow(),
 	},
 	(table) => [
+		index("tickets_workspace_status_idx").on(table.workspaceId, table.status),
+		index("tickets_workspace_gmail_thread_idx").on(
+			table.workspaceId,
+			table.gmailThreadId,
+		),
 		index("tickets_status_idx").on(table.status),
 		index("tickets_customer_email_idx").on(table.customerEmail),
 		index("tickets_customer_email_lower_idx").on(
@@ -330,6 +442,7 @@ export const emails = pgTable(
 	"emails",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 
 		// Dedup guard: Gmail ingestion is idempotent against this.
 		gmailMessageId: varchar("gmail_message_id", { length: 255 }).notNull(),
@@ -390,6 +503,10 @@ export const emails = pgTable(
 	},
 	(table) => [
 		uniqueIndex("emails_gmail_message_id_idx").on(table.gmailMessageId),
+		index("emails_workspace_classification_idx").on(
+			table.workspaceId,
+			table.classificationStatus,
+		),
 		index("emails_gmail_thread_id_idx").on(table.gmailThreadId),
 		index("emails_gmail_thread_id_received_at_idx").on(
 			table.gmailThreadId,
@@ -428,6 +545,7 @@ export const orderUpdates = pgTable(
 	"order_updates",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 
 		type: orderUpdateTypeEnum("type").notNull(),
 		status: orderUpdateStatusEnum("status").notNull().default("new"),
@@ -479,6 +597,7 @@ export const attachments = pgTable(
 	"attachments",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 
 		// The inbound email this file arrived on. Null only if we later
 		// attach files from a non-email source (e.g. the public form).
@@ -520,6 +639,7 @@ export const actions = pgTable(
 	"actions",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 
 		ticketId: uuid("ticket_id")
 			.notNull()
@@ -573,6 +693,7 @@ export const opsBriefings = pgTable(
 	"ops_briefings",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 		items: jsonb("items").$type<BriefingItem[]>().notNull(),
 		createdBy: uuid("created_by").references(() => users.id, {
 			onDelete: "set null",
@@ -594,6 +715,7 @@ export const replies = pgTable(
 	"replies",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 
 		// Null when an agent replies on a thread that triage has not promoted
 		// to a ticket. The Gmail thread id still ties the message to the conversation.
@@ -661,6 +783,7 @@ export const auditLog = pgTable(
 	"audit_log",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
 
 		// Loosely-typed pointer rather than an FK, since a single audit trail
 		// spans multiple entity tables (users, emails, tickets, actions, replies...).

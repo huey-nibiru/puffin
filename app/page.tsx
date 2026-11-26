@@ -27,7 +27,7 @@ export default async function LoginPage() {
 					<div className="w-full max-w-sm">
 						<div className="mb-8">
 							<h2 className="text-2xl font-bold tracking-tight text-foreground">
-								Nooly Support
+								Support desk
 							</h2>
 							<p className="mt-1 text-sm text-zinc-600">
 								Access is by invitation.

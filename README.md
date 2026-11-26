@@ -1,4 +1,4 @@
-# Puffin support desk for Shopify
+# Support desk for Shopify
 
 A support desk for anyone with a Shopify store. Connect the shop and the support inbox. Customer email becomes a ticket with the matching order, a proposed resolution, and a reply an agent sends after approving any change to the shop.
 
@@ -28,8 +28,8 @@ Agents sign in with Google by invitation. A person who works more than one store
 
 ## How a store starts
 
-1. Create a workspace and invite the people who answer customers.
-2. Connect the Shopify store. Orders, customers, products, refunds, replacements, and cancellations are then available on the ticket.
+1. Install the app in the Shopify admin. That creates the workspace and opens the desk inside the store.
+2. Invite the people who answer customers. They can also sign in with Google.
 3. Connect the Gmail address customers already write to.
 4. Write a short playbook so drafts sound like the brand.
 5. Share the contact form, or let the existing inbox flow into the queue.

@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 
-const PUBLIC_APP_ORIGIN = "https://nooly-cx.vercel.app";
+const PUBLIC_APP_ORIGIN = "https://puffin.vercel.app";
 
 /** Absolute `/main?ticket=` URL for email and Slack shares. */
 export async function ticketQueueUrl(ticketId: string): Promise<string | null> {

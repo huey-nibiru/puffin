@@ -3,16 +3,12 @@
 import { useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import {
-	CATALOG,
-	FLAVOR_PRICE,
-	FLAVORS,
-	PUMP_PRICE,
-	STOCK_UP_TIERS,
-	SYRUP_PUMP,
-	type CatalogProduct,
+	PRODUCT_IMAGES,
+	type StoreCatalog,
+	type StoreCatalogProduct,
 } from "./catalog";
 import { createOrderLink, type OrderLinkDraft } from "./create-order-link";
-import { calculateOrderTotals, formatMoney } from "./pricing";
+import { calculateOrderTotals, formatMoney, sharedUnitPrice } from "./pricing";
 import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar-client";
 
 function todayIsoDate() {
@@ -22,7 +18,13 @@ function todayIsoDate() {
 	return `${now.getFullYear()}-${month}-${day}`;
 }
 
-export function CreateOrderView() {
+export function CreateOrderView({
+	catalog,
+	storeName,
+}: {
+	catalog: StoreCatalog;
+	storeName: string;
+}) {
 	const [quantities, setQuantities] = useState<Record<string, number>>({});
 	const [stockUp, setStockUp] = useState(false);
 	const [firstShipDate, setFirstShipDate] = useState(todayIsoDate);
@@ -31,14 +33,25 @@ export function CreateOrderView() {
 	const [copied, setCopied] = useState(false);
 	const [isPending, startTransition] = useTransition();
 
-	const bottleCount = useMemo(
+	const flavors = catalog.products.filter((product) => product.kind === "flavor");
+	const pumps = catalog.products.filter((product) => product.kind === "pump");
+	const flavorPrice = sharedUnitPrice(flavors.map((product) => product.price));
+	const pumpPrice = sharedUnitPrice(pumps.map((product) => product.price));
+	const firstTier = [...catalog.stockUpTiers].sort((a, b) => a.bottles - b.bottles)[0];
+
+	const lines = useMemo(
 		() =>
-			FLAVORS.reduce((sum, product) => sum + (quantities[product.id] ?? 0), 0),
-		[quantities],
+			catalog.products
+				.filter((product) => (quantities[product.id] ?? 0) > 0)
+				.map((product) => ({
+					kind: product.kind,
+					price: product.price,
+					quantity: quantities[product.id] ?? 0,
+				})),
+		[catalog.products, quantities],
 	);
-	const pumpCount = quantities[SYRUP_PUMP.id] ?? 0;
-	const totals = calculateOrderTotals(bottleCount, pumpCount, stockUp);
-	const hasItems = bottleCount + pumpCount > 0;
+	const totals = calculateOrderTotals(lines, stockUp, catalog.stockUpTiers);
+	const hasItems = totals.bottleCount + totals.pumpCount > 0;
 
 	function setQuantity(productId: string, next: number) {
 		setQuantities((current) => ({
@@ -53,7 +66,7 @@ export function CreateOrderView() {
 		if (!hasItems) return;
 
 		const draft: OrderLinkDraft = {
-			items: CATALOG.filter((product) => (quantities[product.id] ?? 0) > 0).map(
+			items: catalog.products.filter((product) => (quantities[product.id] ?? 0) > 0).map(
 				(product) => ({
 					id: product.id,
 					handle: product.handle,
@@ -117,8 +130,8 @@ export function CreateOrderView() {
 							Create order
 						</h1>
 						<p className="mt-1 max-w-xl text-sm text-zinc-500">
-							Build a customer checkout from Nooly flavors. Stock Up ships every
-							three months from the first ship date.
+							Build a customer checkout from the {storeName} catalog. Stock Up
+							ships every three months from the first ship date.
 						</p>
 					</div>
 				</div>
@@ -126,31 +139,50 @@ export function CreateOrderView() {
 
 			<div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
 				<div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 pb-24 sm:px-10 sm:pb-28">
-					<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-						Flavors · {formatMoney(FLAVOR_PRICE)} each
-					</p>
-					<div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-						{FLAVORS.map((product) => (
-							<ProductCard
-								key={product.id}
-								product={product}
-								quantity={quantities[product.id] ?? 0}
-								onQuantityChange={(next) => setQuantity(product.id, next)}
-							/>
-						))}
-					</div>
+					{catalog.products.length === 0 ? (
+						<p className="text-sm text-zinc-500">
+							This store does not have a catalog yet. Add products on the
+							workspace before creating an order link.
+						</p>
+					) : null}
+					{flavors.length > 0 ? (
+						<>
+							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+								Products
+								{flavorPrice != null ? ` · ${formatMoney(flavorPrice)} each` : ""}
+							</p>
+							<div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+								{flavors.map((product) => (
+									<ProductCard
+										key={product.id}
+										product={product}
+										quantity={quantities[product.id] ?? 0}
+										onQuantityChange={(next) => setQuantity(product.id, next)}
+									/>
+								))}
+							</div>
+						</>
+					) : null}
 
-					<p className="mt-10 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-						Add-on · not eligible for Stock Up
-					</p>
-					<div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-						<ProductCard
-							product={SYRUP_PUMP}
-							quantity={pumpCount}
-							onQuantityChange={(next) => setQuantity(SYRUP_PUMP.id, next)}
-							badge="No bundle discount"
-						/>
-					</div>
+					{pumps.length > 0 ? (
+						<>
+							<p className="mt-10 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+								Add-on · not eligible for Stock Up
+								{pumpPrice != null ? ` · ${formatMoney(pumpPrice)}` : ""}
+							</p>
+							<div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+								{pumps.map((product) => (
+									<ProductCard
+										key={product.id}
+										product={product}
+										quantity={quantities[product.id] ?? 0}
+										onQuantityChange={(next) => setQuantity(product.id, next)}
+										badge="No bundle discount"
+									/>
+								))}
+							</div>
+						</>
+					) : null}
 				</div>
 
 				<aside className="w-full shrink-0 overflow-y-auto border-t border-zinc-200 bg-surface lg:h-full lg:w-[360px] lg:border-l lg:border-t-0">
@@ -210,7 +242,7 @@ export function CreateOrderView() {
 							)}
 
 							<ul className="mt-3 space-y-1 text-[12px] text-zinc-500">
-								{STOCK_UP_TIERS.map((tier) => (
+								{catalog.stockUpTiers.map((tier) => (
 									<li
 										key={tier.bottles}
 										className={
@@ -231,7 +263,8 @@ export function CreateOrderView() {
 							<div className="mt-2 space-y-2 text-sm">
 								<div className="flex justify-between text-zinc-600">
 									<span>
-										Bottles · {totals.bottleCount} × {formatMoney(FLAVOR_PRICE)}
+										Bottles · {totals.bottleCount}
+										{flavorPrice != null ? ` × ${formatMoney(flavorPrice)}` : ""}
 									</span>
 									<span>{formatMoney(totals.bottlesSubtotal)}</span>
 								</div>
@@ -249,7 +282,8 @@ export function CreateOrderView() {
 								)}
 								<div className="flex justify-between text-zinc-600">
 									<span>
-										Pump · {totals.pumpCount} × {formatMoney(PUMP_PRICE)}
+										Add-ons · {totals.pumpCount}
+										{pumpPrice != null ? ` × ${formatMoney(pumpPrice)}` : ""}
 									</span>
 									<span>{formatMoney(totals.pumpTotal)}</span>
 								</div>
@@ -258,11 +292,15 @@ export function CreateOrderView() {
 									<span>{formatMoney(totals.total)}</span>
 								</div>
 							</div>
-							{stockUp && bottleCount > 0 && bottleCount < 2 && (
-								<p className="mt-2 text-[12px] text-zinc-500">
-									Add a second bottle to unlock 5% off.
-								</p>
-							)}
+							{stockUp &&
+								firstTier &&
+								totals.bottleCount > 0 &&
+								totals.bottleCount < firstTier.bottles && (
+									<p className="mt-2 text-[12px] text-zinc-500">
+										Add {firstTier.bottles - totals.bottleCount} more to unlock{" "}
+										{firstTier.percent}% off.
+									</p>
+								)}
 						</div>
 
 						<div>
@@ -315,7 +353,7 @@ function ProductCard({
 	onQuantityChange,
 	badge,
 }: {
-	product: CatalogProduct;
+	product: StoreCatalogProduct;
 	quantity: number;
 	onQuantityChange: (next: number) => void;
 	badge?: string;
@@ -330,13 +368,19 @@ function ProductCard({
 					: "border-zinc-200"
 			}`}>
 			<div className="relative aspect-square bg-surface">
-				<Image
-					src={product.image}
-					alt={product.name}
-					fill
-					sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 25vw"
-					className="object-contain p-4"
-				/>
+				{PRODUCT_IMAGES[product.imageFile] ? (
+					<Image
+						src={PRODUCT_IMAGES[product.imageFile]}
+						alt={product.name}
+						fill
+						sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 25vw"
+						className="object-contain p-4"
+					/>
+				) : (
+					<div className="flex h-full items-center justify-center px-6 text-center text-sm font-medium text-zinc-400">
+						{product.name}
+					</div>
+				)}
 				{badge && (
 					<span className="absolute left-3 top-3 rounded-full bg-surface/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-600">
 						{badge}
@@ -346,7 +390,9 @@ function ProductCard({
 			<div className="p-4">
 				<div className="flex items-start justify-between gap-3">
 					<div>
-						<p className="text-sm font-semibold text-foreground">{product.name}</p>
+						<p className="text-sm font-semibold text-foreground">
+							{product.name}
+						</p>
 						<p className="mt-0.5 text-sm text-zinc-500">
 							{formatMoney(product.price)}
 						</p>

@@ -1,4 +1,8 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+	GetObjectCommand,
+	PutObjectCommand,
+	S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createTtlCache } from "@/lib/ttl-cache";
 
@@ -16,7 +20,7 @@ function requireEnv(name: string): string {
 let client: S3Client | null = null;
 
 export function getS3Bucket(): string {
-	return process.env.S3_BUCKET || "nooly-media";
+	return process.env.S3_BUCKET || "puffin-media";
 }
 
 export function getS3Client(): S3Client {

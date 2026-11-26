@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { google } from "googleapis";
+import { unscopedQuery } from "@/db";
 import { upsertIntegrationEnv } from "@/lib/integration-env";
+import { currentBrand, currentWorkspaceId } from "@/lib/workspace";
 import { clearGmailClient } from "./client";
-
-export const GMAIL_MAILBOX = "hello@drinknooly.com";
 const GMAIL_REFRESH_TOKEN_KEY = "GOOGLE_GMAIL_REFRESH_TOKEN";
 const STATE_TTL_MS = 10 * 60 * 1000;
 const SCOPES = [
@@ -35,10 +35,11 @@ export function gmailAuthorizeUrl(options: {
 		clientSecret,
 		gmailRedirectUri(options.request),
 	);
+	const hint = currentBrand()?.gmailMailbox;
 	return oauth2.generateAuthUrl({
 		access_type: "offline",
 		prompt: "select_account consent",
-		login_hint: GMAIL_MAILBOX,
+		...(hint ? { login_hint: hint } : {}),
 		scope: SCOPES,
 		include_granted_scopes: true,
 		state: createState(options.userId, options.next),
@@ -73,9 +74,24 @@ export async function completeGmailOAuth(options: {
 	const gmail = google.gmail({ version: "v1", auth: oauth2 });
 	const profile = await gmail.users.getProfile({ userId: "me" });
 	const email = profile.data.emailAddress?.trim().toLowerCase() ?? "";
-	if (email !== GMAIL_MAILBOX) throw new Error("wrong_account");
+	if (!email) throw new Error("wrong_account");
+	const workspaceId = currentWorkspaceId();
+	if (!workspaceId) throw new Error("no_workspace");
 
-	await upsertIntegrationEnv(GMAIL_REFRESH_TOKEN_KEY, refreshToken, options.sessionUserId);
+	await upsertIntegrationEnv(
+		GMAIL_REFRESH_TOKEN_KEY,
+		refreshToken,
+		options.sessionUserId,
+	);
+	await unscopedQuery(
+		`UPDATE workspaces
+		 SET gmail_mailbox = $2,
+		     gmail_connected = true,
+		     support_from_email = $2,
+		     updated_at = now()
+		 WHERE id = $1`,
+		[workspaceId, email],
+	);
 	clearGmailClient();
 	return { next: statePayload.next, email };
 }
@@ -85,7 +101,7 @@ export function gmailResultUrl(
 	status: string,
 	reason?: string,
 ): string {
-	const url = new URL(safeNextPath(nextPath), "http://nooly.local");
+	const url = new URL(safeNextPath(nextPath), "http://puffin.local");
 	url.searchParams.set("gmail", status);
 	if (reason) url.searchParams.set("reason", reason);
 	return `${url.pathname}${url.search}`;
@@ -108,19 +124,26 @@ function createState(userId: string, next: string): string {
 		exp: Date.now() + STATE_TTL_MS,
 	};
 	const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-	const sig = createHmac("sha256", stateSecret()).update(body).digest("base64url");
+	const sig = createHmac("sha256", stateSecret())
+		.update(body)
+		.digest("base64url");
 	return `${body}.${sig}`;
 }
 
 function readState(state: string): StatePayload | null {
 	const [body, sig] = state.split(".");
 	if (!body || !sig) return null;
-	const expected = createHmac("sha256", stateSecret()).update(body).digest("base64url");
+	const expected = createHmac("sha256", stateSecret())
+		.update(body)
+		.digest("base64url");
 	const left = Buffer.from(sig);
 	const right = Buffer.from(expected);
-	if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
+	if (left.length !== right.length || !timingSafeEqual(left, right))
+		return null;
 	try {
-		const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as StatePayload;
+		const payload = JSON.parse(
+			Buffer.from(body, "base64url").toString("utf8"),
+		) as StatePayload;
 		if (!payload.uid || !payload.next || payload.exp < Date.now()) return null;
 		return payload;
 	} catch {
@@ -129,17 +152,20 @@ function readState(state: string): StatePayload | null {
 }
 
 function stateSecret(): string {
-	const secret = process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim();
+	const secret =
+		process.env.AUTH_SECRET?.trim() || process.env.NEXTAUTH_SECRET?.trim();
 	if (!secret) throw new Error("missing_config");
 	return secret;
 }
 
 function appOrigin(request: Request): string {
-	const envUrl = process.env.AUTH_URL?.trim() || process.env.NEXTAUTH_URL?.trim();
+	const envUrl =
+		process.env.AUTH_URL?.trim() || process.env.NEXTAUTH_URL?.trim();
 	if (envUrl) return envUrl.replace(/\/$/, "");
 	const url = new URL(request.url);
 	const forwardedHost = request.headers.get("x-forwarded-host");
 	const host = forwardedHost || request.headers.get("host") || url.host;
-	const proto = request.headers.get("x-forwarded-proto") || url.protocol.replace(":", "");
+	const proto =
+		request.headers.get("x-forwarded-proto") || url.protocol.replace(":", "");
 	return `${proto}://${host}`;
 }

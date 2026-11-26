@@ -35,7 +35,9 @@ export type ChangeSubscriptionResult =
 	  }
 	| { ok: false; error: string };
 
-export async function loadTicketSubscriptions(ticketId: string): Promise<
+export async function loadTicketSubscriptions(
+	ticketId: string,
+): Promise<
 	| { ok: true; subscriptions: RechargeSubscriptionSummary[] }
 	| { ok: false; error: string }
 > {
@@ -83,7 +85,8 @@ export async function changeTicketSubscription(
 		if (!(await isRechargeConfigured())) {
 			return {
 				ok: false,
-				error: "Recharge is not connected, so subscriptions can't be changed yet.",
+				error:
+					"Recharge is not connected, so subscriptions can't be changed yet.",
 			};
 		}
 		if (!Number.isInteger(input.subscriptionId) || input.subscriptionId <= 0) {
@@ -140,13 +143,18 @@ export async function changeTicketSubscription(
 				? error.message
 				: "Couldn't update this subscription.";
 		if (message === "Unauthorized") {
-			return { ok: false, error: "You need to sign in to change subscriptions." };
+			return {
+				ok: false,
+				error: "You need to sign in to change subscriptions.",
+			};
 		}
 		return { ok: false, error: message };
 	}
 }
 
-function toSummary(subscription: RechargeSubscription): RechargeSubscriptionSummary {
+function toSummary(
+	subscription: RechargeSubscription,
+): RechargeSubscriptionSummary {
 	return {
 		id: subscription.id,
 		status: subscription.status,
@@ -220,7 +228,7 @@ async function runOperation(
 
 	const result = await cancelSubscription({
 		subscriptionId: subscription.id,
-		reason: "Cancelled from Nooly support",
+		reason: "Cancelled from puffin support",
 	});
 	const planName = subscriptionPlanName(result.subscription);
 	if (result.alreadyCancelled) {

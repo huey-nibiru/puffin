@@ -10,6 +10,7 @@ import type { CustomerPanel, EmailThread, InboxParams } from "@/app/email/types"
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { currentBrand } from "@/lib/workspace";
 import { isShopifyContactMailer } from "@/lib/triage/contact-form";
 import { canEditTicket, canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
 import { formatAssigneeName } from "../_shared/format";
@@ -250,6 +251,7 @@ async function OpenThreadPane({
 						customerName={recipientName}
 						customerEmail={recipient}
 						replyDraft={ticket?.replyDraft ?? null}
+						storeName={currentBrand()?.supportFromName ?? "Support"}
 					/>
 				</ResizableReplyPane>
 			)}

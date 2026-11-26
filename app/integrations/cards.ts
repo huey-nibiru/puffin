@@ -111,8 +111,7 @@ export function matchShopifyApp(app: ShopifyStoreApp): ShopifyMatch | null {
 			field: fieldByKey("GOOGLE_ACCESS_TOKEN"),
 			mergeCatalogId: "google",
 			title: app.title,
-			subtitle:
-				catalogById("google")?.description ?? "Google and YouTube",
+			subtitle: catalogById("google")?.description ?? "Google and YouTube",
 			searchExtra: `${app.handle} google`,
 		};
 	}
@@ -219,6 +218,7 @@ export function buildIntegrationCards(input: {
 	presence: Record<string, IntegrationEnvPresence>;
 	slack: SlackCardState;
 	gmailCanReconnect: boolean;
+	gmailMailbox?: string | null;
 }): IntegrationCardModel[] {
 	const cards: IntegrationCardModel[] = [];
 	const seen = new Set<string>();
@@ -237,7 +237,12 @@ export function buildIntegrationCards(input: {
 			id,
 			title: match.title,
 			subtitle: match.subtitle,
-			searchText: [match.title, match.subtitle, match.searchExtra, catalog?.name]
+			searchText: [
+				match.title,
+				match.subtitle,
+				match.searchExtra,
+				catalog?.name,
+			]
 				.filter(Boolean)
 				.join(" ")
 				.toLowerCase(),
@@ -297,11 +302,17 @@ export function buildIntegrationCards(input: {
 		}
 
 		if (item.id === "gmail") {
+			const mailbox = input.gmailMailbox || "the store inbox";
 			cards.push({
 				id: item.id,
 				title,
-				subtitle: current.configured ? "hello@drinknooly.com" : item.description,
-				searchText: [title, item.name, item.description, "hello@drinknooly.com"]
+				subtitle: current.configured ? mailbox : item.description,
+				searchText: [
+					title,
+					item.name,
+					item.description,
+					mailbox,
+				]
 					.join(" ")
 					.toLowerCase(),
 				iconUrl: null,
@@ -319,7 +330,7 @@ export function buildIntegrationCards(input: {
 				gmail: {
 					connected: current.configured,
 					stored: current.stored,
-					mailbox: "hello@drinknooly.com",
+					mailbox,
 					canReconnect: input.gmailCanReconnect,
 				},
 			});
@@ -334,7 +345,9 @@ export function buildIntegrationCards(input: {
 				id: item.id,
 				title,
 				subtitle,
-				searchText: [title, item.name, item.description].join(" ").toLowerCase(),
+				searchText: [title, item.name, item.description]
+					.join(" ")
+					.toLowerCase(),
 				iconUrl: null,
 				markId: item.id,
 				connected,
@@ -344,9 +357,7 @@ export function buildIntegrationCards(input: {
 				statusNote: noteFor(
 					connected,
 					current.stored,
-					aliasOnly
-						? "Connected with the API token saved in Settings."
-						: null,
+					aliasOnly ? "Connected with the API token saved in Settings." : null,
 				),
 				slack: null,
 				gmail: null,

@@ -1,14 +1,8 @@
+import { isStoreAddress, isStoreDisplayName } from "@/lib/workspace";
 import { emailBodyForTriage } from "./email-body";
 
 /** Shopify's storefront contact-form notification sender. */
 export const SHOPIFY_CONTACT_FROM = "mailer@shopify.com";
-
-const STORE_ADDRESSES = new Set([
-	SHOPIFY_CONTACT_FROM,
-	"hello@drinknooly.com",
-]);
-
-const NOTIFIER_NAMES = new Set(["shopify", "nooly (shopify)"]);
 
 const EMAIL_PATTERN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
 
@@ -44,13 +38,16 @@ export function customerIdentityForEmail(
 	};
 }
 
-export function isNotifierDisplayName(name: string | null | undefined): boolean {
-	if (!name?.trim()) return true;
-	return NOTIFIER_NAMES.has(name.trim().toLowerCase());
+export function isNotifierDisplayName(
+	name: string | null | undefined,
+): boolean {
+	return isStoreDisplayName(name);
 }
 
 /** True when the address is Shopify's contact-form mailer, not a customer. */
-export function isShopifyContactMailer(email: string | null | undefined): boolean {
+export function isShopifyContactMailer(
+	email: string | null | undefined,
+): boolean {
 	return email?.trim().toLowerCase() === SHOPIFY_CONTACT_FROM;
 }
 
@@ -66,7 +63,7 @@ export function parseShopifyContactForm(
 
 	const preamble = text.split(/\n\s*Body\s*:/i)[0] ?? text;
 	const email = normalizeEmail(labeledValue(preamble, "Email"));
-	if (!email || STORE_ADDRESSES.has(email)) return null;
+	if (!email || isStoreAddress(email)) return null;
 
 	const name = cleanName(labeledValue(preamble, "Name"));
 	return { email, name };
