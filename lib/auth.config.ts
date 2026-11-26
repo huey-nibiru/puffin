@@ -7,7 +7,7 @@ import {
 
 export const authConfig = {
 	session: { strategy: "jwt" },
-	pages: { signIn: "/" },
+	pages: { signIn: "/login" },
 	providers: [
 		Google({
 			clientId: process.env.GOOGLE_CLIENT_ID,
@@ -24,8 +24,11 @@ export const authConfig = {
 	callbacks: {
 		authorized({ auth, request }) {
 			const { pathname } = request.nextUrl;
+			const isPublicFile = /\.(?:avif|gif|ico|jpe?g|mp3|png|svg|webp)$/i.test(pathname);
 			const isPublic =
+				isPublicFile ||
 				pathname === "/" ||
+				pathname === "/login" ||
 				pathname === "/no-access" ||
 				pathname === "/support" ||
 				pathname.startsWith("/w/") ||
