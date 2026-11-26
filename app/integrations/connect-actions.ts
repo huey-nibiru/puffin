@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
+import { clearGmailClient } from "@/lib/gmail/client";
 import {
 	deleteIntegrationEnv,
 	isIntegrationEnvKey,
@@ -31,6 +32,9 @@ export async function saveIntegrationCredential(
 
 	const name = key.trim();
 	const secret = value.trim();
+	if (name === "GOOGLE_GMAIL_REFRESH_TOKEN") {
+		return { ok: false, error: "Reconnect Gmail from Integrations." };
+	}
 	if (!isIntegrationEnvKey(name) || name.length > 64) {
 		return { ok: false, error: "Unknown credential." };
 	}
@@ -60,9 +64,9 @@ export async function removeIntegrationCredential(
 	if (!isIntegrationEnvKey(name) || name.length > 64) {
 		return { ok: false, error: "Unknown credential." };
 	}
-
 	try {
 		await deleteIntegrationEnv(name);
+		if (name === "GOOGLE_GMAIL_REFRESH_TOKEN") clearGmailClient();
 	} catch {
 		console.error("Failed to remove integration credential", name);
 		return { ok: false, error: "Couldn't remove that credential." };

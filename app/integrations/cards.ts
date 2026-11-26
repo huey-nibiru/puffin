@@ -20,6 +20,7 @@ const CATALOG_KEYS: Record<string, string> = {
 	klaviyo: "KLAVIYO_API_KEY",
 	recharge: "RECHARGE_API_KEY",
 	slack: "SLACK_BOT_TOKEN",
+	gmail: "GOOGLE_GMAIL_REFRESH_TOKEN",
 	tiktok: "TIKTOK_SHOP_ACCESS_TOKEN",
 	meta: "META_ACCESS_TOKEN",
 	google: "GOOGLE_ACCESS_TOKEN",
@@ -33,6 +34,13 @@ export type SlackCardState = {
 	oauthConnected: boolean;
 	teamName: string | null;
 	oauthReady: boolean;
+};
+
+export type GmailCardState = {
+	connected: boolean;
+	stored: boolean;
+	mailbox: string;
+	canReconnect: boolean;
 };
 
 export type IntegrationCredential = {
@@ -61,6 +69,7 @@ export type IntegrationCardModel = {
 		teamName: string | null;
 		oauthReady: boolean;
 	} | null;
+	gmail: GmailCardState | null;
 };
 
 type ShopifyMatch = {
@@ -209,6 +218,7 @@ export function buildIntegrationCards(input: {
 	apps: readonly ShopifyStoreApp[];
 	presence: Record<string, IntegrationEnvPresence>;
 	slack: SlackCardState;
+	gmailCanReconnect: boolean;
 }): IntegrationCardModel[] {
 	const cards: IntegrationCardModel[] = [];
 	const seen = new Set<string>();
@@ -239,6 +249,7 @@ export function buildIntegrationCards(input: {
 			credential: credentialOf(match.field),
 			statusNote: noteFor(current.configured, current.stored, null),
 			slack: null,
+			gmail: null,
 		});
 	}
 
@@ -280,6 +291,37 @@ export function buildIntegrationCards(input: {
 					teamName: input.slack.teamName,
 					oauthReady: input.slack.oauthReady,
 				},
+				gmail: null,
+			});
+			continue;
+		}
+
+		if (item.id === "gmail") {
+			cards.push({
+				id: item.id,
+				title,
+				subtitle: current.configured ? "hello@drinknooly.com" : item.description,
+				searchText: [title, item.name, item.description, "hello@drinknooly.com"]
+					.join(" ")
+					.toLowerCase(),
+				iconUrl: null,
+				markId: "google",
+				connected: current.configured,
+				credentialStored: current.stored,
+				remainsConnected: current.fromEnv,
+				credential: credentialOf(field),
+				statusNote: current.stored
+					? "A refresh token is saved in the app."
+					: current.fromEnv
+						? "A refresh token is set on the server."
+						: null,
+				slack: null,
+				gmail: {
+					connected: current.configured,
+					stored: current.stored,
+					mailbox: "hello@drinknooly.com",
+					canReconnect: input.gmailCanReconnect,
+				},
 			});
 			continue;
 		}
@@ -307,6 +349,7 @@ export function buildIntegrationCards(input: {
 						: null,
 				),
 				slack: null,
+				gmail: null,
 			});
 			continue;
 		}
@@ -324,6 +367,7 @@ export function buildIntegrationCards(input: {
 			credential: credentialOf(field),
 			statusNote: noteFor(current.configured, current.stored, null),
 			slack: null,
+			gmail: null,
 		});
 	}
 

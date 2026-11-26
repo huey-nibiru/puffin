@@ -39,7 +39,7 @@ export async function syncGmailThread(
 async function syncGmailThreadNow(
 	threadId: string,
 ): Promise<SyncGmailThreadResult> {
-	const gmail = getGmailClient();
+	const gmail = await getGmailClient();
 	let remoteIds: string[];
 	try {
 		const thread = await gmail.users.threads.get({

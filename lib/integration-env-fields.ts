@@ -5,6 +5,7 @@ export type IntegrationEnvGroup =
 	| "TikTok Shop"
 	| "Meta"
 	| "Google"
+	| "Gmail"
 	| "TikTok"
 	| "Facebook & Instagram"
 	| "Faire"
@@ -68,6 +69,12 @@ export const INTEGRATION_ENV_FIELDS: IntegrationEnvField[] = [
 		key: "GOOGLE_ACCESS_TOKEN",
 		label: "Access token",
 		hint: "Access token for Google and YouTube.",
+	},
+	{
+		group: "Gmail",
+		key: "GOOGLE_GMAIL_REFRESH_TOKEN",
+		label: "Refresh token",
+		hint: "Issued by Connect Gmail. Not pasted here.",
 	},
 	{
 		group: "TikTok",

@@ -14,7 +14,8 @@ export async function markGmailMessageRead(
 	if (gmailThreadId && isSyntheticGmailThreadId(gmailThreadId)) return;
 
 	try {
-		await getGmailClient().users.messages.modify({
+		const gmail = await getGmailClient();
+		await gmail.users.messages.modify({
 			userId: "me",
 			id: gmailMessageId,
 			requestBody: { removeLabelIds: ["UNREAD"] },
@@ -37,7 +38,8 @@ export async function markGmailThreadRead(
 	if (!gmailThreadId || isSyntheticGmailThreadId(gmailThreadId)) return;
 
 	try {
-		await getGmailClient().users.threads.modify({
+		const gmail = await getGmailClient();
+		await gmail.users.threads.modify({
 			userId: "me",
 			id: gmailThreadId,
 			requestBody: { removeLabelIds: ["UNREAD"] },

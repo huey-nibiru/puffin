@@ -12,6 +12,7 @@ import {
 import { disconnectSlack } from "./slack-actions";
 
 const SLACK_SIGN_IN = "/api/slack/connect?next=%2Fintegrations%3Fapp%3Dslack";
+const GMAIL_CONNECT = "/api/gmail/connect?next=%2Fintegrations%3Fapp%3Dgmail";
 
 export function ConnectDialog({
 	card,
@@ -44,8 +45,10 @@ export function ConnectDialog({
 	}, []);
 
 	const slack = card.slack;
+	const gmail = card.gmail;
 	const showOAuthDisconnect = Boolean(slack?.oauthConnected);
-	const showCredentialDisconnect = card.credentialStored;
+	const showCredentialDisconnect =
+		card.credentialStored && (!gmail || gmail.canReconnect);
 	const disconnectLabel =
 		showOAuthDisconnect && showCredentialDisconnect
 			? "Disconnect Slack"
@@ -124,11 +127,13 @@ export function ConnectDialog({
 							{card.title}
 						</h2>
 						<p className="mt-1 text-sm leading-5 text-zinc-500">
-							{slack?.oauthConnected
-								? "Save a bot token, or keep the Slack sign-in that is already connected."
-								: card.connected
-									? "Update the saved credential, or disconnect it."
-									: "Save the credential this app uses."}
+							{gmail
+								? `Reconnect ${gmail.mailbox} after a Google password change.`
+								: slack?.oauthConnected
+									? "Save a bot token, or keep the Slack sign-in that is already connected."
+									: card.connected
+										? "Update the saved credential, or disconnect it."
+										: "Save the credential this app uses."}
 						</p>
 					</div>
 					<button
@@ -153,9 +158,33 @@ export function ConnectDialog({
 								: "A bot token is set on the server."}
 						</p>
 					)}
-					{!slack && card.statusNote && (
+					{!slack && !gmail && card.statusNote && (
 						<p className="text-sm text-zinc-500">{card.statusNote}</p>
 					)}
+					{gmail && (
+						<div className="space-y-3">
+							<p className="text-sm text-foreground">
+								{gmail.connected
+									? `${gmail.mailbox} is connected.`
+									: `${gmail.mailbox} is not connected yet.`}
+							</p>
+							{card.statusNote && (
+								<p className="text-sm text-zinc-500">{card.statusNote}</p>
+							)}
+							{gmail.canReconnect ? (
+								<a
+									href={GMAIL_CONNECT}
+									className="glass-button inline-flex rounded-md px-3 py-1.5 text-sm font-medium no-underline transition-colors">
+									{gmail.connected ? "Reconnect Gmail" : "Connect Gmail"}
+								</a>
+							) : (
+								<p className="text-sm text-zinc-500">
+									An admin reconnects Gmail from this page.
+								</p>
+							)}
+						</div>
+					)}
+					{!gmail && (
 					<label className="block" htmlFor={fieldId}>
 						<span className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 							{card.credential.label}
@@ -175,6 +204,7 @@ export function ConnectDialog({
 							{card.credential.hint}
 						</span>
 					</label>
+					)}
 					{slack && !slack.oauthConnected && slack.oauthReady && (
 						<a
 							href={SLACK_SIGN_IN}
@@ -227,12 +257,14 @@ export function ConnectDialog({
 							className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-100">
 							Cancel
 						</button>
-						<button
-							type="submit"
-							disabled={pending || !secret.trim()}
-							className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">
-							{pending ? "Saving…" : "Save"}
-						</button>
+						{!gmail && (
+							<button
+								type="submit"
+								disabled={pending || !secret.trim()}
+								className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">
+								{pending ? "Saving…" : "Save"}
+							</button>
+						)}
 					</div>
 				</div>
 			</form>

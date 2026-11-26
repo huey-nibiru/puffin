@@ -9,6 +9,7 @@ import {
 	getSlackInstallation,
 	isSlackOAuthConfigured,
 } from "@/lib/slack/oauth";
+import { GMAIL_MAILBOX } from "@/lib/gmail/oauth";
 import { buildIntegrationCards, credentialKeysFor } from "./cards";
 import { AppsSection } from "./shopify-apps-section";
 
@@ -24,7 +25,12 @@ function mergePickedApps(
 }
 
 type IntegrationsPageProps = {
-	searchParams: Promise<{ app?: string; slack?: string; reason?: string }>;
+	searchParams: Promise<{
+		app?: string;
+		slack?: string;
+		gmail?: string;
+		reason?: string;
+	}>;
 };
 
 function slackNotice(
@@ -53,6 +59,33 @@ function slackNotice(
 	};
 }
 
+function gmailNotice(
+	status: string | undefined,
+	reason: string | undefined,
+): { tone: "ok" | "error"; text: string } | null {
+	if (status === "connected") {
+		return {
+			tone: "ok",
+			text: `Gmail is connected for ${GMAIL_MAILBOX}. New mail can be pulled into the queue.`,
+		};
+	}
+	if (status !== "error") return null;
+	const messages: Record<string, string> = {
+		denied: "Gmail sign-in was cancelled.",
+		missing_config: "Google sign-in is not configured on the server.",
+		state: "Gmail sign-in expired. Try again.",
+		exchange_failed:
+			"Gmail couldn’t finish sign-in. Add this app’s /api/gmail/callback URL to the Google OAuth client, then try again.",
+		no_refresh:
+			"Google did not return a new refresh token. Remove Nooly’s Gmail access in the Google account permissions and try again.",
+		wrong_account: `Sign in as ${GMAIL_MAILBOX}.`,
+	};
+	return {
+		tone: "error",
+		text: messages[reason ?? ""] ?? "Gmail sign-in failed. Try again.",
+	};
+}
+
 export default async function IntegrationsPage({
 	searchParams,
 }: IntegrationsPageProps) {
@@ -60,7 +93,8 @@ export default async function IntegrationsPage({
 
 	const params = await searchParams;
 	const selected = params.app ?? null;
-	const notice = slackNotice(params.slack, params.reason);
+	const notice =
+		gmailNotice(params.gmail, params.reason) ?? slackNotice(params.slack, params.reason);
 
 	if (!session?.hasAccess || !session.user?.id) {
 		return (
@@ -95,6 +129,7 @@ export default async function IntegrationsPage({
 			teamName: slack.teamName,
 			oauthReady: slackOAuthReady,
 		},
+		gmailCanReconnect: true,
 	});
 
 	return (

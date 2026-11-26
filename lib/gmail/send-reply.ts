@@ -110,7 +110,7 @@ export async function sendGmailThreadReply(options: {
 	bodyHtml?: string | null;
 	attachments?: OutboundAttachment[];
 }): Promise<{ gmailMessageId: string; gmailThreadId: string }> {
-	const gmail = getGmailClient();
+	const gmail = await getGmailClient();
 
 	let inReplyTo: string | null = null;
 	let references: string | null = null;

@@ -76,7 +76,7 @@ async function recordUnclassifiedFlowAlerts(): Promise<{
 }
 
 async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
-	const gmail = getGmailClient();
+	const gmail = await getGmailClient();
 	const result: PollInboxResult = {
 		scanned: 0,
 		ingested: 0,

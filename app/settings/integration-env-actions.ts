@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { clearGmailClient } from "@/lib/gmail/client";
 import {
 	INTEGRATION_ENV_FIELDS,
 	deleteIntegrationEnv,
@@ -58,6 +59,9 @@ export async function saveIntegrationEnv(
 	if (!name || !value) {
 		return { error: "Enter a name and a value." };
 	}
+	if (name === "GOOGLE_GMAIL_REFRESH_TOKEN") {
+		return { error: "Reconnect Gmail from Integrations." };
+	}
 	if (!isIntegrationEnvKey(name)) {
 		const allowed = INTEGRATION_ENV_FIELDS.map((field) => field.key).join(", ");
 		return { error: `Use one of ${allowed}.` };
@@ -79,5 +83,6 @@ export async function removeIntegrationEnv(formData: FormData): Promise<void> {
 	}
 	const key = String(formData.get("key") ?? "").trim();
 	await deleteIntegrationEnv(key);
+	if (key === "GOOGLE_GMAIL_REFRESH_TOKEN") clearGmailClient();
 	revalidateIntegrationSurfaces();
 }

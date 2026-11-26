@@ -30,6 +30,14 @@ export const INTEGRATIONS: IntegrationOption[] = [
 		loginUrl: "https://admin.rechargeapps.com/admin/login",
 	},
 	{
+		id: "gmail",
+		name: "Gmail",
+		group: "Applications",
+		description:
+			"Pulls hello@drinknooly.com into the ticket queue. Reconnect after a Google password change.",
+		loginUrl: "/api/gmail/connect?next=%2Fintegrations%3Fapp%3Dgmail",
+	},
+	{
 		id: "slack",
 		name: "Slack",
 		group: "Applications",

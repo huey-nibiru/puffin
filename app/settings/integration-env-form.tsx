@@ -21,10 +21,13 @@ export function IntegrationEnvForm({
 		initialState,
 	);
 	const formRef = useRef<HTMLFormElement>(null);
-	const [name, setName] = useState(INTEGRATION_ENV_FIELDS[0]?.key ?? "");
-	const selectedField = INTEGRATION_ENV_FIELDS.find((field) => field.key === name);
+	const pasteFields = INTEGRATION_ENV_FIELDS.filter(
+		(field) => field.key !== "GOOGLE_GMAIL_REFRESH_TOKEN",
+	);
+	const [name, setName] = useState(pasteFields[0]?.key ?? "");
+	const selectedField = pasteFields.find((field) => field.key === name);
 	const groups: string[] = [];
-	for (const field of INTEGRATION_ENV_FIELDS) {
+	for (const field of pasteFields) {
 		if (!groups.includes(field.group)) groups.push(field.group);
 	}
 
@@ -48,7 +51,7 @@ export function IntegrationEnvForm({
 							className="mt-1.5 w-full rounded-lg border border-zinc-200 bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-zinc-400">
 							{groups.map((group) => (
 								<optgroup key={group} label={group}>
-									{INTEGRATION_ENV_FIELDS.filter(
+									{pasteFields.filter(
 										(field) => field.group === group,
 									).map((field) => (
 										<option key={field.key} value={field.key}>
