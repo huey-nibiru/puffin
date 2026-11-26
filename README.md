@@ -1,48 +1,57 @@
-# Nooly Support Platform
+# Puffin support desk for Shopify
 
-Internal CX tool. Reviewer sees AI-drafted replies and staged Shopify actions, approves / edits / overrides. Invite-only, tenant-scoped, Google sign-in.
+A support desk for anyone with a Shopify store. Connect the shop and the support inbox. Customer email becomes a ticket with the matching order, a proposed resolution, and a reply an agent sends after approving any change to the shop.
 
-## Status
+## What it does
 
-**Live:**
+Inbound mail from the store's Gmail inbox becomes a ticket. Each ticket carries:
 
-- Next.js 16 (App Router, TS, Tailwind v4) on Neon Postgres
-- Auth.js v5 with Google, invite-only via `memberships` / `pending_invites`
-- Sign-in and no-access pages built to spec (see `app/signin`, `app/no-access`)
-- Middleware protecting all app routes; tenant + role attached to session
-- Static React queue mockup preserved at `/mockup/approval-queue.html` — the reference for the queue port
+- The customer and the matching Shopify order
+- A reason, such as a damaged item, a refund, a missing item, a tracking question, or a general inquiry
+- A proposed action: refund, replacement, cancellation, subscription change, tracking, or a plain reply
+- A draft reply written from the store's playbook
 
-**Not yet built:**
+An agent claims the ticket, reviews the proposal, edits the reply, and sends it from the store's mailbox. Refunds, replacements, cancellations, and subscription changes run only after that person confirms them.
 
-- Real queue pages (currently just the placeholder in `app/queue/page.tsx`)
-- Timeline + event log, reopened tickets, Open Loops route — per `docs/roadmap.md`
-- Patterns and Connections pages
-- Incremental Gmail authorization (mailbox scopes requested at Connect time, not at sign-in)
-- Shopify integration (schema + action executor + outcome verifier)
-- Cron endpoints for outcome checks
+Shopify Flow alerts for a damaged order land in their own list, so they stay out of the inbox.
 
-## Quick start
+## A workspace per store
 
-The Next.js app is the repository root. Run Vercel and `npm` from here, not from a nested folder.
+Each Shopify store is a workspace.
+
+- Mailbox, from-name, and ticket prefix
+- Response playbook that shapes drafts
+- Contact-form branding
+- Shopify, Gmail, Slack, and Recharge credentials
+
+Agents sign in with Google by invitation. A person who works more than one store switches workspace. Each store's tickets, mail, and keys stay on that workspace.
+
+## How a store starts
+
+1. Create a workspace and invite the people who answer customers.
+2. Connect the Shopify store. Orders, customers, products, refunds, replacements, and cancellations are then available on the ticket.
+3. Connect the Gmail address customers already write to.
+4. Write a short playbook so drafts sound like the brand.
+5. Share the contact form, or let the existing inbox flow into the queue.
+
+Slack hands a ticket to the team. Recharge covers stores that sell subscriptions.
+
+## What an agent works
+
+- **Open.** Unclaimed tickets waiting for someone.
+- **My tickets.** Tickets that agent has claimed, including new customer replies.
+- **Conversation.** The thread, internal notes, and the reply box.
+- **Ticket details.** Assignment, the matched order, the customer profile, and the proposed action.
+- **Store.** Live customers and products, and a checkout link when the customer needs to reorder.
+
+## Stack
+
+Next.js, Postgres, and Drizzle. Agents sign in with Google. The inbox is Gmail. The shop is Shopify.
+
+## Develop
+
+The Next.js app is the repository root.
 
 ```bash
-git clone git@github.com:rachidmacer/nooly-support-platform.git
-cd nooly-support-platform
 npm install
 npm run dev
-```
-
-Then http://localhost:3000. `customer-form/` is a separate Vite widget and is not part of the Vercel app.
-
-## Repo tour
-
-```
-app/                Next.js App Router
-customer-form/      Embeddable support form (its own package.json)
-db/                 Drizzle client and schema
-drizzle/            Generated migrations
-lib/                Auth, Gmail, Shopify, Slack
-public/
-scripts/
-vercel.json         Production crons
-```
