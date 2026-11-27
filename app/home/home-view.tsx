@@ -54,7 +54,9 @@ export function HomeView() {
 				<div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
 					<Link href="/" className="flex items-center gap-2">
 						<PuffinGraphic className="h-9 w-auto" />
-						<span className="text-base font-semibold tracking-tight">Puffin</span>
+						<span className="text-base font-semibold tracking-tight">
+							Puffin
+						</span>
 					</Link>
 					<nav className="hidden items-center gap-6 text-sm text-[#4E6272] sm:flex">
 						<a href="#product" className="hover:text-[#171513]">
@@ -65,7 +67,9 @@ export function HomeView() {
 						</a>
 					</nav>
 					<div className="flex items-center gap-3">
-						<Link href="/login" className="text-sm font-medium text-[#4E6272] hover:text-[#171513]">
+						<Link
+							href="/login"
+							className="text-sm font-medium text-[#4E6272] hover:text-[#171513]">
 							Sign in
 						</Link>
 						<a
@@ -91,9 +95,8 @@ export function HomeView() {
 								Customer mail, matched to the order.
 							</h1>
 							<p className="mt-5 max-w-lg text-base leading-7 text-[#4E6272]">
-								Puffin turns the store inbox into tickets. Each one carries the customer,
-								the matching order, a proposed resolution, and a draft written from your
-								playbook. An agent sends it after approving any change to the shop.
+								Manage your store via the inbox. Match an email to an order, and
+								let Puffin propose the resolution.
 							</p>
 							<div className="mt-8 max-w-lg">
 								<StartForm id="start" />
@@ -106,26 +109,32 @@ export function HomeView() {
 					</div>
 				</section>
 
-				<section id="product" className="scroll-mt-20 border-t border-[#171513]/8 bg-[#FFFCF8]">
+				<section
+					id="product"
+					className="scroll-mt-20 border-t border-[#171513]/8 bg-[#FFFCF8]">
 					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
 						<h2 className="max-w-lg text-3xl font-semibold tracking-tight">
 							What lands on a ticket
 						</h2>
 						<p className="mt-3 max-w-xl text-[#4E6272]">
-							Inbound mail from the shop becomes a queue an agent can claim, review, and
-							send.
+							Inbound mail from the shop becomes a queue an agent can claim,
+							review, and send.
 						</p>
 						<div className="mt-10 grid gap-4 md:grid-cols-3">
 							{CARDS.map((card) => (
 								<article
 									key={card.title}
 									className="rounded-2xl border border-[#171513]/8 bg-[#F4F1EA] p-5">
-									<span className={`mb-5 block h-1.5 w-12 rounded-full ${card.swatch}`} />
+									<span
+										className={`mb-5 block h-1.5 w-12 rounded-full ${card.swatch}`}
+									/>
 									<p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7D92A3]">
 										{card.kicker}
 									</p>
 									<h3 className="mt-2 text-lg font-semibold">{card.title}</h3>
-									<p className="mt-2 text-sm leading-6 text-[#4E6272]">{card.body}</p>
+									<p className="mt-2 text-sm leading-6 text-[#4E6272]">
+										{card.body}
+									</p>
 								</article>
 							))}
 						</div>
@@ -134,7 +143,9 @@ export function HomeView() {
 
 				<section id="how" className="scroll-mt-20">
 					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
-						<h2 className="text-3xl font-semibold tracking-tight">How a store starts</h2>
+						<h2 className="text-3xl font-semibold tracking-tight">
+							How a store starts
+						</h2>
 						<ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
 							{STEPS.map((step) => (
 								<li key={step.n}>
@@ -142,7 +153,9 @@ export function HomeView() {
 										{step.n}
 									</span>
 									<h3 className="mt-4 text-base font-semibold">{step.title}</h3>
-									<p className="mt-2 text-sm leading-6 text-[#4E6272]">{step.body}</p>
+									<p className="mt-2 text-sm leading-6 text-[#4E6272]">
+										{step.body}
+									</p>
 								</li>
 							))}
 						</ol>
@@ -151,10 +164,12 @@ export function HomeView() {
 
 				<section className="border-t border-[#171513]/8 bg-[#E7EEF2]">
 					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
-						<h2 className="text-3xl font-semibold tracking-tight">Around the desk</h2>
+						<h2 className="text-3xl font-semibold tracking-tight">
+							Around the desk
+						</h2>
 						<p className="mt-3 max-w-xl text-[#4E6272]">
-							Shopify is the shop. Gmail is the inbox. Slack hands a ticket to the team.
-							Recharge covers stores that sell subscriptions.
+							Shopify is the shop. Gmail is the inbox. Slack hands a ticket to
+							the team. Recharge covers stores that sell subscriptions.
 						</p>
 						<ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
 							{["Shopify", "Gmail", "Slack", "Recharge"].map((name) => (
@@ -166,8 +181,9 @@ export function HomeView() {
 							))}
 						</ul>
 						<p className="mt-6 max-w-xl text-sm leading-6 text-[#4E6272]">
-							Share a contact form on the store, or let the existing inbox flow into the
-							queue. Damaged-order alerts from Shopify Flow stay in their own list.
+							Share a contact form on the store, or let the existing inbox flow
+							into the queue. Damaged-order alerts from Shopify Flow stay in
+							their own list.
 						</p>
 					</div>
 				</section>
@@ -175,9 +191,12 @@ export function HomeView() {
 				<section className="bg-[#171513] text-[#FFFCF8]">
 					<div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 lg:grid-cols-[minmax(0,1fr)_auto] lg:py-20">
 						<div>
-							<h2 className="text-3xl font-semibold tracking-tight">Open the desk on your shop.</h2>
+							<h2 className="text-3xl font-semibold tracking-tight">
+								Open the desk on your shop.
+							</h2>
 							<p className="mt-3 max-w-lg text-sm leading-6 text-white/65">
-								Start installs Puffin through Shopify. Agents you invite sign in with Google.
+								Start installs Puffin through Shopify. Agents you invite sign in
+								with Google.
 							</p>
 							<div className="mt-8 max-w-lg">
 								<StartForm id="start-close" variant="dark" />
