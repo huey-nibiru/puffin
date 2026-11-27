@@ -6,6 +6,7 @@ import {
 } from "@/lib/shop-session";
 
 export const authConfig = {
+	secret: process.env.AUTH_SECRET,
 	session: { strategy: "jwt" },
 	pages: { signIn: "/login" },
 	providers: [
