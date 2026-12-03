@@ -108,6 +108,12 @@ export function installUrl(shop: string, redirectUri: string, state: string): st
 	return url.toString();
 }
 
+/** Shopify admin URL that frames this app inside the merchant's store. */
+export function embeddedAppUrl(shop: string): string {
+	const handle = shop.replace(/\.myshopify\.com$/i, "");
+	return `https://admin.shopify.com/store/${handle}/apps/${shopifyClientId()}`;
+}
+
 /**
  * Validates the merchant session, stores an offline token on the shop's
  * workspace, and signs the browser into that workspace.

@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import Login from "@/app/auth/login";
-import LoginCanvas from "@/app/auth/login-canvas";
+import { PuffinGraphic } from "@/app/home/graphics";
 import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -27,42 +29,79 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
 	if (session?.user && !session.hasAccess) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-surface">
-				<p className="text-sm font-medium tracking-wide text-foreground">
-					ACCESS DENIED
-				</p>
-			</div>
+			<LoginShell>
+				<main className="mx-auto flex max-w-lg flex-1 flex-col justify-center px-5 py-16">
+					<p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7D92A3]">
+						Sign in
+					</p>
+					<h1 className="mt-3 text-3xl font-semibold tracking-tight">
+						This Google account is not on a desk.
+					</h1>
+					<p className="mt-4 text-base leading-7 text-[#4E6272]">
+						Ask a store admin to invite this email from Settings. Store owners
+						open the desk by installing Puffin on their shop.
+					</p>
+					<Link
+						href="/"
+						className="mt-8 inline-flex h-12 w-fit items-center rounded-full bg-[#F15A22] px-6 text-sm font-semibold text-white hover:bg-[#D84315]">
+						Back to Puffin
+					</Link>
+				</main>
+			</LoginShell>
 		);
 	}
 
 	const params = await searchParams;
 
 	return (
-		<div className="flex min-h-screen flex-col bg-canvas font-sans">
-			<main className="flex flex-1 flex-col lg:flex-row">
-				<section className="flex flex-1 items-center justify-center px-6 py-14 sm:px-10">
-					<div className="w-full max-w-sm">
-						<div className="mb-8">
-							<h2 className="text-2xl font-bold tracking-tight text-foreground">
-								Support desk
-							</h2>
-							<p className="mt-1 text-sm text-zinc-600">
-								Access is by invitation.
-							</p>
-						</div>
-
+		<LoginShell>
+			<main className="relative flex flex-1 items-center overflow-hidden px-5 py-16">
+				<div className="pointer-events-none absolute -left-16 top-8 size-56 rounded-full bg-[#E7EEF2]" />
+				<div className="pointer-events-none absolute bottom-8 right-0 hidden size-28 rounded-full bg-[#F15A22]/15 sm:block" />
+				<div className="relative mx-auto w-full max-w-md">
+					<p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7D92A3]">
+						Agents
+					</p>
+					<h1 className="mt-3 text-4xl font-semibold tracking-tight text-[#171513]">
+						Sign in to the desk.
+					</h1>
+					<p className="mt-4 text-base leading-7 text-[#4E6272]">
+						Access is by invitation. A store admin adds this Google account
+						from Settings, inside Shopify.
+					</p>
+					<div className="mt-8">
 						<Login callbackUrl={callbackFrom(params.callbackUrl)} />
-
-						<p className="mt-8 text-center text-xs leading-5 text-zinc-500">
-							Need Access? Ask your team owner.{" "}
-						</p>
 					</div>
-				</section>
-
-				<section className="relative min-h-[500px] flex-1 overflow-hidden">
-					<LoginCanvas />
-				</section>
+					<p className="mt-6 text-sm leading-6 text-[#4E6272]">
+						Store owners install from the shop.{" "}
+						<Link href="/#start" className="font-semibold text-[#171513] underline decoration-[#F15A22] underline-offset-4">
+							Start on your store
+						</Link>
+					</p>
+				</div>
 			</main>
+		</LoginShell>
+	);
+}
+
+function LoginShell({ children }: { children: ReactNode }) {
+	return (
+		<div className="flex min-h-screen flex-col bg-[#F4F1EA] font-sans text-[#171513]">
+			<div className="h-1.5 bg-[linear-gradient(90deg,#171513_0_18%,#FFFCF8_18%_36%,#E23D32_36%_52%,#F15A22_52%_68%,#F0C14A_68%_84%,#7D92A3_84%_100%)]" />
+			<header className="border-b border-[#171513]/8 bg-[#F4F1EA]/90 backdrop-blur">
+				<div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
+					<Link href="/" className="flex items-center gap-2">
+						<PuffinGraphic className="h-9 w-auto" />
+						<span className="text-base font-semibold tracking-tight">Puffin</span>
+					</Link>
+					<Link
+						href="/#start"
+						className="rounded-full bg-[#F15A22] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D84315]">
+						Start
+					</Link>
+				</div>
+			</header>
+			{children}
 		</div>
 	);
 }

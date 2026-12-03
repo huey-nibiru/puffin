@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
 	connectShopFromCode,
+	embeddedAppUrl,
 	isShopDomain,
 	verifyShopifyHmac,
 } from "@/lib/shopify/install";
@@ -27,8 +28,14 @@ export async function GET(request: Request) {
 		return NextResponse.json({ error: "Shopify install expired" }, { status: 400 });
 	}
 	try {
-		const connected = await connectShopFromCode({ shop, code });
-		return NextResponse.redirect(new URL("/main", url.origin));
+		await connectShopFromCode({ shop, code });
+		const target = embeddedAppUrl(shop);
+		const html = `<!doctype html><html><head><meta charset="utf-8"><title>Opening your shop</title></head><body><script>window.top.location.href=${JSON.stringify(target)};</script></body></html>`;
+		const response = new NextResponse(html, {
+			headers: { "content-type": "text/html; charset=utf-8" },
+		});
+		response.cookies.set("puffin_shopify_state", "", { path: "/", maxAge: 0 });
+		return response;
 	} catch (error) {
 		console.error("[shopify/callback]", error);
 		return NextResponse.json({ error: "Shopify connection failed" }, { status: 502 });

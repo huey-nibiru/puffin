@@ -75,7 +75,7 @@ export default function Login({
 			type="button"
 			onClick={handleSignIn}
 			disabled={pending}
-			className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-zinc-300 bg-surface px-5 text-sm font-medium text-foreground transition-colors hover:bg-zinc-50 disabled:cursor-default disabled:opacity-70">
+			className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#171513]/15 bg-white px-5 text-sm font-semibold text-[#171513] transition-colors hover:border-[#F15A22] disabled:cursor-default disabled:opacity-70">
 			{pending ? (
 				<>
 					<Spinner />
