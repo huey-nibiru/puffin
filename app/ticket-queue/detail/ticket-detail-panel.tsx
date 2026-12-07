@@ -21,6 +21,8 @@ import { ShopifyOrdersPanel } from "../action-cards/shopify-orders-panel";
 import type { TicketDetailApp } from "./ticket-integrations-sidebar";
 import type { TicketAssignee, TicketDetail } from "../_shared/queue-types";
 import { seedShopifyOrderCache } from "../action-cards/use-shopify-order";
+import { TicketLabels } from "../_shared/ticket-labels";
+import { LanguageBadge } from "../_shared/language-badge";
 
 type TicketDetailPanelProps = {
 	ticket: TicketDetail;
@@ -77,15 +79,33 @@ export function TicketDetailPanel({
 							</p>
 						)}
 
-						<div className="mt-2 flex flex-wrap items-center gap-2">
-							<span className="rounded-md border border-zinc-200 px-2.5 py-1 text-[12px] text-zinc-600">
-								{ticket.subjectTag}
-							</span>
-							<span className="flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-[12px] text-zinc-600">
-								{ticket.ticketNumber}
-								<ExternalLinkIcon className="h-3 w-3 text-zinc-400" />
-							</span>
+					<div className="mt-2 flex flex-wrap items-center gap-2">
+						<span className="rounded-md border border-zinc-200 px-2.5 py-1 text-[12px] text-zinc-600">
+							{ticket.subjectTag}
+						</span>
+						<span className="flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-[12px] text-zinc-600">
+							{ticket.ticketNumber}
+							<ExternalLinkIcon className="h-3 w-3 text-zinc-400" />
+						</span>
+						<LanguageBadge languageCode={ticket.detectedLanguage} />
+					</div>
+
+					{ticket.labels && ticket.labels.length > 0 && (
+						<div className="mt-2">
+							<TicketLabels labels={ticket.labels} />
 						</div>
+					)}
+
+					{ticket.aiSummary && (
+						<div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2">
+							<p className="text-[11px] font-medium uppercase tracking-wide text-blue-600">
+								AI Summary
+							</p>
+							<p className="mt-1 text-[13px] leading-snug text-blue-900">
+								{ticket.aiSummary}
+							</p>
+						</div>
+					)}
 
 						<div className="mt-4 flex flex-col gap-2">
 							<LinkTicketRecords

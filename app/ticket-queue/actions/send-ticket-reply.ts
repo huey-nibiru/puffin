@@ -16,6 +16,7 @@ import { findTicketForGmailThread } from "@/lib/gmail/attach-to-ticket";
 import { canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
 import { assertTicketEditor } from "../_shared/require-ticket-editor";
 import { setTicketStatus } from "./update-ticket-status";
+import { prepareReplyWithTranslation } from "@/lib/gmail/send-with-translation";
 
 export type SendTicketReplyResult =
 	| { ok: true }
@@ -133,7 +134,13 @@ export async function sendTicketReply(
 		null;
 
 	const replySubject = originatingEmail?.subject ?? null;
-	const bodyText = text || files.map((file) => file.name).join(", ");
+
+	// Translate reply if customer's language is not English
+	const translation = await prepareReplyWithTranslation(ticketId, text);
+	const bodyText =
+		translation.translatedText ||
+		text ||
+		files.map((file) => file.name).join(", ");
 	const bodyHtml = html
 		? `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">${html}</div>`
 		: null;
@@ -163,6 +170,8 @@ export async function sendTicketReply(
 						bodyHtml,
 						toEmail,
 						subject: replySubject,
+						translatedBodyText: translation.translatedText,
+						targetLanguage: translation.targetLanguage,
 						updatedAt: now,
 					})
 					.where(eq(replies.id, existingDraft.id))
@@ -180,6 +189,8 @@ export async function sendTicketReply(
 						subject: replySubject,
 						bodyText,
 						bodyHtml,
+						translatedBodyText: translation.translatedText,
+						targetLanguage: translation.targetLanguage,
 						draftedBy: "user",
 					})
 					.returning({ id: replies.id })

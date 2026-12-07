@@ -259,6 +259,12 @@ export type TicketDetail = {
 	shopifyOrder: import("./shopify-order").Order | null;
 	shopifyAdminUrl: string | null;
 	category: string | null;
+	/** AI-generated summary of the ticket for quick context. */
+	aiSummary: string | null;
+	/** Detected language code (e.g., 'en', 'es', 'fr'). */
+	detectedLanguage: string | null;
+	/** Auto-assigned contextual labels for filtering and classification. */
+	labels: string[] | null;
 	approvalOutcome: {
 		headline: string;
 		description: string[];

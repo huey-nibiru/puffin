@@ -1646,6 +1646,9 @@ async function queryTicketRecord(ticketId: string) {
 			orderId: true,
 			assignedTo: true,
 			remarks: true,
+			aiSummary: true,
+			detectedLanguage: true,
+			labels: true,
 		},
 		where: (tickets, { eq }) => eq(tickets.id, ticketId),
 		with: {
@@ -1886,6 +1889,9 @@ async function assembleTicketDetail(
 			? shopifyAdminOrderUrl(ticket.orderId)
 			: null,
 		category: ticket.category,
+		aiSummary: ticket.aiSummary ?? null,
+		detectedLanguage: ticket.detectedLanguage ?? null,
+		labels: ticket.labels ?? null,
 		approvalOutcome: toApprovalOutcome(
 			asActionType(pendingAction?.type),
 			orderMatched,
