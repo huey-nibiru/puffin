@@ -323,7 +323,7 @@ export type TicketBriefingNote = {
 
 export type TicketOrderResolution = {
 	id: string;
-	type: "issue_refund" | "issue_replacement" | "cancel_order";
+	type: "issue_refund" | "refund_to_store_credit" | "issue_replacement" | "reship_order" | "cancel_order" | "change_shipping_address" | "modify_order_items" | "hold_fulfillment" | "release_fulfillment_hold" | "create_draft_order" | "tag_order";
 	status: "done" | "failed";
 	executedAt: string | null;
 	summary: string;

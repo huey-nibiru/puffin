@@ -420,6 +420,15 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 		throw new Error("Action not found");
 	}
 
+	// Phase 2: Check action permissions
+	if (isActionType(action.type)) {
+		const { getActionPermissions } = await import("@/lib/action-permissions");
+		const permissions = await getActionPermissions(action.type);
+		if (!permissions.enabled) {
+			throw new Error(`Action type "${action.type}" is currently disabled.`);
+		}
+	}
+
 	const payload = asPayload(action.payload);
 	if (action.type === "escalate_to_human") {
 		const escalateToUserId =
@@ -817,10 +826,26 @@ async function buildActionReplyDraft(
 	switch (actionType) {
 		case "issue_refund":
 			return buildRefundReply(ctx, extras.refundAmount);
+		case "refund_to_store_credit":
+			return buildRefundReply(ctx, extras.refundAmount);
 		case "issue_replacement":
+			return buildReplacementReply(ctx, extras.replacementOrderName);
+		case "reship_order":
 			return buildReplacementReply(ctx, extras.replacementOrderName);
 		case "cancel_order":
 			return buildCancelReply(ctx);
+		case "change_shipping_address":
+			return buildInfoReply(ctx);
+		case "modify_order_items":
+			return buildInfoReply(ctx);
+		case "hold_fulfillment":
+			return buildInfoReply(ctx);
+		case "release_fulfillment_hold":
+			return buildInfoReply(ctx);
+		case "create_draft_order":
+			return buildInfoReply(ctx);
+		case "tag_order":
+			return buildInfoReply(ctx);
 		case "manage_subscription":
 			return buildSubscriptionReply(ctx, extras);
 		case "send_tracking_info":
@@ -1145,6 +1170,18 @@ async function executeShopifyResolution(
 		if (!Number.isFinite(amount) || amount <= 0) {
 			throw new Error("Enter a refund amount greater than $0.00.");
 		}
+
+		// Phase 2: Validate refund against limits
+		const { checkRefundLimits } = await import("@/lib/refund-validation");
+		const orderTotal = Number(order.lineItems.reduce((sum, item) => {
+			const price = Number(item.price ?? 0);
+			return sum + (price * item.quantity);
+		}, 0));
+		const validation = await checkRefundLimits(amount, orderTotal);
+		if (!validation.ok) {
+			throw new Error(validation.message);
+		}
+
 		const result = await refundSelectedItems({
 			order,
 			itemIndexes: indexes,
@@ -1163,6 +1200,171 @@ async function executeShopifyResolution(
 		};
 	}
 
+	if (actionType === "refund_to_store_credit") {
+		const amount =
+			typeof payload.refundAmount === "number"
+				? payload.refundAmount
+				: Number(payload.refundAmount);
+		if (!Number.isFinite(amount) || amount <= 0) {
+			throw new Error("Enter a store credit amount greater than $0.00.");
+		}
+
+		// Phase 2: Validate refund against limits (store credit counts as refund)
+		const { checkRefundLimits } = await import("@/lib/refund-validation");
+		const orderTotal = Number(order.lineItems.reduce((sum, item) => {
+			const price = Number(item.price ?? 0);
+			return sum + (price * item.quantity);
+		}, 0));
+		const validation = await checkRefundLimits(amount, orderTotal);
+		if (!validation.ok) {
+			throw new Error(validation.message);
+		}
+
+		const { refundToStoreCredit } = await import("@/lib/shopify/extended-actions");
+		const result = await refundToStoreCredit({
+			order,
+			amount: clampRefundAmount(amount),
+			note: `Store credit issued from puffin support for ${order.name}`,
+		});
+		invalidateCachedOrder(ticket.orderId);
+		return {
+			giftCardId: result.giftCardId,
+			giftCardCode: result.code,
+			refundAmount: result.amount,
+			currencyCode: result.currencyCode,
+		};
+	}
+
+	if (actionType === "reship_order") {
+		// Use replacementItemQuantities key for consistency with the data structure
+		const quantities = parseItemQuantitySelections(
+			payload,
+			"replacementItemQuantities",
+			visibleCount,
+		);
+		const indexes = quantities
+			? quantities.map((entry) => entry.index)
+			: parseStoredIndexes(payload.replacementItemIndexes ?? payload.reshipItemIndexes, visibleCount);
+		
+		const { reshipOrder } = await import("@/lib/shopify/extended-actions");
+		const result = await reshipOrder({
+			order,
+			itemIndexes: indexes,
+			note: `Reshipment from puffin support for ${order.name}`,
+		});
+		invalidateCachedOrder(ticket.orderId);
+		return {
+			reshipOrderId: result.orderId,
+			reshipOrderName: result.orderName,
+			statusPageUrl: result.statusPageUrl,
+		};
+	}
+
+	if (actionType === "change_shipping_address") {
+		const newAddress = payload.shippingAddress;
+		if (!newAddress || typeof newAddress !== "object") {
+			throw new Error("Shipping address is required.");
+		}
+
+		const { changeShippingAddress } = await import("@/lib/shopify/extended-actions");
+		const result = await changeShippingAddress({
+			orderId: ticket.orderId,
+			newAddress: newAddress as any,
+		});
+		invalidateCachedOrder(ticket.orderId);
+		return {
+			orderId: result.orderId,
+			orderName: result.orderName,
+		};
+	}
+
+	if (actionType === "modify_order_items") {
+		const modifications = payload.modifications;
+		if (!Array.isArray(modifications)) {
+			throw new Error("Order modifications are required.");
+		}
+
+		const { modifyOrderItems } = await import("@/lib/shopify/extended-actions");
+		const result = await modifyOrderItems({
+			orderId: ticket.orderId,
+			modifications: modifications as any,
+			note: `Order items modified from puffin support for ${order.name}`,
+		});
+		invalidateCachedOrder(ticket.orderId);
+		return {
+			orderId: result.orderId,
+			orderName: result.orderName,
+		};
+	}
+
+	if (actionType === "hold_fulfillment") {
+		const reason = typeof payload.reason === "string" ? payload.reason : "On hold per customer request";
+
+		const { holdFulfillment } = await import("@/lib/shopify/extended-actions");
+		const result = await holdFulfillment({
+			orderId: ticket.orderId,
+			reason,
+		});
+		return {
+			fulfillmentId: result.fulfillmentId,
+			status: result.status,
+		};
+	}
+
+	if (actionType === "release_fulfillment_hold") {
+		const { releaseFulfillmentHold } = await import("@/lib/shopify/extended-actions");
+		const result = await releaseFulfillmentHold({
+			orderId: ticket.orderId,
+		});
+		return {
+			fulfillmentId: result.fulfillmentId,
+			status: result.status,
+		};
+	}
+
+	if (actionType === "create_draft_order") {
+		const lineItems = payload.lineItems;
+		if (!Array.isArray(lineItems)) {
+			throw new Error("Line items are required for draft order.");
+		}
+
+		const email = typeof payload.customerEmail === "string" ? payload.customerEmail : order.email;
+		if (!email) {
+			throw new Error("Customer email is required for draft order.");
+		}
+
+		const { createDraftOrderWithPayment } = await import("@/lib/shopify/extended-actions");
+		const result = await createDraftOrderWithPayment({
+			customerId: order.customerId,
+			lineItems: lineItems as any,
+			note: `Draft order created from puffin support`,
+			email,
+		});
+		return {
+			draftOrderId: result.draftOrderId,
+			draftOrderName: result.draftOrderName,
+			invoiceUrl: result.invoiceUrl,
+		};
+	}
+
+	if (actionType === "tag_order") {
+		const tags = payload.tags;
+		if (!Array.isArray(tags) || tags.length === 0) {
+			throw new Error("At least one tag is required.");
+		}
+
+		const { tagOrder } = await import("@/lib/shopify/extended-actions");
+		const result = await tagOrder({
+			orderId: ticket.orderId,
+			tags: tags as string[],
+		});
+		return {
+			orderId: result.orderId,
+			tags: result.tags,
+		};
+	}
+
+	// Fallback to existing replacement logic
 	const quantities = parseItemQuantitySelections(
 		payload,
 		"replacementItemQuantities",

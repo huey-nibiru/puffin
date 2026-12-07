@@ -88,8 +88,16 @@ export const ticketPriorityEnum = pgEnum("ticket_priority", [
 // What the AI is proposing to do about a ticket.
 export const actionTypeEnum = pgEnum("action_type", [
 	"issue_refund",
+	"refund_to_store_credit",
 	"issue_replacement",
+	"reship_order",
 	"cancel_order",
+	"change_shipping_address",
+	"modify_order_items",
+	"hold_fulfillment",
+	"release_fulfillment_hold",
+	"create_draft_order",
+	"tag_order",
 	"manage_subscription",
 	"send_tracking_info",
 	"send_info_reply", // no account changes, just an informational reply

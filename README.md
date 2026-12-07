@@ -76,6 +76,43 @@ TICKET_LABELS=where-is-my-order,damaged-item,late-delivery,refund-request,urgent
 
 If not set, uses built-in defaults covering order status, product issues, returns, and customer priority.
 
+### Extended Shopify Actions & Approval Controls (Phase 2)
+
+Phase 2 adds advanced order management and safety controls:
+
+**New Shopify Actions:**
+- Refund to store credit (gift card)
+- Reship order (selected items)
+- Change shipping address
+- Modify order items (add/remove/change quantities)
+- Hold/release fulfillment
+- Create draft order with payment link
+- Tag orders
+
+**Safety Controls:**
+- Per-action enable/disable and approval requirements
+- Refund limits (percentage, amount, daily caps)
+- Approval modes (draft-only, approve-first, auto-with-restrictions)
+- Topic-based handover rules
+- Customer-requested human escalation
+
+Configure refund limits:
+```bash
+REFUND_MAX_PERCENTAGE=100
+REFUND_MAX_AMOUNT=500
+REFUND_DAILY_MAX_AMOUNT=5000
+REFUND_DAILY_MAX_COUNT=100
+```
+
+Configure approval mode:
+```bash
+APPROVAL_MODE=approve_first
+APPROVAL_HANDOVER_TOPICS=legal,compliance,fraud
+APPROVAL_ALLOW_CUSTOMER_HANDOFF=true
+```
+
+See [docs/PHASE2.md](docs/PHASE2.md) for complete Phase 2 documentation.
+
 ### Testing Mode
 
 Set `LLM_PROVIDER=fake` to use deterministic test responses instead of calling Claude API.

@@ -1,7 +1,15 @@
 export const ACTION_TYPES = [
 	"issue_refund",
+	"refund_to_store_credit",
 	"issue_replacement",
+	"reship_order",
 	"cancel_order",
+	"change_shipping_address",
+	"modify_order_items",
+	"hold_fulfillment",
+	"release_fulfillment_hold",
+	"create_draft_order",
+	"tag_order",
 	"manage_subscription",
 	"send_tracking_info",
 	"send_info_reply",
@@ -22,8 +30,16 @@ export function confirmedActionError(
 
 export const ACTION_TYPE_LABELS: Record<ActionType, string> = {
 	issue_refund: "Issue refund",
+	refund_to_store_credit: "Refund to store credit",
 	issue_replacement: "Issue replacement",
+	reship_order: "Reship order",
 	cancel_order: "Cancel order",
+	change_shipping_address: "Change shipping address",
+	modify_order_items: "Modify order items",
+	hold_fulfillment: "Hold fulfillment",
+	release_fulfillment_hold: "Release fulfillment hold",
+	create_draft_order: "Create draft order",
+	tag_order: "Tag order",
 	manage_subscription: "Manage subscription",
 	send_tracking_info: "Send tracking info",
 	send_info_reply: "Send info reply",
@@ -37,12 +53,44 @@ export const ACTION_APPROVAL_DESCRIPTIONS: Record<ActionType, string[]> = {
 		"A refund will be issued on the matched Shopify order.",
 		"Then we'll send the reply above.",
 	],
+	refund_to_store_credit: [
+		"A refund will be issued as store credit on the matched Shopify order.",
+		"Then we'll send the reply above.",
+	],
 	issue_replacement: [
 		"A replacement will be created for the matched order.",
 		"Then we'll send the reply above.",
 	],
+	reship_order: [
+		"Selected items will be reshipped for the matched order.",
+		"Then we'll send the reply above.",
+	],
 	cancel_order: [
 		"The matched Shopify order will be cancelled, restocked, and refunded.",
+		"Then we'll send the reply above.",
+	],
+	change_shipping_address: [
+		"The shipping address will be updated on the matched order.",
+		"Then we'll send the reply above.",
+	],
+	modify_order_items: [
+		"Order items will be added, removed, or quantities changed.",
+		"Then we'll send the reply above.",
+	],
+	hold_fulfillment: [
+		"Fulfillment will be held on the matched order.",
+		"Then we'll send the reply above.",
+	],
+	release_fulfillment_hold: [
+		"Fulfillment hold will be released on the matched order.",
+		"Then we'll send the reply above.",
+	],
+	create_draft_order: [
+		"A draft order with a payment link will be created.",
+		"Then we'll send the reply above.",
+	],
+	tag_order: [
+		"Tags will be added to the matched order.",
 		"Then we'll send the reply above.",
 	],
 	manage_subscription: [
@@ -73,11 +121,19 @@ export function isActionType(value: string): value is ActionType {
 
 export function isShopifyResolutionAction(
 	value: string | null | undefined,
-): value is "issue_refund" | "issue_replacement" | "cancel_order" {
+): value is "issue_refund" | "refund_to_store_credit" | "issue_replacement" | "reship_order" | "cancel_order" | "change_shipping_address" | "modify_order_items" | "hold_fulfillment" | "release_fulfillment_hold" | "create_draft_order" | "tag_order" {
 	return (
 		value === "issue_refund" ||
+		value === "refund_to_store_credit" ||
 		value === "issue_replacement" ||
-		value === "cancel_order"
+		value === "reship_order" ||
+		value === "cancel_order" ||
+		value === "change_shipping_address" ||
+		value === "modify_order_items" ||
+		value === "hold_fulfillment" ||
+		value === "release_fulfillment_hold" ||
+		value === "create_draft_order" ||
+		value === "tag_order"
 	);
 }
 
