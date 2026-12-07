@@ -3,7 +3,7 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { auditLog, memberships, users } from "@/db/schema";
+import { auditLog, memberships, users, workspaces } from "@/db/schema";
 import { auth } from "@/lib/auth";
 
 export type InviteState = {
@@ -72,7 +72,7 @@ export async function inviteUser(
 			return { error: "This email is already on the team." };
 		}
 		await upsertMembership(admin.workspaceId, existing.id, admin.id, now);
-		revalidatePath("/settings");
+		revalidatePath("/settings", "layout");
 		return {
 			success: membership ? `Re-invited ${email}.` : `Invite sent to ${email}.`,
 		};
@@ -104,7 +104,7 @@ export async function inviteUser(
 		metadata: { email },
 	});
 
-	revalidatePath("/settings");
+	revalidatePath("/settings", "layout");
 	return { success: `Invite sent to ${email}.` };
 }
 
@@ -152,7 +152,87 @@ export async function updateAgentStatus(userId: string, status: string) {
 		metadata: { from: target.status, to: status },
 	});
 
-	revalidatePath("/settings");
+	revalidatePath("/settings", "layout");
+}
+
+export type DeskState = {
+	error?: string;
+	success?: string;
+};
+
+export async function saveStore(
+	_prev: DeskState,
+	formData: FormData,
+): Promise<DeskState> {
+	const admin = await requireAdmin();
+	const name = String(formData.get("name") ?? "").trim();
+	const supportFromName = String(formData.get("supportFromName") ?? "").trim();
+	const supportFromEmail = normalizeEmail(
+		String(formData.get("supportFromEmail") ?? ""),
+	);
+	const ticketPrefix = String(formData.get("ticketPrefix") ?? "")
+		.trim()
+		.toLowerCase();
+
+	if (!name || name.length > 255) {
+		return { error: "Enter the store name." };
+	}
+	if (!supportFromName || supportFromName.length > 255) {
+		return { error: "Enter the name customers see on a reply." };
+	}
+	if (!isValidEmail(supportFromEmail)) {
+		return { error: "Enter the mailbox address replies send from." };
+	}
+	if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(ticketPrefix)) {
+		return {
+			error: "The ticket prefix needs letters, numbers, or hyphens.",
+		};
+	}
+
+	await db
+		.update(workspaces)
+		.set({
+			name,
+			supportFromName,
+			supportFromEmail,
+			ticketPrefix,
+			updatedAt: new Date(),
+		})
+		.where(eq(workspaces.id, admin.workspaceId));
+
+	revalidatePath("/settings", "layout");
+	return { success: "Store saved." };
+}
+
+export async function saveGuidance(
+	_prev: DeskState,
+	formData: FormData,
+): Promise<DeskState> {
+	const admin = await requireAdmin();
+	const signature = String(formData.get("signature") ?? "").trim();
+	const playbook = String(formData.get("playbook") ?? "").trim();
+
+	if (signature.length > 2000) {
+		return { error: "The signature is too long." };
+	}
+	if (!playbook) {
+		return { error: "Write the guidance drafts should follow." };
+	}
+	if (playbook.length > 200_000) {
+		return { error: "The guidance is too long." };
+	}
+
+	await db
+		.update(workspaces)
+		.set({
+			signature,
+			playbook,
+			updatedAt: new Date(),
+		})
+		.where(eq(workspaces.id, admin.workspaceId));
+
+	revalidatePath("/settings", "layout");
+	return { success: "Guidance saved." };
 }
 
 async function upsertMembership(

@@ -1,146 +1,101 @@
-import { eq, asc } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
+import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
-import { memberships, users } from "@/db/schema";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
-import { signOutAction } from "@/app/main/sign-out-action";
-import { listSavedIntegrationEnv } from "@/lib/integration-env";
-import { InviteForm } from "./invite-form";
-import { AgentsTable } from "./agents-table";
-import { IntegrationEnvForm } from "./integration-env-form";
-import { CollapsibleSection } from "./collapsible-section";
+import { memberships } from "@/db/schema";
+import { currentBrand } from "@/lib/workspace";
 
-const ROLE_LABELS = {
-	admin: "Admin",
-	agent: "Agent",
-} as const;
-
-export default async function SettingsPage() {
+export default async function GettingStartedPage() {
 	const session = await auth();
+	const brand = currentBrand();
+	const isAdmin = session?.role === "admin";
 
-	if (!session?.hasAccess || !session.user?.id) {
-		return (
-			<div className="flex min-h-screen items-center justify-center bg-surface">
-				<p className="text-sm font-medium tracking-wide text-foreground">
-					ACCESS DENIED
-				</p>
-			</div>
-		);
-	}
+	const [members] = brand
+		? await db
+				.select({ value: count() })
+				.from(memberships)
+				.where(eq(memberships.workspaceId, brand.id))
+		: [{ value: 0 }];
 
-	const [currentUser] = await db
-		.select({
-			id: users.id,
-			name: users.name,
-			email: users.email,
-			role: users.role,
-		})
-		.from(users)
-		.where(eq(users.id, session.user.id))
-		.limit(1);
+	const steps = [
+		{
+			title: "Connect this store",
+			body: brand?.shopifyShopDomain
+				? brand.shopifyShopDomain
+				: "Install Puffin on the Shopify shop this desk belongs to.",
+			done: Boolean(brand?.shopifyShopDomain),
+			href: "/settings/store",
+		},
+		{
+			title: "Add the email inbox",
+			body: brand?.gmailConnected
+				? `Mail from ${brand.gmailMailbox ?? "the connected mailbox"} becomes tickets.`
+				: "Connect the Gmail address customers already write to.",
+			done: Boolean(brand?.gmailConnected),
+			href: "/settings/inboxes",
+		},
+		{
+			title: "Invite the people who answer",
+			body:
+				(members?.value ?? 0) > 1
+					? "Agents sign in with Google and land on this store."
+					: "An administrator adds each person under Agents.",
+			done: (members?.value ?? 0) > 1,
+			href: isAdmin ? "/settings/agents" : "/settings/profile",
+		},
+		{
+			title: "Write the playbook",
+			body: "Drafts follow it. A refund, replacement, or cancellation still waits for a person.",
+			done: (brand?.playbook.trim().length ?? 0) > 40,
+			href: "/settings/guidance",
+		},
+		{
+			title: "Set the signature",
+			body: "Replies close with the store's signature.",
+			done: Boolean(brand?.signature.trim()),
+			href: "/settings/guidance",
+		},
+	];
+	const ready = steps.filter((step) => step.done).length;
 
-	if (!currentUser) {
-		return (
-			<div className="flex min-h-screen items-center justify-center bg-surface">
-				<p className="text-sm font-medium tracking-wide text-foreground">
-					ACCESS DENIED
-				</p>
-			</div>
-		);
-	}
-
-	const isAdmin = session.role === "admin";
-	const [agents, integrationVariables] = isAdmin && session.activeWorkspaceId
-		? await Promise.all([
-				db
-					.select({
-						id: users.id,
-						name: users.name,
-						email: users.email,
-						role: memberships.role,
-						status: memberships.status,
-					})
-					.from(memberships)
-					.innerJoin(users, eq(users.id, memberships.userId))
-					.where(eq(memberships.workspaceId, session.activeWorkspaceId))
-					.orderBy(asc(users.email)),
-				listSavedIntegrationEnv(),
-			])
-		: [[], []];
-
-	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="settings" />
-
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
-				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
-					<div className="flex items-center gap-2">
-						<MobileMenuButton />
-						<h1 className="text-lg font-bold tracking-tight text-foreground">
-							Settings
-						</h1>
-					</div>
-				</div>
-
-				<div className="flex-1 overflow-y-auto px-6 py-6 sm:px-10">
-					<div className="max-w-2xl space-y-8">
-						<CollapsibleSection label="You" defaultOpen>
-							<div className="mt-2 rounded-xl border border-zinc-200 bg-surface">
-								<div className="space-y-3 p-4">
-									<ProfileField label="Name" value={currentUser.name ?? "—"} />
-									<ProfileField label="Email" value={currentUser.email} />
-									<ProfileField
-										label="Role"
-										value={ROLE_LABELS[currentUser.role]}
-									/>
-								</div>
-							</div>
-							<form action={signOutAction} className="mt-4">
-								<button
-									type="submit"
-									className="rounded-lg border border-zinc-200 bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-50">
-									Sign out
-								</button>
-							</form>
-						</CollapsibleSection>
-
-						{isAdmin && (
-							<>
-								<CollapsibleSection
-									label="Environment variables"
-									description="Add a credential for an integration. Saved values override the server environment.">
-									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface p-4">
-										<IntegrationEnvForm variables={integrationVariables} />
-									</div>
-								</CollapsibleSection>
-
-								<CollapsibleSection label="Agents">
-									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface px-4">
-										<AgentsTable
-											agents={agents}
-											currentUserId={currentUser.id}
-										/>
-									</div>
-									<div className="mt-2 rounded-xl border border-zinc-200 bg-surface p-4">
-										<InviteForm />
-									</div>
-								</CollapsibleSection>
-							</>
-						)}
-					</div>
-				</div>
-			</main>
-		</div>
-	);
-}
-
-function ProfileField({ label, value }: { label: string; value: string }) {
 	return (
 		<div>
 			<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-				{label}
+				{ready} of {steps.length} ready
 			</p>
-			<p className="mt-0.5 text-sm text-zinc-700">{value}</p>
+			<h2 className="mt-1 text-lg font-bold tracking-tight text-foreground">
+				Getting started
+			</h2>
+			<p className="mt-2 text-sm leading-6 text-zinc-600">
+				One store is one desk. Mail lands in an inbox, becomes a ticket with one
+				contact reason, and a draft follows the playbook.
+			</p>
+			<ol className="mt-6 divide-y divide-zinc-100 rounded-xl border border-zinc-200">
+				{steps.map((step, index) => (
+					<li key={step.title}>
+						<Link
+							href={step.href}
+							className="flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-zinc-50">
+							<span
+								className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+									step.done
+										? "bg-accent text-white"
+										: "border border-zinc-300 text-zinc-500"
+								}`}>
+								{step.done ? "✓" : index + 1}
+							</span>
+							<span>
+								<span className="block text-sm font-medium text-foreground">
+									{step.title}
+								</span>
+								<span className="mt-0.5 block text-sm leading-5 text-zinc-500">
+									{step.body}
+								</span>
+							</span>
+						</Link>
+					</li>
+				))}
+			</ol>
 		</div>
 	);
 }

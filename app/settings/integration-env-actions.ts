@@ -36,7 +36,7 @@ async function requireAdminId(): Promise<string> {
 }
 
 function revalidateIntegrationSurfaces() {
-	revalidatePath("/settings");
+	revalidatePath("/settings", "layout");
 	revalidatePath("/integrations");
 	revalidatePath("/main");
 }

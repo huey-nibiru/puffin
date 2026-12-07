@@ -25,6 +25,98 @@ const STEPS = [
 	},
 ];
 
+const PREPARES = [
+	{
+		title: "A draft on the ticket",
+		body: "It uses the customer, the matched order, and the store playbook. The agent edits it, then sends from the mailbox the customer already knows.",
+	},
+	{
+		title: "One contact reason",
+		body: "Damaged item, refund, missing item, where is my order, a general question, or other. The reason stays on the ticket for the team.",
+	},
+	{
+		title: "A shop change, waiting",
+		body: "Refund, replacement, cancellation, subscription change, or tracking. Nothing in Shopify or Recharge runs until an agent confirms it.",
+	},
+	{
+		title: "A handoff when it should leave the queue",
+		body: "Escalate assigns the ticket to an admin and emails them the details. A remark records that the note went out.",
+	},
+];
+
+const CHANNELS = [
+	{
+		title: "Email",
+		body: "Connect the Gmail address customers already write to. Support mail becomes a ticket. Marketing and receipts stay out of the queue.",
+	},
+	{
+		title: "Contact form",
+		body: "Share a form in the store's colors. A submission lands in the same queue as the inbox.",
+	},
+	{
+		title: "Damaged-order alerts",
+		body: "Shopify Flow alerts for a damaged order stay in their own list, so they do not crowd the inbox.",
+	},
+	{
+		title: "Slack",
+		body: "Share a ticket into a channel the team already uses. Slack is a handoff, not another inbox.",
+	},
+];
+
+const DESK = [
+	{
+		title: "Open",
+		body: "Unclaimed tickets. Claim one before writing, so two people are not answering the same customer.",
+	},
+	{
+		title: "My tickets",
+		body: "Tickets you have claimed. A new customer reply marks the row until you open it.",
+	},
+	{
+		title: "The thread",
+		body: "Customer messages, internal remarks, and the reply box. Remarks never go to the customer.",
+	},
+	{
+		title: "The order beside it",
+		body: "Customer profile, matched order, payment, fulfillment, and the proposed action on the same ticket.",
+	},
+	{
+		title: "The store",
+		body: "Live customers and products, plus a checkout link when someone needs to order again.",
+	},
+	{
+		title: "Your numbers",
+		body: "Closed today, tickets you still hold, handle time, and how often you change the proposed action.",
+	},
+];
+
+const QUESTIONS = [
+	{
+		q: "Does a reply send on its own?",
+		a: "No. A draft sits on the ticket. An agent edits it and sends it from the store mailbox.",
+	},
+	{
+		q: "Does a refund, replacement, or cancellation run on its own?",
+		a: "No. Those shop changes, and a Recharge pause or cancel, run after an agent confirms them.",
+	},
+	{
+		q: "What if a teammate needs to take the ticket?",
+		a: "They claim it and see the thread, the order, and the proposal. Escalate sends it to an admin with the ticket details.",
+	},
+	{
+		q: "Can one person work more than one store?",
+		a: "Yes. Each Shopify store is its own desk. They switch workspace. Tickets, mail, and keys stay on that store.",
+	},
+	{
+		q: "Where do customers write?",
+		a: "The Gmail address you connect, or the contact form you share on the shop. Damaged-order alerts from Shopify Flow stay in their own list.",
+	},
+	{
+		q: "Where does the desk open?",
+		a: "Inside the Shopify admin after you install it. Agents you invite sign in with Google.",
+	},
+];
+
 const CARDS = [
 	{
 		kicker: "The order",
@@ -58,12 +150,21 @@ export function HomeView() {
 							Puffin
 						</span>
 					</Link>
-					<nav className="hidden items-center gap-6 text-sm text-[#4E6272] sm:flex">
+					<nav className="hidden items-center gap-6 text-sm text-[#4E6272] md:flex">
 						<a href="#product" className="hover:text-[#171513]">
 							Product
 						</a>
+						<a href="#channels" className="hover:text-[#171513]">
+							Channels
+						</a>
+						<a href="#desk" className="hover:text-[#171513]">
+							Desk
+						</a>
 						<a href="#how" className="hover:text-[#171513]">
 							How it works
+						</a>
+						<a href="#questions" className="hover:text-[#171513]">
+							Questions
 						</a>
 					</nav>
 					<div className="flex items-center gap-3">
@@ -141,6 +242,88 @@ export function HomeView() {
 					</div>
 				</section>
 
+				<section className="border-t border-[#171513]/8">
+					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
+						<p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7D92A3]">
+							On every ticket
+						</p>
+						<h2 className="mt-3 max-w-xl text-3xl font-semibold tracking-tight">
+							The reply is prepared. A person sends it.
+						</h2>
+						<p className="mt-3 max-w-xl text-[#4E6272]">
+							Puffin reads the message the way an agent would, then stops.
+							The draft and the proposed action wait on the ticket.
+						</p>
+						<div className="mt-10 grid gap-4 sm:grid-cols-2">
+							{PREPARES.map((item) => (
+								<article
+									key={item.title}
+									className="rounded-2xl border border-[#171513]/8 bg-[#FFFCF8] p-5">
+									<h3 className="text-lg font-semibold">{item.title}</h3>
+									<p className="mt-2 text-sm leading-6 text-[#4E6272]">
+										{item.body}
+									</p>
+								</article>
+							))}
+						</div>
+					</div>
+				</section>
+
+				<section
+					id="channels"
+					className="scroll-mt-20 border-t border-[#171513]/8 bg-[#E7EEF2]">
+					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
+						<p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4E6272]">
+							Channels
+						</p>
+						<h2 className="mt-3 max-w-xl text-3xl font-semibold tracking-tight">
+							Mail in. The same queue.
+						</h2>
+						<p className="mt-3 max-w-xl text-[#4E6272]">
+							Shopify is the shop. Recharge covers stores that sell
+							subscriptions. The messages customers send land here.
+						</p>
+						<div className="mt-10 grid gap-4 sm:grid-cols-2">
+							{CHANNELS.map((item) => (
+								<article
+									key={item.title}
+									className="rounded-2xl border border-[#171513]/8 bg-[#FFFCF8] p-5">
+									<h3 className="text-lg font-semibold">{item.title}</h3>
+									<p className="mt-2 text-sm leading-6 text-[#4E6272]">
+										{item.body}
+									</p>
+								</article>
+							))}
+						</div>
+					</div>
+				</section>
+
+				<section id="desk" className="scroll-mt-20 border-t border-[#171513]/8 bg-[#FFFCF8]">
+					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
+						<p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7D92A3]">
+							The desk
+						</p>
+						<h2 className="mt-3 max-w-lg text-3xl font-semibold tracking-tight">
+							What an agent works
+						</h2>
+						<p className="mt-3 max-w-xl text-[#4E6272]">
+							Claim a ticket, read the thread, check the order, then send.
+						</p>
+						<div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+							{DESK.map((item) => (
+								<article
+									key={item.title}
+									className="rounded-2xl border border-[#171513]/8 bg-[#F4F1EA] p-5">
+									<h3 className="text-lg font-semibold">{item.title}</h3>
+									<p className="mt-2 text-sm leading-6 text-[#4E6272]">
+										{item.body}
+									</p>
+								</article>
+							))}
+						</div>
+					</div>
+				</section>
+
 				<section id="how" className="scroll-mt-20">
 					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
 						<h2 className="text-3xl font-semibold tracking-tight">
@@ -162,29 +345,25 @@ export function HomeView() {
 					</div>
 				</section>
 
-				<section className="border-t border-[#171513]/8 bg-[#E7EEF2]">
+				<section id="questions" className="scroll-mt-20 border-t border-[#171513]/8 bg-[#FFFCF8]">
 					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
-						<h2 className="text-3xl font-semibold tracking-tight">
-							Around the desk
-						</h2>
-						<p className="mt-3 max-w-xl text-[#4E6272]">
-							Shopify is the shop. Gmail is the inbox. Slack hands a ticket to
-							the team. Recharge covers stores that sell subscriptions.
-						</p>
-						<ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-							{["Shopify", "Gmail", "Slack", "Recharge"].map((name) => (
-								<li
-									key={name}
-									className="rounded-2xl border border-[#171513]/8 bg-[#FFFCF8] px-4 py-5 text-center text-sm font-semibold">
-									{name}
-								</li>
+						<h2 className="text-3xl font-semibold tracking-tight">Questions</h2>
+						<div className="mt-8 divide-y divide-[#171513]/8 border-y border-[#171513]/8">
+							{QUESTIONS.map((item) => (
+								<details key={item.q} className="group py-4">
+									<summary className="cursor-pointer list-none text-base font-semibold [&::-webkit-details-marker]:hidden">
+										<span className="flex items-center justify-between gap-4">
+											{item.q}
+											<span className="text-[#7D92A3] group-open:hidden">+</span>
+											<span className="hidden text-[#7D92A3] group-open:inline">–</span>
+										</span>
+									</summary>
+									<p className="mt-2 max-w-2xl text-sm leading-6 text-[#4E6272]">
+										{item.a}
+									</p>
+								</details>
 							))}
-						</ul>
-						<p className="mt-6 max-w-xl text-sm leading-6 text-[#4E6272]">
-							Share a contact form on the store, or let the existing inbox flow
-							into the queue. Damaged-order alerts from Shopify Flow stay in
-							their own list.
-						</p>
+						</div>
 					</div>
 				</section>
 

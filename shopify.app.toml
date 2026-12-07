@@ -1,19 +1,24 @@
-# Embedded support desk. Set application_url to the deployed Next.js origin
-# before `shopify app deploy`. SHOPIFY_CLIENT_ID in the server env is this client_id.
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
-name = "Support desk"
+client_id = "78908d449a27428894f57710342ce026"
+name = "Puffin"
+application_url = "https://shopify.dev/apps/default-app-home"
 embedded = true
-application_url = "https://localhost:3000"
 
-[access_scopes]
-scopes = "read_orders,write_orders,read_products,read_customers,read_draft_orders,write_draft_orders,read_fulfillments"
-
-[auth]
-redirect_urls = [ "https://localhost:3000/api/shopify/callback" ]
+[build]
+automatically_update_urls_on_dev = true
+include_config_on_deploy = true
 
 [webhooks]
-api_version = "2026-07"
+api_version = "2027-01"
 
   [[webhooks.subscriptions]]
-  topics = ["app/uninstalled"]
   uri = "/api/shopify/webhooks"
+  topics = [ "app/uninstalled" ]
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = ""
+
+[auth]
+redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
