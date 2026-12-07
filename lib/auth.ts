@@ -1,7 +1,9 @@
 import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { cookies } from "next/headers";
 import { cache } from "react";
 import { unscopedQuery } from "@/db";
+import { shopCookieName, workspaceCookieName } from "./shop-session";
 import { authConfig } from "./auth.config";
 import { verifyPassword } from "./password";
 import { createTtlCache } from "./ttl-cache";
@@ -29,6 +31,11 @@ type Membership = {
 };
 
 const membershipCache = createTtlCache<Membership[]>(30_000, 100);
+
+/** Drop the short-lived membership list so the next request sees a new desk. */
+export function forgetMemberships(email: string) {
+	membershipCache.drop(email.trim().toLowerCase());
+}
 
 const nextAuth = NextAuth({
 	...authConfig,
@@ -146,6 +153,13 @@ const nextAuth = NextAuth({
 			session.activeWorkspaceId =
 				(token.activeWorkspaceId as string | null) ?? null;
 			return session;
+		},
+	},
+	events: {
+		async signOut() {
+			const jar = await cookies();
+			jar.delete(workspaceCookieName());
+			jar.delete(shopCookieName());
 		},
 	},
 });

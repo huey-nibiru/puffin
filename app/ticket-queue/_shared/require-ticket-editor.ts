@@ -7,6 +7,7 @@ import { canEditTicket } from "./can-edit-ticket";
 type TicketEditorSession = {
 	user: { id: string };
 	role: "admin" | "agent" | null;
+	activeWorkspaceId: string;
 };
 
 type LoadedTicket = {
@@ -23,7 +24,7 @@ export async function requireTicketEditor(
 	session: TicketEditorSession;
 }> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.hasAccess || !session.user?.id || !session.activeWorkspaceId) {
 		throw new Error("Unauthorized");
 	}
 
@@ -65,7 +66,11 @@ export async function requireTicketEditor(
 
 	return {
 		ticket,
-		session: { user: { id: session.user.id }, role: session.role },
+		session: {
+			user: { id: session.user.id },
+			role: session.role,
+			activeWorkspaceId: session.activeWorkspaceId,
+		},
 	};
 }
 

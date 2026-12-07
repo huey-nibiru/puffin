@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { unscopedQuery } from "@/db";
+import { auth } from "@/lib/auth";
 import { genericPlaybook, issueWorkspaceCookie } from "@/lib/workspace";
 import { tokenRequest } from "./client";
 
@@ -143,6 +144,7 @@ export async function connectShopFromIdToken(idToken: string): Promise<{
 		refreshToken: offline.refresh_token ?? null,
 		scope: offline.scope ?? SHOPIFY_SCOPES,
 		expiresIn: offline.expires_in,
+		attachWorkspaceId: await shopLessWorkspaceId(),
 	});
 	const person = await ensureMember({
 		workspaceId: workspace.id,
@@ -180,6 +182,7 @@ export async function connectShopFromCode(options: {
 		refreshToken: token.refresh_token ?? null,
 		scope: token.scope ?? SHOPIFY_SCOPES,
 		expiresIn: token.expires_in,
+		attachWorkspaceId: await shopLessWorkspaceId(),
 	});
 	if (profile.email) {
 		const person = await ensureMember({
@@ -265,6 +268,26 @@ async function shopProfile(
 	return { name, email };
 }
 
+/** The signed-in desk, when it does not already belong to a shop. */
+async function shopLessWorkspaceId(): Promise<string | null> {
+	const session = await auth();
+	if (!session?.hasAccess || !session.activeWorkspaceId || !session.user?.id) {
+		return null;
+	}
+	const rows = await unscopedQuery<{ id: string }>(
+		`SELECT w.id
+		 FROM workspaces w
+		 INNER JOIN memberships m ON m.workspace_id = w.id
+		 WHERE w.id = $1
+		   AND m.user_id = $2
+		   AND m.status = 'active'
+		   AND w.shopify_shop_domain IS NULL
+		 LIMIT 1`,
+		[session.activeWorkspaceId, session.user.id],
+	);
+	return rows[0]?.id ?? null;
+}
+
 async function upsertShopWorkspace(input: {
 	shop: string;
 	name: string;
@@ -273,6 +296,7 @@ async function upsertShopWorkspace(input: {
 	refreshToken: string | null;
 	scope: string;
 	expiresIn: number;
+	attachWorkspaceId?: string | null;
 }): Promise<{ id: string; slug: string }> {
 	const existing = await unscopedQuery<{ id: string; slug: string }>(
 		`SELECT id, slug FROM workspaces WHERE shopify_shop_domain = $1 LIMIT 1`,
@@ -299,6 +323,28 @@ async function upsertShopWorkspace(input: {
 			],
 		);
 		return existing[0];
+	}
+	if (input.attachWorkspaceId) {
+		const attached = await unscopedQuery<{ id: string; slug: string }>(
+			`UPDATE workspaces
+			 SET shopify_shop_domain = $2,
+			     shopify_access_token = $3,
+			     shopify_refresh_token = $4,
+			     shopify_scope = $5,
+			     shopify_token_expires_at = $6,
+			     updated_at = now()
+			 WHERE id = $1 AND shopify_shop_domain IS NULL
+			 RETURNING id, slug`,
+			[
+				input.attachWorkspaceId,
+				input.shop,
+				input.accessToken,
+				input.refreshToken,
+				input.scope,
+				expiresAt,
+			],
+		);
+		if (attached[0]) return attached[0];
 	}
 	const slug = await uniqueSlug(input.shop.replace(/\.myshopify\.com$/i, ""));
 	const fromEmail = input.email || `support@${slug}.example`;
@@ -355,10 +401,10 @@ async function ensureMember(input: {
 	let userId = users[0]?.id;
 	if (!userId) {
 		const created = await unscopedQuery<{ id: string }>(
-			`INSERT INTO users (email, name, role, status, approved_at)
-			 VALUES ($1, $2, $3, 'active', now())
+			`INSERT INTO users (email, name, status, approved_at)
+			 VALUES ($1, $2, 'active', now())
 			 RETURNING id`,
-			[input.email, input.name, input.role],
+			[input.email, input.name],
 		);
 		userId = created[0]?.id;
 	}

@@ -1,11 +1,15 @@
 import { auth } from "@/lib/auth";
-import { currentBrand } from "@/lib/workspace";
+import { deskCreationEnabled } from "@/lib/desks";
+import { bindRequestWorkspace } from "@/lib/workspace";
+import { AddDeskForm } from "../add-desk-form";
 import { saveStore } from "../actions";
 import { DeskField, DeskForm, fieldClass } from "../desk-form";
 
 export default async function StorePage() {
 	const session = await auth();
-	const brand = currentBrand();
+	const brand = session?.activeWorkspaceId
+		? await bindRequestWorkspace(session.activeWorkspaceId)
+		: null;
 	const isAdmin = session?.role === "admin";
 
 	return (
@@ -72,6 +76,7 @@ export default async function StorePage() {
 					</div>
 				)
 			)}
+			{isAdmin && deskCreationEnabled() && <AddDeskForm />}
 		</div>
 	);
 }

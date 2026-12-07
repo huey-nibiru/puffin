@@ -3,7 +3,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { revalidateTicketView } from "../_shared/ticket-read-cache";
 import { db } from "@/db";
-import { actions, emails, replies, tickets, users } from "@/db/schema";
+import { actions, emails, memberships, replies, tickets, users } from "@/db/schema";
 import { recordActionReviewed } from "@/lib/agent-kpis";
 import { supportFromAddress } from "@/lib/gmail/send-reply";
 import { type SubscriptionOperation } from "@/lib/recharge/subscriptions";
@@ -359,7 +359,7 @@ export async function updateEscalateTarget(
 	actionId: string,
 	userId: string,
 ) {
-	await requireTicketEditor(ticketId);
+	const { session } = await requireTicketEditor(ticketId);
 
 	const [action] = await db
 		.select({ id: actions.id, type: actions.type, payload: actions.payload })
@@ -374,11 +374,16 @@ export async function updateEscalateTarget(
 	}
 
 	const [admin] = await db
-		.select({ id: users.id, role: users.role, status: users.status })
-		.from(users)
-		.where(eq(users.id, userId))
+		.select({ role: memberships.role, status: memberships.status })
+		.from(memberships)
+		.where(
+			and(
+				eq(memberships.userId, userId),
+				eq(memberships.workspaceId, session.activeWorkspaceId),
+			),
+		)
 		.limit(1);
-	if (!admin || admin.role !== "admin" || admin.status === "revoked") {
+	if (!admin || admin.role !== "admin" || admin.status !== "active") {
 		throw new Error("Choose an admin to escalate to.");
 	}
 

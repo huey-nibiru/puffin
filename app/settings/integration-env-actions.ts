@@ -1,9 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { db } from "@/db";
-import { users } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { clearGmailClient } from "@/lib/gmail/client";
 import {
@@ -21,18 +18,10 @@ export type IntegrationEnvState = {
 
 async function requireAdminId(): Promise<string> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.hasAccess || !session.user?.id || session.role !== "admin") {
 		throw new Error("Unauthorized");
 	}
-	const [user] = await db
-		.select({ id: users.id, role: users.role })
-		.from(users)
-		.where(eq(users.id, session.user.id))
-		.limit(1);
-	if (!user || user.role !== "admin") {
-		throw new Error("Unauthorized");
-	}
-	return user.id;
+	return session.user.id;
 }
 
 function revalidateIntegrationSurfaces() {

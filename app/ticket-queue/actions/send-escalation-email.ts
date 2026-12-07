@@ -1,6 +1,6 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { emails, tickets, users } from "@/db/schema";
+import { emails, memberships, tickets, users } from "@/db/schema";
 import { sendGmailMessage } from "@/lib/gmail/send-reply";
 import { formatTicketNumber } from "@/lib/workspace";
 import { getOrderById } from "@/lib/shopify/orders";
@@ -20,14 +20,12 @@ export async function sendEscalationEmail(options: {
 	sentToName: string | null;
 	gmailMessageId: string;
 }> {
-	const [[admin], [escalatedBy], [ticket]] = await Promise.all([
+	const [[adminUser], [escalatedBy], [ticket]] = await Promise.all([
 		db
 			.select({
 				id: users.id,
 				name: users.name,
 				email: users.email,
-				role: users.role,
-				status: users.status,
 			})
 			.from(users)
 			.where(eq(users.id, options.escalateToUserId))
@@ -48,13 +46,31 @@ export async function sendEscalationEmail(options: {
 				aiSummary: tickets.aiSummary,
 				orderId: tickets.orderId,
 				openedAt: tickets.openedAt,
+				workspaceId: tickets.workspaceId,
 			})
 			.from(tickets)
 			.where(eq(tickets.id, options.ticketId))
 			.limit(1),
 	]);
 
-	if (!admin || admin.role !== "admin" || admin.status === "revoked") {
+	const [adminMembership] = ticket
+		? await db
+				.select({ role: memberships.role, status: memberships.status })
+				.from(memberships)
+				.where(
+					and(
+						eq(memberships.userId, options.escalateToUserId),
+						eq(memberships.workspaceId, ticket.workspaceId),
+					),
+				)
+				.limit(1)
+		: [];
+	const admin =
+		adminUser && adminMembership?.role === "admin" && adminMembership.status === "active"
+			? adminUser
+			: null;
+
+	if (!admin) {
 		throw new Error("Choose an admin to escalate to.");
 	}
 	if (!admin.email.trim()) {

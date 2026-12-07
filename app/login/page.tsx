@@ -2,9 +2,11 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CreateDeskForm } from "@/app/auth/create-desk-form";
 import Login from "@/app/auth/login";
 import { PuffinGraphic } from "@/app/home/graphics";
 import { auth } from "@/lib/auth";
+import { deskCreationEnabled } from "@/lib/desks";
 
 export const metadata: Metadata = {
 	title: "Sign in — Puffin",
@@ -46,6 +48,17 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 						className="mt-8 inline-flex h-12 w-fit items-center rounded-full bg-[#F15A22] px-6 text-sm font-semibold text-white hover:bg-[#D84315]">
 						Back to Puffin
 					</Link>
+					{deskCreationEnabled() && (
+						<div className="mt-10 border-t border-[#171513]/10 pt-8">
+							<p className="text-sm leading-6 text-[#4E6272]">
+								In development, you can open an empty desk for this email
+								without a Shopify shop.
+							</p>
+							<div className="mt-4">
+								<CreateDeskForm />
+							</div>
+						</div>
+					)}
 				</main>
 			</LoginShell>
 		);
@@ -78,6 +91,20 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 							Start on your store
 						</Link>
 					</p>
+					{deskCreationEnabled() && (
+						<div className="mt-8 border-t border-[#171513]/10 pt-8">
+							<p className="text-sm font-semibold text-[#171513]">
+								Create a desk
+							</p>
+							<p className="mt-2 text-sm leading-6 text-[#4E6272]">
+								Development only. This opens a store with no Shopify shop so
+								you can test more than one desk.
+							</p>
+							<div className="mt-4">
+								<CreateDeskForm />
+							</div>
+						</div>
+					)}
 				</div>
 			</main>
 		</LoginShell>
