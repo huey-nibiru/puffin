@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { unscopedQuery } from "@/db";
 
+export const dynamic = "force-dynamic";
+
 export default async function SupportPage() {
 	const rows = await unscopedQuery<{ slug: string }>(
 		`SELECT slug FROM workspaces ORDER BY created_at LIMIT 2`,

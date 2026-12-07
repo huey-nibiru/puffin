@@ -236,7 +236,7 @@ export async function classifyEmail(emailId: string): Promise<{
 	if (!ignore) {
 		try {
 			const ticket = await promoteEmailToTicket(emailId, {
-				category: result.category as any,
+				category: result.category,
 				priority: result.priority,
 				aiCategoryConfidence: result.confidence,
 				aiSummary: result.reasoning,
@@ -437,7 +437,7 @@ async function runClassifier(
 		throw new Error("Classifier did not return a tool_use block");
 	}
 
-	const input = toolUse.input as Record<string, any>;
+	const input = toolUse.input as Record<string, unknown>;
 	const candidateIds = new Set(candidates.map((c) => c.shopifyOrderId));
 	const matchedOrderId =
 		typeof input.matched_order_id === "string" &&

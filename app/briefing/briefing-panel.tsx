@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useMemo, useState, useTransition } from "react";
 import { TICKET_CATEGORY_LABELS } from "@/app/ticket-queue/_shared/action-types";
 import {
 	addBriefingItem,
@@ -179,10 +179,13 @@ function ItemForm({
 }) {
 	const action = item ? updateBriefingItem : addBriefingItem;
 	const [state, formAction, pending] = useActionState(action, emptyState);
-	const today = new Date().toISOString().slice(0, 10);
-	const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-		.toISOString()
-		.slice(0, 10);
+	const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+	const nextWeek = useMemo(
+		() => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+			.toISOString()
+			.slice(0, 10),
+		[]
+	);
 
 	return (
 		<form action={formAction} className="space-y-3 rounded-xl border border-zinc-200 bg-surface p-4">

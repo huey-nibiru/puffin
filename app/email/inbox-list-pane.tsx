@@ -44,22 +44,25 @@ export function InboxListPane({
 	threadOpen: boolean;
 	children: ReactNode;
 }) {
-	const [collapsed, setCollapsed] = useState(false);
-	const [width, setWidth] = useState(DEFAULT_WIDTH);
+	const [collapsed, setCollapsed] = useState(() => {
+		try {
+			return localStorage.getItem(COLLAPSED_KEY) === "true";
+		} catch {
+			return false;
+		}
+	});
+	const [width, setWidth] = useState(() => {
+		try {
+			return readStoredWidth();
+		} catch {
+			return DEFAULT_WIDTH;
+		}
+	});
 	const [dragWidth, setDragWidth] = useState<number | null>(null);
 	const [dragging, setDragging] = useState(false);
 	const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
 	const renderedWidth = dragWidth ?? (collapsed ? COLLAPSED_WIDTH : width);
 	const showList = dragWidth != null || !collapsed;
-
-	useEffect(() => {
-		try {
-			setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "true");
-			setWidth(readStoredWidth());
-		} catch {
-			// Ignore storage access errors (private browsing, etc).
-		}
-	}, []);
 
 	function persistCollapsed(next: boolean) {
 		try {

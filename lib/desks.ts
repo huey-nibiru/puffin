@@ -113,7 +113,7 @@ export async function createDeskAccount(input: {
 	);
 
 	let userId = existing?.id;
-	let personName = existing?.name ?? null;
+	const personName = existing?.name ?? null;
 	if (existing?.passwordHash) {
 		const matches = await verifyPassword(input.password, existing.passwordHash);
 		if (!matches) {

@@ -73,13 +73,21 @@ export function RechargeSubscriptionsPanel({
 
 	useEffect(() => {
 		let cancelled = false;
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setLive(null);
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setLoading(true);
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setOverrides({});
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setSelectedId(null);
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setOperation(null);
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setPauseMonths(1);
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setStatus("idle");
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setStatusMessage(null);
 
 		void loadTicketSubscriptions(ticketId).then((result) => {

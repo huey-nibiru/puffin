@@ -314,7 +314,7 @@ export default function SupportForm({
 						<label
 							className="block uppercase text-xs font-bold tracking-widest mb-2"
 							style={{ color: INK }}>
-							What's this about
+							What&apos;s this about
 						</label>
 						<div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
 							{CATEGORIES.map((c) => {

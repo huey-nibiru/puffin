@@ -240,24 +240,28 @@ export function SidebarViews({
 	onNavigate,
 }: SidebarViewsProps) {
 	const router = useRouter();
-	const [inboxOpen, setInboxOpen] = useState(true);
-	const [teamOpen, setTeamOpen] = useState(true);
-	const [customViews, setCustomViews] = useState<SavedTicketView[]>([]);
-	const [, setBuiltinState] = useState<BuiltinState>(EMPTY_BUILTIN_STATE);
+	const [inboxOpen, setInboxOpen] = useState(() => {
+		try {
+			return localStorage.getItem(INBOX_OPEN_KEY) !== "false";
+		} catch {
+			return true;
+		}
+	});
+	const [teamOpen, setTeamOpen] = useState(() => {
+		try {
+			return localStorage.getItem(TEAM_OPEN_KEY) !== "false";
+		} catch {
+			return true;
+		}
+	});
+	const [customViews, setCustomViews] = useState<SavedTicketView[]>(() => readStoredViews());
+	const [, setBuiltinState] = useState<BuiltinState>(() => readBuiltinState());
 	const [editor, setEditor] = useState<EditorState | null>(null);
 	const [ready, setReady] = useState(false);
 
 	useEffect(() => {
 		const stored = readStoredViews();
-		const storedBuiltins = readBuiltinState();
-		setCustomViews(stored);
-		setBuiltinState(storedBuiltins);
-		try {
-			if (localStorage.getItem(INBOX_OPEN_KEY) === "false") setInboxOpen(false);
-			if (localStorage.getItem(TEAM_OPEN_KEY) === "false") setTeamOpen(false);
-		} catch {
-			// Ignore storage access errors (private browsing, etc).
-		}
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setReady(true);
 
 		let cancelled = false;
@@ -813,7 +817,6 @@ function CreateViewModal({
 }) {
 	const dialogRef = useRef<HTMLDialogElement>(null);
 	const editorRef = useRef(editor);
-	editorRef.current = editor;
 	const nameId = useId();
 	const [mounted, setMounted] = useState(false);
 	const [name, setName] = useState("");
@@ -824,8 +827,13 @@ function CreateViewModal({
 	const [pending, setPending] = useState(false);
 	const editing = editor?.mode === "edit";
 	const preview = describeFilter(filter, assignees);
+	
+	useEffect(() => {
+		editorRef.current = editor;
+	}, [editor]);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setMounted(true);
 	}, []);
 

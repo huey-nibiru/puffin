@@ -7,6 +7,8 @@
 		"build": "next build",
 		"start": "next start",
 		"lint": "eslint",
+		"test": "vitest run",
+		"test:watch": "vitest",
 		"gmail:auth": "node scripts/get-gmail-refresh-token.mjs",
 		"triage:run": "tsx scripts/run-triage.ts"
 	},
@@ -26,16 +28,23 @@
 	},
 	"devDependencies": {
 		"@tailwindcss/postcss": "^4",
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^8.0.0",
+		"@testing-library/react": "^16.3.3",
 		"@types/node": "^20",
 		"@types/pg": "^8.23.1",
 		"@types/react": "^19",
 		"@types/react-dom": "^19",
+		"@vitejs/plugin-react": "^6.3.1",
 		"dotenv": "^17.4.2",
 		"drizzle-kit": "^0.31.10",
 		"eslint": "^9",
 		"eslint-config-next": "16.3.0",
+		"happy-dom": "^21.0.4",
 		"tailwindcss": "^4",
 		"tsx": "^4.23.12",
-		"typescript": "^5"
+		"typescript": "^5",
+		"vite": "^8.4.1",
+		"vitest": "^5.1.2"
 	}
 }

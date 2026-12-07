@@ -397,6 +397,7 @@ function TicketSearch({
 	useEffect(() => {
 		if (!collapsed && (focusOnExpand || requestFocus)) {
 			inputRef.current?.focus();
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setFocusOnExpand(false);
 			onFocusHandled?.();
 		}
@@ -518,8 +519,20 @@ export function SidebarClient({
 	activeWorkspaceId = null,
 }: SidebarProps) {
 	const router = useRouter();
-	const [collapsed, setCollapsed] = useState(false);
-	const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+	const [collapsed, setCollapsed] = useState(() => {
+		try {
+			return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
+		} catch {
+			return false;
+		}
+	});
+	const [sidebarWidth, setSidebarWidth] = useState(() => {
+		try {
+			return readStoredSidebarWidth();
+		} catch {
+			return SIDEBAR_DEFAULT_WIDTH;
+		}
+	});
 	const [dragWidth, setDragWidth] = useState<number | null>(null);
 	const [dragging, setDragging] = useState(false);
 	const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -529,10 +542,40 @@ export function SidebarClient({
 	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
 	const toolsActive =
 		activeView === ORDER_UPDATES_VIEW || activeView === "metrics";
-	const [storeOpen, setStoreOpen] = useState(storeActive);
-	const [appsOpen, setAppsOpen] = useState(true);
-	const [channelsOpen, setChannelsOpen] = useState(true);
-	const [orderUpdatesOpen, setOrderUpdatesOpen] = useState(true);
+	const [storeOpen, setStoreOpen] = useState(() => {
+		try {
+			const stored = localStorage.getItem(STORE_OPEN_KEY);
+			if (stored === "false" && !storeActive) return false;
+			if (stored === "true" || storeActive) return true;
+		} catch {
+			// Ignore storage errors
+		}
+		return storeActive;
+	});
+	const [appsOpen, setAppsOpen] = useState(() => {
+		try {
+			return localStorage.getItem(APPS_OPEN_KEY) !== "false";
+		} catch {
+			return true;
+		}
+	});
+	const [channelsOpen, setChannelsOpen] = useState(() => {
+		try {
+			return localStorage.getItem(CHANNELS_OPEN_KEY) !== "false";
+		} catch {
+			return true;
+		}
+	});
+	const [orderUpdatesOpen, setOrderUpdatesOpen] = useState(() => {
+		try {
+			const stored = localStorage.getItem(ORDER_UPDATES_OPEN_KEY);
+			if (stored === "false" && !toolsActive) return false;
+			if (stored === "true" || toolsActive) return true;
+		} catch {
+			// Ignore storage errors
+		}
+		return true;
+	});
 	const orderUpdatesCount = viewCounts?.orderUpdates ?? 0;
 	const toolsItems: NavItem[] = [
 		{
@@ -584,29 +627,6 @@ export function SidebarClient({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [mobileOpen]);
 
-	useEffect(() => {
-		try {
-			setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
-			setSidebarWidth(readStoredSidebarWidth());
-			const storedStore = localStorage.getItem(STORE_OPEN_KEY);
-			if (storedStore === "false" && !storeActive) {
-				setStoreOpen(false);
-			} else if (storedStore === "true" || storeActive) {
-				setStoreOpen(true);
-			}
-			if (localStorage.getItem(APPS_OPEN_KEY) === "false") setAppsOpen(false);
-			if (localStorage.getItem(CHANNELS_OPEN_KEY) === "false")
-				setChannelsOpen(false);
-			const storedOrderUpdates = localStorage.getItem(ORDER_UPDATES_OPEN_KEY);
-			if (storedOrderUpdates === "false" && !toolsActive) {
-				setOrderUpdatesOpen(false);
-			} else if (storedOrderUpdates === "true" || toolsActive) {
-				setOrderUpdatesOpen(true);
-			}
-		} catch {
-			// Ignore storage access errors (private browsing, etc).
-		}
-	}, [storeActive, toolsActive]);
 
 	function expandSidebar() {
 		setCollapsed(false);

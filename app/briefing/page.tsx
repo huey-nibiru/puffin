@@ -33,7 +33,7 @@ export default async function BriefingPage() {
 						<MobileMenuButton />
 						<div>
 							<h1 className="text-lg font-bold tracking-tight text-foreground">
-								What's going on
+								What&apos;s going on
 							</h1>
 							<p className="mt-0.5 text-sm text-zinc-500">
 								{updatedAt

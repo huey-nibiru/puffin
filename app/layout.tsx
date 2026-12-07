@@ -34,7 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 							name="shopify-api-key"
 							content={process.env.SHOPIFY_CLIENT_ID}
 						/>
-						<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js" />
+						<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js" async />
 					</>
 				) : null}
 			</head>

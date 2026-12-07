@@ -22,7 +22,8 @@ const globalForPg = globalThis as unknown as {
  * alias will go away. Keep the strict check instead of accepting the weaker
  * libpq meaning later.
  */
-function connectionStringWithVerifiedSsl(connectionString: string): string {
+function connectionStringWithVerifiedSsl(connectionString: string | undefined): string | undefined {
+	if (!connectionString) return undefined;
 	return connectionString.replace(
 		/([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/gi,
 		"$1verify-full",
@@ -31,7 +32,7 @@ function connectionStringWithVerifiedSsl(connectionString: string): string {
 
 function createPool() {
 	const pool = new Pool({
-		connectionString: connectionStringWithVerifiedSsl(process.env.DATABASE_URL!),
+		connectionString: connectionStringWithVerifiedSsl(process.env.DATABASE_URL),
 		// Modest on purpose: each Vercel Fluid instance holds its own pool, so
 		// max here multiplies against instance count against Neon's limit.
 		max: 4,

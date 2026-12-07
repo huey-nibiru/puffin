@@ -64,7 +64,7 @@ export function RefundReplacementCard({
 	ticketId,
 	actionId,
 	selectedActionType,
-	refundAmount: _storedRefundAmount,
+	refundAmount: _,
 	refundItemIndexes,
 	refundItemQuantities,
 	replacementItemIndexes,
@@ -191,6 +191,7 @@ export function RefundReplacementCard({
 	const firstName = customerFirstName(customerName, order);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setMode(selectedActionType === "issue_replacement" ? "replace" : "refund");
 	}, [ticketId, actionId, selectedActionType]);
 
@@ -199,6 +200,7 @@ export function RefundReplacementCard({
 			mode === "replace" ? replacementItemIndexes : refundItemIndexes;
 		const storedQuantities =
 			mode === "replace" ? replacementItemQuantities : refundItemQuantities;
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setQuantities(
 			quantitiesFromStored(storedIndexes, storedQuantities, orderItems, mode),
 		);

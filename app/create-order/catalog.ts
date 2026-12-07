@@ -206,5 +206,5 @@ export const CATALOG_SEED = {
 		bottles: tier.bottles,
 		percent: tier.percent,
 	})),
-	products: CATALOG.map(({ image: _image, ...product }) => product),
+	products: CATALOG.map(({ image: _, ...product }) => product),
 };

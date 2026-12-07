@@ -46,13 +46,11 @@ export function applyTheme(theme: Theme) {
 export const themeInitScript = `(function(){try{var k=${JSON.stringify(THEME_STORAGE_KEY)};var t=localStorage.getItem(k);if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.classList.toggle("dark",t==="dark");document.documentElement.style.colorScheme=t}catch(e){}})();`;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-	const [theme, setThemeState] = useState<Theme>("light");
-
-	useEffect(() => {
-		const next = readStoredTheme();
-		setThemeState(next);
-		applyTheme(next);
-	}, []);
+	const [theme, setThemeState] = useState<Theme>(() => {
+		const stored = readStoredTheme();
+		applyTheme(stored);
+		return stored;
+	});
 
 	const value = useMemo(
 		() => ({

@@ -1,10 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
-import puffinSupportForm from "./puffin-support-form.jsx";
+import PuffinSupportForm from "./nooly-support-form.jsx";
 
 createRoot(document.getElementById("root")).render(
 	<StrictMode>
-		<puffinSupportForm />
+		<PuffinSupportForm />
 	</StrictMode>,
 );
