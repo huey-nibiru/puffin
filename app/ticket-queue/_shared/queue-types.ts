@@ -149,7 +149,8 @@ export type CustomerSubscription = {
 };
 
 export type RechargeSubscriptionSummary = {
-	id: number;
+	id: string;
+	provider: string;
 	status: string;
 	productTitle: string;
 	variantTitle: string | null;

@@ -5,20 +5,11 @@ import { revalidateTicketView } from "../_shared/ticket-read-cache";
 import { formatLongDate } from "../_shared/format";
 import type { RechargeSubscriptionSummary } from "../_shared/queue-types";
 import { requireTicketEditor } from "../_shared/require-ticket-editor";
-import {
-	cancelSubscription,
-	isPauseMonths,
-	isRechargeConfigured,
-	listSubscriptionsByEmail,
-	pauseSubscription,
-	renewSubscription,
-	subscriptionPlanName,
-	type PauseMonths,
-	type RechargeSubscription,
-} from "@/lib/recharge/subscriptions";
 import { resolveTicketCustomerEmail } from "@/lib/recharge/ticket-customer";
 import { syncSubscriptionReplyDraft } from "./select-action";
 import { writeTicketRemark } from "./write-ticket-remark";
+import { findAllSubscriptions, getSubscriptionProvider } from "@/lib/subscriptions/registry";
+import type { Subscription, SubscriptionProvider } from "@/lib/subscriptions/types";
 
 export type SubscriptionPanelOperation = "pause" | "renew" | "cancel";
 
@@ -26,7 +17,8 @@ export type ChangeSubscriptionResult =
 	| {
 			ok: true;
 			operation: SubscriptionPanelOperation;
-			subscriptionId: number;
+			subscriptionId: string;
+			provider: SubscriptionProvider;
 			planName: string;
 			status: string;
 			nextChargeAt: string | null;
@@ -49,14 +41,11 @@ export async function loadTicketSubscriptions(
 		if (!ticketId.trim()) {
 			return { ok: false, error: "Choose a ticket." };
 		}
-		if (!(await isRechargeConfigured())) {
-			return { ok: true, subscriptions: [] };
-		}
 
 		const email = await resolveTicketCustomerEmail(ticketId);
 		if (!email) return { ok: true, subscriptions: [] };
 
-		const subscriptions = await listSubscriptionsByEmail(email);
+		const subscriptions = await findAllSubscriptions(email);
 		return {
 			ok: true,
 			subscriptions: subscriptions.map(toSummary),
@@ -75,21 +64,16 @@ export async function loadTicketSubscriptions(
 export async function changeTicketSubscription(
 	ticketId: string,
 	input: {
-		subscriptionId: number;
+		subscriptionId: string;
+		provider: SubscriptionProvider;
 		operation: SubscriptionPanelOperation;
-		pauseMonths?: PauseMonths;
+		pauseMonths?: 1 | 2 | 3;
 	},
 ): Promise<ChangeSubscriptionResult> {
 	try {
 		const { session } = await requireTicketEditor(ticketId);
-		if (!(await isRechargeConfigured())) {
-			return {
-				ok: false,
-				error:
-					"Recharge is not connected, so subscriptions can't be changed yet.",
-			};
-		}
-		if (!Number.isInteger(input.subscriptionId) || input.subscriptionId <= 0) {
+		
+		if (!input.subscriptionId?.trim()) {
 			return { ok: false, error: "Choose a subscription." };
 		}
 		if (!isPanelOperation(input.operation)) {
@@ -100,18 +84,18 @@ export async function changeTicketSubscription(
 		if (!email) {
 			return {
 				ok: false,
-				error: "No customer email to look up this Recharge subscription.",
+				error: "No customer email to look up this subscription.",
 			};
 		}
 
-		const subscriptions = await listSubscriptionsByEmail(email);
+		const subscriptions = await findAllSubscriptions(email);
 		const subscription = subscriptions.find(
-			(item) => item.id === input.subscriptionId,
+			(item) => item.id === input.subscriptionId && item.provider === input.provider,
 		);
 		if (!subscription) {
 			return {
 				ok: false,
-				error: "This Recharge subscription does not belong to this customer.",
+				error: "This subscription does not belong to this customer.",
 			};
 		}
 
@@ -121,7 +105,7 @@ export async function changeTicketSubscription(
 			await writeTicketRemark(ticketId, session.user.id, result.remark, now);
 			await syncSubscriptionReplyDraft(ticketId, {
 				operation: input.operation,
-				planName: subscriptionPlanName(result.subscription),
+				planName: planName(result.subscription),
 				nextChargeAt: result.subscription.nextChargeAt,
 				alreadyCancelled: false,
 			});
@@ -131,7 +115,8 @@ export async function changeTicketSubscription(
 			ok: true,
 			operation: input.operation,
 			subscriptionId: result.subscription.id,
-			planName: subscriptionPlanName(result.subscription),
+			provider: result.subscription.provider,
+			planName: planName(result.subscription),
 			status: result.subscription.status,
 			nextChargeAt: result.subscription.nextChargeAt,
 			cancelledAt: result.subscription.cancelledAt,
@@ -153,10 +138,11 @@ export async function changeTicketSubscription(
 }
 
 function toSummary(
-	subscription: RechargeSubscription,
+	subscription: Subscription,
 ): RechargeSubscriptionSummary {
 	return {
 		id: subscription.id,
+		provider: subscription.provider,
 		status: subscription.status,
 		productTitle: subscription.productTitle,
 		variantTitle: subscription.variantTitle,
@@ -164,8 +150,8 @@ function toSummary(
 		price: subscription.price,
 		currency: subscription.currency,
 		nextChargeAt: subscription.nextChargeAt,
-		orderIntervalFrequency: subscription.orderIntervalFrequency,
-		orderIntervalUnit: subscription.orderIntervalUnit,
+		orderIntervalFrequency: subscription.intervalFrequency,
+		orderIntervalUnit: subscription.intervalUnit,
 		cancelledAt: subscription.cancelledAt,
 	};
 }
@@ -175,44 +161,43 @@ function isPanelOperation(value: unknown): value is SubscriptionPanelOperation {
 }
 
 async function runOperation(
-	subscription: RechargeSubscription,
+	subscription: Subscription,
 	input: {
 		operation: SubscriptionPanelOperation;
-		pauseMonths?: PauseMonths;
+		pauseMonths?: 1 | 2 | 3;
 	},
 ): Promise<{
-	subscription: RechargeSubscription;
+	subscription: Subscription;
 	message: string;
 	remark: string | null;
 }> {
-	const plan = subscriptionPlanName(subscription);
+	const provider = await getSubscriptionProvider(subscription.provider);
+	const plan = planName(subscription);
+	const providerName = provider.name;
 
 	if (input.operation === "pause") {
-		const months = isPauseMonths(input.pauseMonths) ? input.pauseMonths : 1;
-		const updated = await pauseSubscription({
+		const result = await provider.pause({
 			subscriptionId: subscription.id,
-			months,
+			months: input.pauseMonths ?? 1,
 		});
-		const next = updated.nextChargeAt
-			? ` Next charge ${formatLongDate(updated.nextChargeAt)}.`
+		const next = result.subscription.nextChargeAt
+			? ` Next charge ${formatLongDate(result.subscription.nextChargeAt)}.`
 			: "";
-		const message = `Paused ${plan}.${next}`;
 		return {
-			subscription: updated,
-			message,
-			remark: `Paused ${plan} in Recharge.${next}`,
+			subscription: result.subscription,
+			message: result.message,
+			remark: `Paused ${plan} in ${providerName}.${next}`,
 		};
 	}
 
 	if (input.operation === "renew") {
-		const result = await renewSubscription({
+		const result = await provider.resume({
 			subscriptionId: subscription.id,
 		});
-		const planName = subscriptionPlanName(result.subscription);
-		if (result.alreadyActive) {
+		if (result.alreadyInState) {
 			return {
 				subscription: result.subscription,
-				message: `${planName} is already active in Recharge.`,
+				message: result.message,
 				remark: null,
 			};
 		}
@@ -221,26 +206,31 @@ async function runOperation(
 			: "";
 		return {
 			subscription: result.subscription,
-			message: `Renewed ${planName}.${next}`,
-			remark: `Renewed ${planName} in Recharge.${next}`,
+			message: result.message,
+			remark: `Renewed ${plan} in ${providerName}.${next}`,
 		};
 	}
 
-	const result = await cancelSubscription({
+	const result = await provider.cancel({
 		subscriptionId: subscription.id,
 		reason: "Cancelled from puffin support",
 	});
-	const planName = subscriptionPlanName(result.subscription);
-	if (result.alreadyCancelled) {
+	if (result.alreadyInState) {
 		return {
 			subscription: result.subscription,
-			message: `${planName} was already cancelled in Recharge.`,
+			message: result.message,
 			remark: null,
 		};
 	}
 	return {
 		subscription: result.subscription,
-		message: `Cancelled ${planName} in Recharge.`,
-		remark: `Cancelled ${planName} in Recharge.`,
+		message: result.message,
+		remark: `Cancelled ${plan} in ${providerName}.`,
 	};
+}
+
+function planName(subscription: Subscription): string {
+	return [subscription.productTitle, subscription.variantTitle]
+		.filter(Boolean)
+		.join(" · ");
 }
