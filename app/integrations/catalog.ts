@@ -34,7 +34,7 @@ export const INTEGRATIONS: IntegrationOption[] = [
 		name: "Gmail",
 		group: "Applications",
 		description:
-			"Pulls the store's Gmail inbox into the ticket queue. Reconnect after a Google password change.",
+			"Sign in with Google. Puffin reads the mailbox and sends replies from it. The last two days of mail come in when you connect.",
 		loginUrl: "/api/gmail/connect?next=%2Fintegrations%3Fapp%3Dgmail",
 	},
 	{

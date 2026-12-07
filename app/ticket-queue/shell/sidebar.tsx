@@ -12,11 +12,13 @@ export { MobileMenuButton } from "./sidebar-client";
 type SidebarProps = {
 	activeView?: SidebarView | null;
 	activeSavedViewId?: string | null;
+	activeBoard?: "comments" | null;
 };
 
 export async function Sidebar({
 	activeView = "open",
 	activeSavedViewId = null,
+	activeBoard = null,
 }: SidebarProps) {
 	const session = await auth();
 	const [viewCounts, staff, assigneeCounts, workspaces] = await Promise.all([
@@ -38,6 +40,15 @@ export async function Sidebar({
 				name: workspace.name,
 			}))}
 			activeWorkspaceId={session?.activeWorkspaceId ?? null}
+			activeBoard={activeBoard}
+			account={
+				session?.user
+					? {
+							name: session.user.name || session.user.email || "Signed in",
+							role: session.role === "admin" ? "Administrator" : "Agent",
+						}
+					: null
+			}
 		/>
 	);
 }

@@ -97,7 +97,14 @@ export const CATEGORY_LABELS: Record<Exclude<ViewCategory, "any">, string> = {
 	other: "Other",
 };
 
-const BUILTIN_VIEW_IDS = new Set(["open", "snoozed", "closed"]);
+const BUILTIN_VIEW_IDS = new Set([
+	"open",
+	"snoozed",
+	"closed",
+	"mine",
+	"unassigned",
+	...VIEW_CATEGORIES.filter((category) => category !== "any"),
+]);
 
 function isViewId(value: string) {
 	return UUID_RE.test(value) || BUILTIN_VIEW_IDS.has(value);

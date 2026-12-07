@@ -9,6 +9,7 @@ import { loadOpenMailPage } from "./load-open-mail-page";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
 import type { TicketAssignee } from "../_shared/queue-types";
 import { TicketSelectionBar } from "../queue/ticket-selection-bar";
+import { ConnectChannelBoard } from "./connect-channel-board";
 
 function listKey(params: InboxParams, location: MailListLocation): string {
 	return [
@@ -54,18 +55,56 @@ function PaperclipIcon({ className }: { className?: string }) {
 	);
 }
 
+function EmptyChannelColumn({ chatHref }: { chatHref: string | null }) {
+	return (
+		<div className="flex h-full flex-col">
+			<div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+				<svg
+					viewBox="0 0 120 80"
+					aria-hidden
+					className="h-16 w-24 text-zinc-300">
+					<rect
+						x="18"
+						y="28"
+						width="84"
+						height="40"
+						rx="6"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="2"
+					/>
+					<path
+						d="M18 36 L60 58 L102 36"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="2"
+					/>
+				</svg>
+				<p className="mt-4 text-sm text-zinc-500">No open conversations</p>
+			</div>
+			<div className="lg:hidden">
+				<ConnectChannelBoard chatHref={chatHref} />
+			</div>
+		</div>
+	);
+}
+
 export function OpenMailList({
 	params,
 	inbox,
 	location,
 	assignableUsers,
 	currentUserId,
+	emptyChannel = false,
+	chatHref = null,
 }: {
 	params: InboxParams;
 	inbox: InboxPage;
 	location: MailListLocation;
 	assignableUsers: TicketAssignee[];
 	currentUserId: string | null;
+	emptyChannel?: boolean;
+	chatHref?: string | null;
 }) {
 	const filterKey = listKey(params, location);
 	const serverPageKey = [
@@ -239,7 +278,9 @@ export function OpenMailList({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-				{threads.length === 0 ? (
+				{emptyChannel ? (
+					<EmptyChannelColumn chatHref={chatHref} />
+				) : threads.length === 0 ? (
 					<div className="px-4 py-10 text-center">
 						<p className="text-sm font-medium text-foreground">
 							{hasFilters || location.search

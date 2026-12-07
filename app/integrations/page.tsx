@@ -68,8 +68,8 @@ function gmailNotice(
 		return {
 			tone: "ok",
 			text: mailbox
-				? `Gmail is connected for ${mailbox}. New mail can be pulled into the queue.`
-				: "Gmail is connected. New mail can be pulled into the queue.",
+				? `${mailbox} is connected. Mail from the last two days is being brought in, and new mail follows.`
+				: "Gmail is connected. Mail from the last two days is being brought in.",
 		};
 	}
 	if (status !== "error") return null;

@@ -29,6 +29,8 @@ export type MailListLocation = {
 	search: string;
 	saved: TicketViewQuery | null;
 	filter: TicketViewFilter | null;
+	/** Comments has no importer, so the channel board stands in for the list. */
+	board?: "comments" | null;
 };
 
 const PAGE_MAX = 500;

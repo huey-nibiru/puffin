@@ -53,7 +53,6 @@ import {
 const VIEWS_STORAGE_KEY = "puffin-ticket-views";
 const BUILTIN_STORAGE_KEY = "puffin-ticket-view-builtins";
 const INBOX_OPEN_KEY = "puffin-views-section-open";
-const TEAM_OPEN_KEY = "puffin-team-section-open";
 const MAX_SAVED_VIEWS = 24;
 
 const INBOX_ITEMS: {
@@ -128,6 +127,7 @@ type SidebarViewsProps = {
 	collapsed: boolean;
 	activeView?: string | null;
 	activeSavedViewId?: string | null;
+	activeBoard?: "comments" | null;
 	counts: BuiltinViewCounts;
 	assignees: TicketAssignee[];
 	assigneeCounts?: Record<string, number>;
@@ -234,6 +234,7 @@ export function SidebarViews({
 	collapsed,
 	activeView = null,
 	activeSavedViewId = null,
+	activeBoard = null,
 	counts,
 	assignees,
 	assigneeCounts = {},
@@ -241,7 +242,6 @@ export function SidebarViews({
 }: SidebarViewsProps) {
 	const router = useRouter();
 	const [inboxOpen, setInboxOpen] = useState(true);
-	const [teamOpen, setTeamOpen] = useState(true);
 	const [customViews, setCustomViews] = useState<SavedTicketView[]>([]);
 	const [, setBuiltinState] = useState<BuiltinState>(EMPTY_BUILTIN_STATE);
 	const [editor, setEditor] = useState<EditorState | null>(null);
@@ -254,7 +254,6 @@ export function SidebarViews({
 		setBuiltinState(storedBuiltins);
 		try {
 			if (localStorage.getItem(INBOX_OPEN_KEY) === "false") setInboxOpen(false);
-			if (localStorage.getItem(TEAM_OPEN_KEY) === "false") setTeamOpen(false);
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
@@ -353,9 +352,9 @@ export function SidebarViews({
 				return next;
 			});
 		}
-		setTeamOpen(true);
+		setInboxOpen(true);
 		try {
-			localStorage.setItem(TEAM_OPEN_KEY, "true");
+			localStorage.setItem(INBOX_OPEN_KEY, "true");
 		} catch {
 			// Ignore storage access errors (private browsing, etc).
 		}
@@ -412,82 +411,98 @@ export function SidebarViews({
 					))}
 				</div>
 			) : (
-				<>
-					<SidebarSection
-						label="Inbox"
-						listId="sidebar-inbox-queues"
-						expanded={inboxOpen}
-						onToggle={() =>
-							toggleSection(inboxOpen, setInboxOpen, INBOX_OPEN_KEY)
-						}>
-						{INBOX_ITEMS.map((item) => (
+				<SidebarSection
+					label="Views"
+					listId="sidebar-inbox-queues"
+					expanded={inboxOpen}
+					onToggle={() =>
+						toggleSection(inboxOpen, setInboxOpen, INBOX_OPEN_KEY)
+					}
+					onCreate={() => setEditor({ mode: "create" })}>
+					<ViewLink
+						href="/main?view=open"
+						label="Open tickets"
+						icon="open"
+						count={counts.open}
+						showCount
+						active={!activeBoard && !activeSavedViewId && activeView === "open"}
+						onNavigate={onNavigate}
+					/>
+					<ViewLink
+						href="/main?view=snoozed"
+						label="Pending"
+						icon="snoozed"
+						count={counts.snoozed}
+						showCount
+						active={!activeSavedViewId && activeView === "snoozed"}
+						onNavigate={onNavigate}
+					/>
+					<ViewLink
+						href="/main?view=closed"
+						label="Resolved"
+						icon="closed"
+						count={counts.closed}
+						showCount
+						active={!activeSavedViewId && activeView === "closed"}
+						onNavigate={onNavigate}
+					/>
+					<ViewLink
+						href="/main?view=trash"
+						label="Trash"
+						icon="trash"
+						count={0}
+						showCount={false}
+						active={!activeSavedViewId && activeView === "trash"}
+						onNavigate={onNavigate}
+					/>
+					{assignees.map((user) => {
+						const label = formatAssigneeName(user);
+						return (
 							<ViewLink
-								key={item.id}
-								href={item.href}
-								label={item.label}
-								icon={item.icon}
-								count={item.countKey ? counts[item.countKey] : 0}
-								showCount={Boolean(item.countKey)}
-								active={!activeSavedViewId && activeView === item.id}
+								key={user.id}
+								href={hrefForSavedView({
+									id: user.id,
+									label,
+									filter: {
+										assigned_to: user.id,
+										priority: "any",
+										status: "any",
+										category: "any",
+									},
+								})}
+								label={label}
+								icon="assignee"
+								count={assigneeCounts[user.id] ?? 0}
+								showCount
+								active={activeSavedViewId === user.id}
 								onNavigate={onNavigate}
 							/>
+						);
+					})}
+					{ready &&
+						customViews.map((view) => (
+							<ViewLink
+								key={view.id}
+								href={hrefForSavedView(view)}
+								label={view.label}
+								icon={view.icon}
+								count={view.count}
+								showCount
+								active={view.id === activeSavedViewId}
+								onNavigate={onNavigate}
+								onEdit={() =>
+									setEditor({
+										mode: "edit",
+										id: view.id,
+										builtin: false,
+										name: view.label,
+										filter: view.filter,
+									})
+								}
+								onDelete={() => deleteView({ id: view.id, builtin: false })}
+							/>
 						))}
-					</SidebarSection>
-					<SidebarSection
-						label="Team"
-						listId="sidebar-team-queues"
-						expanded={teamOpen}
-						onToggle={() => toggleSection(teamOpen, setTeamOpen, TEAM_OPEN_KEY)}
-						onCreate={() => setEditor({ mode: "create" })}>
-						{assignees.map((user) => {
-							const label = formatAssigneeName(user);
-							return (
-								<ViewLink
-									key={user.id}
-									href={hrefForSavedView({
-										id: user.id,
-										label,
-										filter: {
-											assigned_to: user.id,
-											priority: "any",
-											status: "any",
-											category: "any",
-										},
-									})}
-									label={label}
-									icon="assignee"
-									count={assigneeCounts[user.id] ?? 0}
-									showCount
-									active={activeSavedViewId === user.id}
-									onNavigate={onNavigate}
-								/>
-							);
-						})}
-						{ready &&
-							customViews.map((view) => (
-								<ViewLink
-									key={view.id}
-									href={hrefForSavedView(view)}
-									label={view.label}
-									icon={view.icon}
-									count={view.count}
-									showCount
-									active={view.id === activeSavedViewId}
-									onNavigate={onNavigate}
-									onEdit={() =>
-										setEditor({
-											mode: "edit",
-											id: view.id,
-											builtin: false,
-											name: view.label,
-											filter: view.filter,
-										})
-									}
-									onDelete={() => deleteView({ id: view.id, builtin: false })}
-								/>
-							))}
-					</SidebarSection>
-				</>
+				</SidebarSection>
 			)}
 			<CreateViewModal
 				open={editor !== null}

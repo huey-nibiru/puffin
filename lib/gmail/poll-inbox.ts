@@ -77,7 +77,17 @@ async function recordUnclassifiedFlowAlerts(): Promise<{
 	return { processed, failed };
 }
 
-async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
+/** Mail already in the mailbox when it is connected. Drafts, spam, and trash stay out. */
+const RECENT_MAIL_QUERY = "newer_than:2d -in:draft -in:trash -in:spam -in:chats";
+
+export async function importRecentMailbox(): Promise<PollInboxResult> {
+	return ingestGmailQuery(RECENT_MAIL_QUERY, 4);
+}
+
+async function ingestGmailQuery(
+	query: string,
+	maxPages = Number.POSITIVE_INFINITY,
+): Promise<PollInboxResult> {
 	const gmail = await getGmailClient();
 	const result: PollInboxResult = {
 		scanned: 0,
@@ -87,7 +97,9 @@ async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
 	};
 
 	let pageToken: string | undefined;
+	let pages = 0;
 	do {
+		pages += 1;
 		const listResponse = await gmail.users.messages.list({
 			userId: "me",
 			q: query,
@@ -160,7 +172,7 @@ async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
 				result.errors.push(`${messageRef.id}: ${message}`);
 			}
 		});
-	} while (pageToken);
+	} while (pageToken && pages < maxPages);
 
 	return result;
 }

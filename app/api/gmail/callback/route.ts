@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { importRecentMailbox } from "@/lib/gmail/poll-inbox";
 import { completeGmailOAuth, gmailResultUrl } from "@/lib/gmail/oauth";
 
 export async function GET(request: Request) {
@@ -40,7 +41,16 @@ export async function GET(request: Request) {
 			sessionUserId: session.user.id,
 		});
 		revalidatePath("/integrations");
+		revalidatePath("/settings/inboxes");
 		revalidatePath("/main");
+		try {
+			const imported = await importRecentMailbox();
+			console.log(
+				`[gmail oauth] imported ${imported.ingested} of ${imported.scanned} recent messages`,
+			);
+		} catch (error) {
+			console.error("[gmail oauth] recent import failed", error);
+		}
 		return NextResponse.redirect(
 			new URL(gmailResultUrl(result.next, "connected"), request.url),
 		);

@@ -37,21 +37,37 @@ export default async function InboxesPage({ searchParams }: InboxesPageProps) {
 				</p>
 			)}
 			<ul className="mt-6 divide-y divide-zinc-100 rounded-xl border border-zinc-200">
-				<li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-					<div>
-						<p className="text-sm font-medium text-foreground">Email</p>
-						<p className="mt-0.5 text-sm text-zinc-500">
-							{brand?.gmailConnected
-								? (brand.gmailMailbox ?? "Connected")
-								: "Not connected"}
-						</p>
+				<li className="px-4 py-4">
+					<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+						<div>
+							<p className="text-sm font-medium text-foreground">Gmail</p>
+							<p className="mt-0.5 text-sm text-zinc-500">
+								{brand?.gmailConnected
+									? (brand.gmailMailbox ?? "Connected")
+									: "Not connected"}
+							</p>
+						</div>
+						{session?.hasAccess && (
+							<a
+								href="/api/gmail/connect?next=%2Fsettings%2Finboxes"
+								className="rounded-lg bg-black px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+								{brand?.gmailConnected
+									? "Reconnect"
+									: "Authorize Gmail"}
+							</a>
+						)}
 					</div>
-					{isAdmin && (
-						<a
-							href="/api/gmail/connect?next=%2Fsettings%2Finboxes"
-							className="rounded-lg border border-zinc-200 bg-surface px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-zinc-50">
-							{brand?.gmailConnected ? "Reconnect" : "Connect Gmail"}
-						</a>
+					<p className="mt-3 text-sm leading-6 text-zinc-600">
+						Sign in with Google and allow Puffin to read this mailbox and
+						send replies from it. Nothing is forwarded, and no DNS records
+						are required. Mail from the last two days comes in when you
+						connect. New mail follows.
+					</p>
+					{brand?.gmailConnected && brand.supportFromName && (
+						<p className="mt-2 text-sm text-zinc-500">
+							Customers see {brand.supportFromName} as the sender. Change
+							that on the store page.
+						</p>
 					)}
 				</li>
 				<li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -103,9 +119,9 @@ function gmailNotice(
 	if (status === "connected") {
 		return {
 			tone: "ok",
-			text: mailbox
-				? `Gmail is connected for ${mailbox}.`
-				: "Gmail is connected.",
+				text: mailbox
+					? `${mailbox} is connected. Mail from the last two days is being brought in, and new mail follows.`
+					: "Gmail is connected. Mail from the last two days is being brought in.",
 		};
 	}
 	if (status !== "error") return null;

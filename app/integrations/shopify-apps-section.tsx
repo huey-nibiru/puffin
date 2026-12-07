@@ -104,6 +104,29 @@ export function AppsSection({
 								key={card.id}
 								id={anchorId}
 								className={anchorId ? "scroll-mt-4" : undefined}>
+								{card.gmail ? (
+									<a
+										href="/api/gmail/connect?next=%2Fintegrations%3Fapp%3Dgmail"
+										aria-label={`${card.connected ? "Reconnect" : "Authorize Gmail"} ${card.title}`}
+										className={`flex h-full w-full items-center gap-3 rounded-xl border bg-surface p-4 text-left no-underline transition-colors ${
+											highlighted
+												? "border-accent ring-2 ring-accent/25"
+												: "border-zinc-200 hover:border-zinc-300"
+										}`}>
+										<CardMark card={card} />
+										<span className="min-w-0 flex-1">
+											<span className="block truncate text-[15px] font-semibold text-foreground">
+												{card.title}
+											</span>
+											<span className="mt-0.5 block truncate text-sm text-zinc-500">
+												{card.subtitle}
+											</span>
+										</span>
+										<span className="shrink-0 rounded-lg bg-black px-2.5 py-1 text-[11px] font-semibold text-white">
+											{card.connected ? "Reconnect" : "Authorize Gmail"}
+										</span>
+									</a>
+								) : (
 								<button
 									type="button"
 									aria-haspopup="dialog"
@@ -134,6 +157,7 @@ export function AppsSection({
 										{card.connected ? "Connected" : "Connect"}
 									</span>
 								</button>
+								)}
 							</li>
 						);
 					})}

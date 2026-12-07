@@ -57,6 +57,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		search,
 		saved: savedView?.query ?? null,
 		filter: savedView?.filter ?? null,
+		board: one(params.board) === "comments" ? "comments" : null,
 	};
 
 	return (
@@ -64,6 +65,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 			<Sidebar
 				activeView={search || savedView ? null : view}
 				activeSavedViewId={savedView?.query.saved ?? null}
+				activeBoard={location.board ?? null}
 			/>
 
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">

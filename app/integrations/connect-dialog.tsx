@@ -165,8 +165,8 @@ export function ConnectDialog({
 						<div className="space-y-3">
 							<p className="text-sm text-foreground">
 								{gmail.connected
-									? `${gmail.mailbox} is connected.`
-									: `${gmail.mailbox} is not connected yet.`}
+									? `${gmail.mailbox} is connected. New mail follows, and replies send from this mailbox.`
+									: "Authorize Gmail so Puffin can read this mailbox and send replies from it. No forwarding or DNS. Mail from the last two days comes in after you connect."}
 							</p>
 							{card.statusNote && (
 								<p className="text-sm text-zinc-500">{card.statusNote}</p>
@@ -175,7 +175,7 @@ export function ConnectDialog({
 								<a
 									href={GMAIL_CONNECT}
 									className="glass-button inline-flex rounded-md px-3 py-1.5 text-sm font-medium no-underline transition-colors">
-									{gmail.connected ? "Reconnect Gmail" : "Connect Gmail"}
+									{gmail.connected ? "Reconnect" : "Authorize Gmail"}
 								</a>
 							) : (
 								<p className="text-sm text-zinc-500">

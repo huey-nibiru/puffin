@@ -11,9 +11,11 @@ import {
 	type CSSProperties,
 	type KeyboardEvent as ReactKeyboardEvent,
 	type PointerEvent as ReactPointerEvent,
+	type ReactNode,
 } from "react";
 import { CloseIcon, MenuIcon, SearchIcon } from "../_shared/icons";
 import type { QueueView, TicketAssignee } from "../_shared/queue-types";
+import { CATEGORY_LABELS, VIEW_CATEGORIES } from "../queue/ticket-view-filters";
 import { SidebarViews, type BuiltinViewCounts } from "./sidebar-views";
 import { ThemeToggle } from "./theme-toggle";
 import { switchWorkspace } from "./switch-workspace";
@@ -41,15 +43,11 @@ const APPS_OPEN_KEY = "puffin-integration-apps-open";
 const CHANNELS_OPEN_KEY = "puffin-sales-channels-open";
 const ORDER_UPDATES_OPEN_KEY = "puffin-order-updates-open";
 
-/** Workspace icon rail. Always visible; collapsing hides the channel column. */
-const RAIL_WIDTH = 64;
-/** Dragging narrower than the labeled minimum snaps to the rail. */
-const SIDEBAR_COLLAPSED_WIDTH = RAIL_WIDTH;
 /** Narrowest width that still shows the channel list. */
-const SIDEBAR_MIN_WIDTH = RAIL_WIDTH + 180;
+const SIDEBAR_MIN_WIDTH = 200;
 /** Widest the sidebar can be dragged. */
-const SIDEBAR_MAX_WIDTH = RAIL_WIDTH + 320;
-const SIDEBAR_DEFAULT_WIDTH = RAIL_WIDTH + 208;
+const SIDEBAR_MAX_WIDTH = 360;
+const SIDEBAR_DEFAULT_WIDTH = 248;
 
 type RailSection = "home" | "integrations" | "store" | "more";
 
@@ -325,23 +323,6 @@ const BOTTOM_NAV_ITEMS: NavItem[] = [
 	},
 ];
 
-const RAIL_ITEMS: {
-	id: RailSection;
-	label: string;
-	href: string;
-	icon: (props: { className?: string }) => React.ReactNode;
-}[] = [
-	{ id: "home", label: "Home", href: "/main", icon: HomeIcon },
-	{
-		id: "integrations",
-		label: "Integrations",
-		href: "/integrations",
-		icon: PlugIcon,
-	},
-	{ id: "store", label: "Store", href: "/customers", icon: ProductsIcon },
-	{ id: "more", label: "Settings", href: "/settings", icon: SettingsIcon },
-];
-
 const STORE_VIEWS = new Set(
 	STORE_ITEMS.map((item) => item.view).filter((view): view is SidebarView =>
 		Boolean(view),
@@ -357,6 +338,8 @@ type SidebarProps = {
 	assigneeCounts?: Record<string, number>;
 	workspaces?: { id: string; name: string }[];
 	activeWorkspaceId?: string | null;
+	activeBoard?: "comments" | null;
+	account?: { name: string; role: string } | null;
 };
 
 function TicketSearchFallback({ collapsed }: { collapsed: boolean }) {
@@ -516,6 +499,8 @@ export function SidebarClient({
 	assigneeCounts = {},
 	workspaces = [],
 	activeWorkspaceId = null,
+	activeBoard = null,
+	account = null,
 }: SidebarProps) {
 	const router = useRouter();
 	const [collapsed, setCollapsed] = useState(false);
@@ -528,11 +513,16 @@ export function SidebarClient({
 	const [pendingSearchFocus, setPendingSearchFocus] = useState(false);
 	const storeActive = activeView != null && STORE_VIEWS.has(activeView);
 	const toolsActive =
-		activeView === ORDER_UPDATES_VIEW || activeView === "metrics";
+		activeView === ORDER_UPDATES_VIEW ||
+		activeView === "metrics" ||
+		activeView === "customers";
 	const [storeOpen, setStoreOpen] = useState(storeActive);
 	const [appsOpen, setAppsOpen] = useState(true);
 	const [channelsOpen, setChannelsOpen] = useState(true);
 	const [orderUpdatesOpen, setOrderUpdatesOpen] = useState(true);
+	const [deskPane, setDeskPane] = useState<"helpdesk" | "marketing">("helpdesk");
+	const [labelsOpen, setLabelsOpen] = useState(false);
+	const [reasonsOpen, setReasonsOpen] = useState(true);
 	const orderUpdatesCount = viewCounts?.orderUpdates ?? 0;
 	const toolsItems: NavItem[] = [
 		{
@@ -549,10 +539,7 @@ export function SidebarClient({
 			badge: orderUpdatesCount,
 		},
 	];
-	const renderedWidth =
-		dragWidth ??
-		(collapsed && !mobileOpen ? SIDEBAR_COLLAPSED_WIDTH : sidebarWidth);
-	const compact = !mobileOpen && renderedWidth < SIDEBAR_MIN_WIDTH;
+	const renderedWidth = dragWidth ?? sidebarWidth;
 
 	useEffect(() => {
 		const html = document.documentElement;
@@ -716,7 +703,7 @@ export function SidebarClient({
 			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
 		const next = Math.min(
 			SIDEBAR_MAX_WIDTH,
-			Math.max(SIDEBAR_COLLAPSED_WIDTH, raw),
+			Math.max(SIDEBAR_MIN_WIDTH, raw),
 		);
 		setDragWidth(next);
 	}
@@ -727,7 +714,7 @@ export function SidebarClient({
 			dragRef.current.startWidth + (event.clientX - dragRef.current.startX);
 		const next = Math.min(
 			SIDEBAR_MAX_WIDTH,
-			Math.max(SIDEBAR_COLLAPSED_WIDTH, raw),
+			Math.max(SIDEBAR_MIN_WIDTH, raw),
 		);
 		dragRef.current = null;
 		setDragging(false);
@@ -787,42 +774,7 @@ export function SidebarClient({
 				className={`glass-workspace relative flex h-full shrink-0 flex-row max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-[280px] max-lg:transition-transform max-lg:duration-200 lg:z-20 lg:w-[var(--sidebar-width)] ${
 					dragging ? "" : "lg:transition-[width] lg:duration-200"
 				} ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
-				<nav
-					aria-label="Workspaces"
-					className="slack-rail flex w-16 shrink-0 flex-col items-center gap-2 py-3">
-					<span className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/12 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
-						N
-					</span>
-					{RAIL_ITEMS.map((item) => (
-						<RailButton
-							key={item.id}
-							item={item}
-							active={section === item.id}
-							onNavigate={closeMobile}
-						/>
-					))}
-					{compact && (
-						<div className="mt-auto flex flex-col items-center gap-1">
-							<button
-								type="button"
-								title="Search tickets"
-								aria-label="Search tickets"
-								onClick={() => {
-									expandSidebar();
-									setPendingSearchFocus(true);
-								}}
-								className="flex h-9 w-9 items-center justify-center rounded-xl text-white/75 hover:bg-white/12 hover:text-white">
-								<SearchIcon className="h-4 w-4" />
-							</button>
-							<ThemeToggle collapsed />
-						</div>
-					)}
-				</nav>
-
-				<div
-					className={`slack-sidebar min-h-0 min-w-0 flex-col ${
-						compact ? "hidden" : "flex flex-1"
-					}`}>
+				<div className="slack-sidebar flex min-h-0 min-w-0 flex-1 flex-col">
 					<div className="flex h-12 items-center gap-1 px-3">
 						{workspaces.length > 1 ? (
 							<select
@@ -847,14 +799,6 @@ export function SidebarClient({
 						)}
 						<button
 							type="button"
-							onClick={toggleCollapsed}
-							aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-							title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-							className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground/60 hover:bg-white/50 hover:text-foreground dark:hover:bg-white/10 lg:flex">
-							<CollapseIcon collapsed={collapsed} className="h-4 w-4" />
-						</button>
-						<button
-							type="button"
 							onClick={closeMobile}
 							aria-label="Close menu"
 							className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-foreground/60 hover:bg-white/50 dark:hover:bg-white/10 lg:hidden">
@@ -863,8 +807,49 @@ export function SidebarClient({
 					</div>
 
 					<nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2">
-						{section === "home" && (
+						{(section === "home" ||
+							section === "integrations" ||
+							section === "store" ||
+							section === "more") && (
 							<>
+								<div
+									className="mb-2 grid grid-cols-2 rounded-lg bg-zinc-200/70 p-0.5 text-[12px] font-medium"
+									role="tablist"
+									aria-label="Desk">
+									<button
+										type="button"
+										role="tab"
+										aria-selected={deskPane === "helpdesk"}
+										onClick={() => setDeskPane("helpdesk")}
+										className={`rounded-md px-2 py-1 ${
+											deskPane === "helpdesk"
+												? "bg-white text-foreground shadow-sm"
+												: "text-zinc-500"
+										}`}>
+										Helpdesk
+									</button>
+									<button
+										type="button"
+										role="tab"
+										aria-selected={deskPane === "marketing"}
+										onClick={() => setDeskPane("marketing")}
+										className={`rounded-md px-2 py-1 ${
+											deskPane === "marketing"
+												? "bg-white text-foreground shadow-sm"
+												: "text-zinc-500"
+										}`}>
+										Marketing
+									</button>
+								</div>
+								{deskPane === "marketing" ? (
+									<Link
+										href="/integrations?app=klaviyo"
+										onClick={closeMobile}
+										className="slack-row rounded-md px-2 py-1.5 text-[14px] font-medium">
+										Klaviyo
+									</Link>
+								) : (
+									<>
 								<Suspense fallback={<TicketSearchFallback collapsed={false} />}>
 									<TicketSearch
 										collapsed={false}
@@ -874,10 +859,65 @@ export function SidebarClient({
 										onFocusHandled={() => setPendingSearchFocus(false)}
 									/>
 								</Suspense>
+								<DeskLink href="/settings" label="Getting started" onNavigate={closeMobile} />
+								<DeskLink href="/main" label="Home" onNavigate={closeMobile} />
+								<DeskLink
+									href="/main?view=open"
+									label="All conversations"
+									active={!activeBoard && !activeSavedViewId && activeView === "open"}
+									onNavigate={closeMobile}
+								/>
+								<DeskLink
+									href="/main?board=comments"
+									label="Comments"
+									active={activeBoard === "comments"}
+									onNavigate={closeMobile}
+								/>
+								<DeskLink
+									href="/main?view=spam"
+									label="Spam"
+									active={!activeSavedViewId && activeView === "spam"}
+									onNavigate={closeMobile}
+								/>
+								<SidebarFolder
+									label="Tools"
+									listId="sidebar-order-updates-list"
+									open={orderUpdatesOpen}
+									onToggle={toggleOrderUpdates}
+									items={[
+										{
+											label: "AI agent",
+											href: "/settings/guidance",
+											icon: ChartColumn,
+										},
+										{
+											label: "Customer portal",
+											href: "/portal",
+											icon: Workflow,
+										},
+										toolsItems[1]!,
+										{
+											label: "Reports",
+											href: "/metrics",
+											icon: ChartColumn,
+											view: "metrics",
+										},
+										{
+											label: "Customers",
+											href: "/customers",
+											icon: CustomersIcon,
+											view: "customers",
+										},
+									]}
+									activeView={activeView}
+									collapsed={false}
+									onNavigate={closeMobile}
+								/>
 								<SidebarViews
 									collapsed={false}
 									activeView={activeView}
 									activeSavedViewId={activeSavedViewId}
+									activeBoard={activeBoard}
 									counts={
 										viewCounts ?? {
 											open: openTicketCount,
@@ -890,89 +930,65 @@ export function SidebarClient({
 									assigneeCounts={assigneeCounts}
 									onNavigate={closeMobile}
 								/>
-								<SidebarFolder
-									label="Tools"
-									listId="sidebar-order-updates-list"
-									open={orderUpdatesOpen}
-									onToggle={toggleOrderUpdates}
-									items={toolsItems}
-									activeView={activeView}
-									collapsed={false}
+								<DeskLink
+									href="/settings/inboxes"
+									label="Inboxes"
 									onNavigate={closeMobile}
 								/>
+								<PlainFolder
+									label="Labels"
+									listId="sidebar-labels"
+									open={labelsOpen}
+									onToggle={() => setLabelsOpen((open) => !open)}
+								/>
+								<PlainFolder
+									label="Contact reasons"
+									listId="sidebar-contact-reasons"
+									open={reasonsOpen}
+									onToggle={() => setReasonsOpen((open) => !open)}>
+									{VIEW_CATEGORIES.filter((category) => category !== "any").map(
+										(category) => (
+											<DeskLink
+												key={category}
+												href={`/main?view=open&saved=${category}&category=${category}&name=${encodeURIComponent(CATEGORY_LABELS[category])}`}
+												label={CATEGORY_LABELS[category]}
+												active={activeSavedViewId === category}
+												onNavigate={closeMobile}
+												nested
+											/>
+										),
+									)}
+								</PlainFolder>
+									</>
+								)}
 							</>
 						)}
 
-						{section === "integrations" && (
-							<>
-								<SidebarFolder
-									label="Applications"
-									listId="sidebar-integration-apps"
-									open={appsOpen}
-									onToggle={toggleApps}
-									items={INTEGRATION_APP_ITEMS}
-									activeView={activeView}
-									collapsed={false}
-									showHash={false}
-									onNavigate={closeMobile}
-								/>
-								<SidebarFolder
-									label="Sales channels"
-									listId="sidebar-sales-channels"
-									open={channelsOpen}
-									onToggle={toggleChannels}
-									items={SALES_CHANNEL_ITEMS}
-									activeView={activeView}
-									collapsed={false}
-									showHash={false}
-									onNavigate={closeMobile}
-								/>
-							</>
-						)}
-
-						{section === "store" && (
-							<>
-								<SidebarFolder
-									label="Store"
-									listId="sidebar-store-list"
-									open={storeOpen}
-									onToggle={toggleStore}
-									items={STORE_ITEMS}
-									activeView={activeView}
-									collapsed={false}
-									onNavigate={closeMobile}
-								/>
-								{BOTTOM_NAV_ITEMS.filter(
-									(item) => item.view === "create-order",
-								).map((item) => (
-									<NavLink
-										key={item.label}
-										item={item}
-										activeView={activeView}
-										collapsed={false}
-										onNavigate={closeMobile}
-									/>
-								))}
-							</>
-						)}
-
-						{section === "more" &&
-							BOTTOM_NAV_ITEMS.filter(
-								(item) =>
-									item.view === "docs" ||
-									item.view === "briefing" ||
-									item.view === "settings",
-							).map((item) => (
-								<NavLink
-									key={item.label}
-									item={item}
-									activeView={activeView}
-									collapsed={false}
-									onNavigate={closeMobile}
-								/>
-							))}
 					</nav>
-					<div className="shrink-0 px-2 pb-2">
+					<div className="shrink-0 border-t border-zinc-200/80 px-3 py-2">
+						<div className="mb-2 flex items-center gap-2">
+							{account && (
+								<div className="min-w-0 flex-1">
+									<p className="truncate text-[13px] font-semibold text-foreground">
+										{account.name}
+									</p>
+									<p className="truncate text-[11px] text-zinc-500">
+										{account.role}
+									</p>
+								</div>
+							)}
+							<Link
+								href="/settings"
+								onClick={closeMobile}
+								aria-current={activeView === "settings" ? "page" : undefined}
+								className={`shrink-0 rounded-md px-2 py-1 text-[13px] font-medium ${
+									activeView === "settings"
+										? "bg-zinc-200 text-foreground"
+										: "text-zinc-600 hover:bg-zinc-100 hover:text-foreground"
+								}`}>
+								Settings
+							</Link>
+						</div>
 						<ThemeToggle />
 					</div>
 				</div>
@@ -980,7 +996,7 @@ export function SidebarClient({
 					role="separator"
 					aria-orientation="vertical"
 					aria-label="Resize sidebar"
-					aria-valuemin={SIDEBAR_COLLAPSED_WIDTH}
+					aria-valuemin={SIDEBAR_MIN_WIDTH}
 					aria-valuemax={SIDEBAR_MAX_WIDTH}
 					aria-valuenow={Math.round(renderedWidth)}
 					tabIndex={0}
@@ -1007,38 +1023,76 @@ export function SidebarClient({
 	);
 }
 
-function RailButton({
-	item,
-	active,
+function DeskLink({
+	href,
+	label,
+	active = false,
+	nested = false,
 	onNavigate,
 }: {
-	item: (typeof RAIL_ITEMS)[number];
-	active: boolean;
+	href: string;
+	label: string;
+	active?: boolean;
+	nested?: boolean;
 	onNavigate?: () => void;
 }) {
-	const Icon = item.icon;
 	return (
 		<Link
-			href={item.href}
+			href={href}
 			onClick={onNavigate}
-			title={item.label}
-			aria-label={item.label}
 			aria-current={active ? "page" : undefined}
-			className="group relative flex h-10 w-full items-center justify-center">
-			<span
-				className={`absolute left-0 h-5 w-1 rounded-r-full bg-white transition-all ${
-					active ? "opacity-100" : "h-2 opacity-0 group-hover:opacity-50"
-				}`}
-			/>
-			<span
-				className={`flex h-9 w-9 items-center justify-center text-white/80 transition-all ${
-					active
-						? "rounded-lg border border-white/20 bg-white/18 text-white"
-						: "rounded-xl border border-white/10 bg-white/8 hover:bg-white/14"
-				}`}>
-				<Icon className="h-4 w-4" />
-			</span>
+			className={`slack-row flex items-center rounded-md py-[3px] text-[14px] font-medium ${
+				nested ? "pl-6 pr-2" : "px-2"
+			} ${active ? "slack-row-active" : ""}`}>
+			<span className="min-w-0 flex-1 truncate">{label}</span>
 		</Link>
+	);
+}
+
+function PlainFolder({
+	label,
+	listId,
+	open,
+	onToggle,
+	children,
+}: {
+	label: string;
+	listId: string;
+	open: boolean;
+	onToggle: () => void;
+	children?: ReactNode;
+}) {
+	return (
+		<div className="mt-3">
+			<div className="flex items-center rounded-md slack-row">
+				<button
+					type="button"
+					onClick={onToggle}
+					aria-expanded={open}
+					aria-controls={listId}
+					className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-2 py-[5px] text-left">
+					<SectionCaret open={open} className="slack-section-label h-3 w-3" />
+					<span className="slack-section-label truncate text-[13px] font-bold">
+						{label}
+					</span>
+				</button>
+			</div>
+			<div
+				className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+					open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+				}`}>
+				<div className="overflow-hidden">
+					<div
+						id={listId}
+						role="group"
+						aria-label={label}
+						inert={open ? undefined : true}
+						className="flex flex-col gap-px py-0.5">
+						{children}
+					</div>
+				</div>
+			</div>
+		</div>
 	);
 }
 

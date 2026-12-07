@@ -16,6 +16,8 @@ import { canEditTicket, canReplyToAssignedTicket } from "../_shared/can-edit-tic
 import { formatAssigneeName } from "../_shared/format";
 import { mailThreadScope, openThreadClaim } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
+import { AssignmentChips } from "./assignment-chips";
+import { ConnectChannelBoard } from "./connect-channel-board";
 import { OpenMailList } from "./open-mail-list";
 import { MailListControls } from "./mail-list-controls";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
@@ -89,16 +91,34 @@ export async function OpenMailView({
 		? await loadCustomerPanel(thread.customerEmail, thread.customerName)
 		: null;
 	const threadOpen = Boolean(params.thread);
+	const comments = location.board === "comments";
+	const plainEmpty =
+		!comments &&
+		inbox.total === 0 &&
+		location.queueView === "open" &&
+		!location.search &&
+		!location.filter &&
+		!params.q &&
+		!params.from &&
+		!params.status &&
+		!params.fromDate &&
+		!params.toDate;
+	const showBoard = (comments || plainEmpty) && !threadOpen;
+	const slug = currentBrand()?.slug;
+	const chatHref = slug ? `/w/${slug}/support` : null;
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1">
 			<InboxListPane threadOpen={threadOpen}>
 				<div className="relative flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-2.5">
 					<MobileMenuButton />
-					<h1 className="min-w-0 truncate text-sm font-semibold text-foreground">
-						{mailTitle(location)}
+					<h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+						{showBoard ? "Conversations" : mailTitle(location)}
 					</h1>
-					<MailListControls params={params} location={location} />
+					<AssignmentChips location={location} />
+					{!showBoard && (
+						<MailListControls params={params} location={location} />
+					)}
 				</div>
 				<OpenMailList
 					params={{ ...params, page: 1 }}
@@ -106,8 +126,15 @@ export async function OpenMailView({
 					location={location}
 					assignableUsers={staff.assignableUsers}
 					currentUserId={session?.user?.id ?? null}
+					emptyChannel={showBoard}
+					chatHref={chatHref}
 				/>
 			</InboxListPane>
+			{showBoard ? (
+				<section className="hidden min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface lg:block">
+					<ConnectChannelBoard chatHref={chatHref} />
+				</section>
+			) : (
 			<OpenThreadPane
 				params={params}
 				location={location}
@@ -115,6 +142,7 @@ export async function OpenMailView({
 				threadOpen={threadOpen}
 				customer={customer}
 			/>
+			)}
 		</div>
 	);
 }
