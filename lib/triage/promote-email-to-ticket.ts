@@ -30,6 +30,7 @@ interface PromoteOptions {
 	/** Link to an existing ticket (e.g. prior damaged-order alert for same order). */
 	existingTicketId?: string | null;
 	source?: string;
+	detectedLanguage?: string | null;
 }
 
 /**
@@ -185,6 +186,7 @@ export async function promoteEmailToTicket(
 					orderMatchConfidence,
 					aiSummary: options.aiSummary ?? null,
 					aiCategoryConfidence: options.aiCategoryConfidence?.toFixed(3),
+					detectedLanguage: options.detectedLanguage ?? null,
 					openedAt: email.receivedAt,
 				})
 				.returning();

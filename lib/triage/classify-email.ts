@@ -22,6 +22,11 @@ import { createProposedAction } from "./create-proposed-action";
 import { draftReplyFromBriefing } from "./draft-from-briefing";
 import { refreshBriefingDraftForTicket } from "./refresh-briefing-draft";
 import { currentBrand } from "@/lib/workspace";
+import { detectLanguage, translateIncomingMessage } from "@/lib/ai/translation";
+import {
+	generateTicketLabels,
+	updateTicketLabels,
+} from "@/lib/ai/labels";
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
 
@@ -148,6 +153,19 @@ export async function classifyEmail(emailId: string): Promise<{
 	) {
 		await attachInboundEmailToExistingTicket(emailId);
 		await refreshBriefingDraftForTicket(existingTicket.id);
+
+		// Regenerate ticket summary with the new message
+		try {
+			const { regenerateTicketMetadata } = await import(
+				"./regenerate-on-new-message"
+			);
+			await regenerateTicketMetadata(existingTicket.id);
+		} catch (err) {
+			console.error(
+				"[classify] Failed to regenerate ticket metadata:",
+				err,
+			);
+		}
 		const [linked] = await db
 			.select()
 			.from(emails)
@@ -205,6 +223,13 @@ export async function classifyEmail(emailId: string): Promise<{
 		.orderBy(asc(emails.receivedAt));
 
 	const customer = customerIdentityForEmail(email);
+
+	// Detect language
+	const bodyForLanguage = emailBodyForTriage(email.bodyText, email.bodyHtml);
+	const detectedLanguage = bodyForLanguage
+		? await detectLanguage(bodyForLanguage)
+		: "en";
+
 	const result = await runClassifier(email, customer, candidates, threadEmails);
 
 	const confident = result.confidence >= AUTO_DECIDE_THRESHOLD;
@@ -229,6 +254,7 @@ export async function classifyEmail(emailId: string): Promise<{
 			aiClassificationConfidence: result.confidence.toFixed(3),
 			candidateOrderId: result.matchedOrderId,
 			orderMatchConfidence: result.orderMatchConfidence?.toFixed(3) ?? null,
+			detectedLanguage,
 			updatedAt: new Date(),
 		})
 		.where(eq(emails.id, emailId));
@@ -240,7 +266,23 @@ export async function classifyEmail(emailId: string): Promise<{
 				priority: result.priority,
 				aiCategoryConfidence: result.confidence,
 				aiSummary: result.reasoning,
+				detectedLanguage,
 			});
+
+			// Generate and apply auto-labels
+			try {
+				const labels = await generateTicketLabels({
+					category: result.category,
+					message: bodyForLanguage?.slice(0, 1000) ?? null,
+					customerEmail: customer.email,
+					orderId: result.matchedOrderId,
+					priority: result.priority,
+				});
+				await updateTicketLabels(ticket, labels);
+			} catch (labelErr) {
+				console.error("[labels] Failed to generate labels:", labelErr);
+			}
+
 			if (result.proposedAction) {
 				const briefingDraft = await briefingDraftForClassification({
 					action: result.proposedAction,

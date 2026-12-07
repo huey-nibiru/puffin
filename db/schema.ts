@@ -204,9 +204,12 @@ export const users = pgTable(
 		})
 			.notNull()
 			.default("0"),
-		// Denominator for aiOverrideRate. Not a public KPI.
-		actionsReviewedCount: integer("actions_reviewed_count").notNull().default(0),
-		refundsApprovedCents: integer("refunds_approved_cents").notNull().default(0),
+	// Denominator for aiOverrideRate. Not a public KPI.
+	actionsReviewedCount: integer("actions_reviewed_count").notNull().default(0),
+	refundsApprovedCents: integer("refunds_approved_cents").notNull().default(0),
+
+	// Detected language for email content
+	detectedLanguage: varchar("detected_language", { length: 10 }),
 		openClaimedCount: integer("open_claimed_count").notNull().default(0),
 		closeTargetDaily: integer("close_target_daily").notNull().default(20),
 		maxOpenTickets: integer("max_open_tickets").notNull().default(15),
@@ -392,13 +395,19 @@ export const tickets = pgTable(
 		// Internal note for the reviewing agent. Not sent to the customer.
 		remarks: text("remarks"),
 
-		// What the AI made of the issue, kept separate from the raw email body
-		// so the UI can show "AI read this as..." without re-running analysis.
-		aiSummary: text("ai_summary"),
-		aiCategoryConfidence: numeric("ai_category_confidence", {
-			precision: 4,
-			scale: 3,
-		}),
+	// What the AI made of the issue, kept separate from the raw email body
+	// so the UI can show "AI read this as..." without re-running analysis.
+	aiSummary: text("ai_summary"),
+	aiCategoryConfidence: numeric("ai_category_confidence", {
+		precision: 4,
+		scale: 3,
+	}),
+
+	// Language detected from the customer's email
+	detectedLanguage: varchar("detected_language", { length: 10 }),
+
+	// Auto-assigned labels based on ticket classification and context
+	labels: text("labels").array().notNull().default(sql`'{}'`),
 
 		// Human assigned to review/approve this ticket's proposed action.
 		assignedTo: uuid("assigned_to").references(() => users.id),
@@ -429,9 +438,10 @@ export const tickets = pgTable(
 		),
 		index("tickets_gmail_thread_id_idx").on(table.gmailThreadId),
 		index("tickets_assigned_to_idx").on(table.assignedTo),
-		index("tickets_status_assigned_to_idx").on(table.status, table.assignedTo),
-		index("tickets_status_opened_at_idx").on(table.status, table.openedAt),
-		index("tickets_status_updated_at_idx").on(table.status, table.updatedAt),
+	index("tickets_status_assigned_to_idx").on(table.status, table.assignedTo),
+	index("tickets_status_opened_at_idx").on(table.status, table.openedAt),
+	index("tickets_status_updated_at_idx").on(table.status, table.updatedAt),
+	index("tickets_labels_idx").on(sql`${table.labels}`),
 	],
 );
 
@@ -738,11 +748,15 @@ export const replies = pgTable(
 		// way emails.gmailMessageId is.
 		gmailMessageId: varchar("gmail_message_id", { length: 255 }),
 
-		fromEmail: varchar("from_email", { length: 320 }).notNull(),
-		toEmail: varchar("to_email", { length: 320 }).notNull(),
-		subject: text("subject"),
-		bodyText: text("body_text"),
-		bodyHtml: text("body_html"),
+	fromEmail: varchar("from_email", { length: 320 }).notNull(),
+	toEmail: varchar("to_email", { length: 320 }).notNull(),
+	subject: text("subject"),
+	bodyText: text("body_text"),
+	bodyHtml: text("body_html"),
+
+	// Translation: when the customer's language differs from the agent's
+	translatedBodyText: text("translated_body_text"),
+	targetLanguage: varchar("target_language", { length: 10 }),
 
 		// Briefing version this draft was written from. Null for classifier
 		// drafts and for template replies.
