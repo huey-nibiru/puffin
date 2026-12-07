@@ -1,5 +1,9 @@
 import { unscopedQuery } from "@/db";
-import { currentWorkspaceId } from "@/lib/workspace";
+import {
+	bindRequestWorkspace,
+	currentWorkspaceId,
+	workspaceIdForQuery,
+} from "@/lib/workspace";
 
 const SHOPIFY_API_VERSION = "2026-07";
 
@@ -110,7 +114,11 @@ export async function shopifyGraphQL<T = unknown>(
 }
 
 async function tokenRow(): Promise<TokenRow> {
-	const workspaceId = currentWorkspaceId();
+	let workspaceId = currentWorkspaceId();
+	if (!workspaceId) {
+		workspaceId = await workspaceIdForQuery();
+		if (workspaceId) await bindRequestWorkspace(workspaceId);
+	}
 	if (!workspaceId) throw new Error("No workspace is active for Shopify");
 	const rows = await unscopedQuery<TokenRow>(
 		`SELECT id, shopify_shop_domain, shopify_access_token, shopify_refresh_token, shopify_token_expires_at

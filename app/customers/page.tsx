@@ -1,9 +1,14 @@
+import Link from "next/link";
 import { auth } from "@/lib/auth";
 import {
 	listCustomers,
 	type CustomerListDirection,
 	type CustomerListSort,
 } from "@/lib/shopify/customers";
+import {
+	bindRequestWorkspace,
+	currentBrand,
+} from "@/lib/workspace";
 import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
 import { CustomerSearch } from "./customer-search";
 import { CustomersTable } from "./customers-table";
@@ -39,20 +44,35 @@ export default async function CustomersPage({
 	const direction: CustomerListDirection =
 		params.dir === "asc" ? "asc" : "desc";
 
+	let shopDomain: string | null = currentBrand()?.shopifyShopDomain ?? null;
+	if (!shopDomain && session.activeWorkspaceId) {
+		try {
+			shopDomain =
+				(await bindRequestWorkspace(session.activeWorkspaceId))
+					.shopifyShopDomain ?? null;
+		} catch (err) {
+			if (!(err instanceof Error) || err.message !== "Workspace not found") {
+				throw err;
+			}
+		}
+	}
+
 	let page;
 	let error: string | null = null;
-	try {
-		page = await listCustomers({
-			search,
-			sort,
-			direction,
-			after: params.after,
-			before: params.before,
-		});
-	} catch (err) {
-		console.error("[CustomersPage] Shopify customer list failed:", err);
-		error = "Shopify customers could not be loaded.";
-		page = null;
+	if (shopDomain) {
+		try {
+			page = await listCustomers({
+				search,
+				sort,
+				direction,
+				after: params.after,
+				before: params.before,
+			});
+		} catch (err) {
+			console.error("[CustomersPage] Shopify customer list failed:", err);
+			error = "Shopify customers could not be loaded.";
+			page = null;
+		}
 	}
 
 	return (
@@ -72,7 +92,9 @@ export default async function CustomersPage({
 									? search
 										? `Results for “${search}”`
 										: `${page.totalCount.toLocaleString()} in the store`
-									: "Shopify customer list"}
+									: shopDomain
+										? "Shopify customer list"
+										: "No Shopify store connected"}
 							</p>
 						</div>
 					</div>
@@ -83,7 +105,18 @@ export default async function CustomersPage({
 					/>
 				</div>
 
-				{error || !page ? (
+				{!shopDomain ? (
+					<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+						<p className="text-sm text-zinc-500">
+							Customers come from the Shopify store connected to this desk.
+						</p>
+						<Link
+							href="/settings/store"
+							className="text-sm font-medium text-foreground underline underline-offset-2">
+							Connect this store
+						</Link>
+					</div>
+				) : error || !page ? (
 					<div className="flex flex-1 items-center justify-center px-6 text-sm text-zinc-500">
 						{error ?? "Shopify customers could not be loaded."}
 					</div>
