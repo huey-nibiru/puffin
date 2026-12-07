@@ -22,17 +22,17 @@ function documentFor(body: string, loadImages: boolean): string {
   body {
     margin: 0;
     font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    color: #18181b;
+    color: #171513;
     word-wrap: break-word;
     overflow-wrap: anywhere;
   }
   img { max-width: 100%; height: auto; }
-  a { color: #4f6bed; }
+  a { color: #f15a22; }
   blockquote {
     margin: 0.5em 0;
     padding-left: 0.75em;
-    border-left: 2px solid #e4e4e7;
-    color: #52525b;
+    border-left: 2px solid #e4ddd2;
+    color: #4e6272;
   }
   pre { white-space: pre-wrap; }
 </style>

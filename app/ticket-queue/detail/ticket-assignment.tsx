@@ -99,7 +99,7 @@ export function TicketAssignment({
 					"inline-flex max-w-[160px] items-center gap-1.5 rounded-[5px] border py-0.5 pl-0.5 pr-1.5 text-[12px] font-medium sm:max-w-[220px]",
 					assignedTo
 						? "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100"
-						: "border-[#d7dbff] bg-accent-soft text-accent hover:border-accent/40",
+						: "border-accent/30 bg-accent-soft text-accent hover:border-accent/40",
 					"disabled:cursor-not-allowed disabled:opacity-60",
 				)}>
 				<AssigneeAvatar name={assignedTo ? label : null} />

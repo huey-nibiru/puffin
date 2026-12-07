@@ -36,7 +36,7 @@ function MessageCard({
 			<span
 				aria-hidden
 				className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white ${
-					support ? "bg-[#3f0e40]" : "bg-accent"
+					support ? "bg-[#171513]" : "bg-accent"
 				}`}>
 				{senderInitial(message)}
 			</span>

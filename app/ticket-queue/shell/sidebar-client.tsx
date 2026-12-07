@@ -1008,15 +1008,9 @@ export function SidebarClient({
 					onKeyDown={handleResizeKeyDown}
 					title="Drag to resize"
 					className={`group absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-ew-resize touch-none lg:block ${
-						dragging ? "bg-zinc-300/80" : "hover:bg-zinc-300/70"
+						dragging ? "bg-accent/45" : "bg-accent/25"
 					}`}>
-					<span
-						className={`pointer-events-none absolute left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
-							dragging
-								? "bg-zinc-500"
-								: "bg-transparent group-hover:bg-zinc-400"
-						}`}
-					/>
+					<span className="pointer-events-none absolute left-1/2 top-1/2 h-8 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/70" />
 				</div>
 			</aside>
 		</>

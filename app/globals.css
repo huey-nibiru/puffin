@@ -3,40 +3,73 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f7f8fa;
-  --foreground: #18181b;
-  --canvas: #f7f8fa;
-  --surface: #ffffff;
-  --surface-muted: #f5f6f8;
-  --selected: #f0edff;
-  --accent: #4f6bed;
-  --accent-hover: #3e58d9;
-  --accent-soft: #eef0ff;
-  --accent-rail: #6b7cff;
+  --background: #f4f1ea;
+  --foreground: #171513;
+  --canvas: #f4f1ea;
+  --surface: #fffcf8;
+  --surface-muted: #f7f4ee;
+  --selected: #fde8df;
+  --accent: #f15a22;
+  --accent-hover: #d84315;
+  --accent-soft: #fde8df;
+  --accent-rail: #f0c14a;
   --sidebar-icon-bar: 48px;
+  --color-zinc-50: #fffcf8;
+  --color-zinc-100: #f4f1ea;
+  --color-zinc-200: #e4ddd2;
+  --color-zinc-300: #d2c9bb;
+  --color-zinc-400: #7d92a3;
+  --color-zinc-500: #6a8090;
+  --color-zinc-600: #4e6272;
+  --color-zinc-700: #3a4a58;
+  --color-zinc-800: #241f1c;
+  --color-zinc-900: #171513;
+  --color-zinc-950: #100e0c;
+  --color-violet-50: #e7eef2;
+  --color-violet-100: #d5e0e7;
+  --color-violet-200: #c5d3dc;
+  --color-violet-300: #7d92a3;
+  --color-violet-400: #6b8294;
+  --color-violet-500: #4e6272;
+  --color-violet-600: #3e5160;
+  --color-violet-700: #2c3c48;
+  --color-violet-800: #1e2a33;
+  --color-violet-900: #171513;
   color-scheme: light;
 }
 
 .dark {
-  --background: #101114;
-  --foreground: #f4f4f5;
-  --canvas: #101114;
-  --surface: #18181b;
-  --surface-muted: #141417;
-  --selected: #221f3a;
-  --accent: #6b7cff;
-  --accent-hover: #8b97ff;
-  --accent-soft: #1c2038;
-  --accent-rail: #8b97ff;
-  --color-zinc-50: #1c1c1f;
-  --color-zinc-100: #27272a;
-  --color-zinc-200: #3f3f46;
-  --color-zinc-300: #52525b;
-  --color-zinc-600: #a1a1aa;
-  --color-zinc-700: #d4d4d8;
-  --color-violet-50: #1c1830;
-  --color-violet-100: #2a2442;
-  --color-violet-200: #3d3460;
+  --background: #171513;
+  --foreground: #f4f1ea;
+  --canvas: #171513;
+  --surface: #221e1b;
+  --surface-muted: #1c1a17;
+  --selected: #3a241c;
+  --accent: #f15a22;
+  --accent-hover: #ff7a45;
+  --accent-soft: #3a241c;
+  --accent-rail: #f0c14a;
+  --color-zinc-50: #241f1c;
+  --color-zinc-100: #2c2723;
+  --color-zinc-200: #3f3832;
+  --color-zinc-300: #5c534a;
+  --color-zinc-400: #7d92a3;
+  --color-zinc-500: #a8b4be;
+  --color-zinc-600: #c9c2b6;
+  --color-zinc-700: #e7e0d4;
+  --color-zinc-800: #f4f1ea;
+  --color-zinc-900: #fffcf8;
+  --color-zinc-950: #ffffff;
+  --color-violet-50: #2a2622;
+  --color-violet-100: #322e29;
+  --color-violet-200: #453f38;
+  --color-violet-300: #7d92a3;
+  --color-violet-400: #a8b8c4;
+  --color-violet-500: #c5d3dc;
+  --color-violet-600: #e7eef2;
+  --color-violet-700: #f4f1ea;
+  --color-violet-800: #fffcf8;
+  --color-violet-900: #ffffff;
   color-scheme: dark;
 }
 
@@ -52,8 +85,8 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-rail: var(--accent-rail);
   --color-brand-background: var(--surface);
-  --color-brand-border: #d7dbff;
-  --shadow-brand-500: 0 10px 28px rgb(24 24 27 / 0.12), 0 2px 8px rgb(79 107 237 / 0.16);
+  --color-brand-border: #e4ddd2;
+  --shadow-brand-500: 0 10px 28px rgb(23 21 19 / 0.12), 0 2px 8px rgb(241 90 34 / 0.16);
   --shadow-brand-bevel-100: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(24 24 27 / 0.06);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -67,29 +100,17 @@ body {
 
 /* Frosted workspace sidebar. The wash sits behind the blurred panes. */
 .glass-workspace {
-  background-image:
-    linear-gradient(180deg, rgba(108, 96, 168, 0.9), rgba(16, 14, 26, 0.94) 46%, rgba(72, 52, 118, 0.9)),
-    radial-gradient(130% 70% at 0% 0%, rgba(139, 151, 255, 0.42), transparent 52%),
-    radial-gradient(90% 80% at 80% 100%, rgba(196, 181, 253, 0.38), transparent 48%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(247, 248, 250, 0.2));
-  background-size: 64px 100%, auto, auto, auto;
-  background-repeat: no-repeat;
+  background: #f4f1ea;
 }
 
 .dark .glass-workspace {
-  background-image:
-    linear-gradient(180deg, rgba(72, 62, 120, 0.85), rgba(8, 8, 14, 0.94) 48%, rgba(48, 32, 82, 0.88)),
-    radial-gradient(130% 70% at 0% 0%, rgba(79, 107, 237, 0.32), transparent 54%),
-    radial-gradient(90% 80% at 90% 100%, rgba(88, 28, 135, 0.28), transparent 50%),
-    #101114;
-  background-size: 64px 100%, auto, auto, auto;
-  background-repeat: no-repeat;
+  background: #171513;
 }
 
 .slack-sidebar {
-  background: #f4f4f5;
-  color: #1c1c21;
-  border-right: 1px solid #e4e4e7;
+  background: #f4f1ea;
+  color: #171513;
+  border-right: 1px solid rgb(23 21 19 / 0.08);
 }
 
 .slack-rail {
@@ -104,10 +125,10 @@ body {
 }
 
 .dark .slack-sidebar {
-  background: rgba(20, 20, 24, 0.48);
-  color: rgba(255, 255, 255, 0.9);
-  border-right-color: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: #171513;
+  color: #f4f1ea;
+  border-right-color: rgb(255 252 248 / 0.08);
+  box-shadow: none;
 }
 
 .dark .slack-rail {
@@ -120,15 +141,15 @@ body {
 }
 
 .slack-row:hover {
-  background: rgba(255, 255, 255, 0.48);
-  color: #18181b;
+  background: #fffcf8;
+  color: #171513;
 }
 
 .slack-row-active,
 .slack-row-active:hover {
-  background: rgba(79, 107, 237, 0.16);
-  color: #3146c4;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  background: rgb(241 90 34 / 0.12);
+  color: #d84315;
+  box-shadow: none;
 }
 
 .slack-section-label {
@@ -157,27 +178,17 @@ body {
 }
 
 .glass-avatar {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.34),
-    rgba(67, 78, 196, 0.72) 42%,
-    rgba(52, 32, 112, 0.86)
-  );
+  background: linear-gradient(160deg, #f0c14a, #f15a22 58%, #d84315);
   color: #fff;
-  backdrop-filter: blur(14px) saturate(1.65);
-  -webkit-backdrop-filter: blur(14px) saturate(1.65);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 1px 2px rgba(49, 46, 129, 0.2);
-  text-shadow: 0 1px 1px rgba(30, 27, 75, 0.28);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
 }
 
 .slack-sidebar input[type="search"] {
-  background: rgba(255, 255, 255, 0.5);
-  border-color: rgba(255, 255, 255, 0.65);
-  color: #18181b;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  background: #fffcf8;
+  border-color: rgb(23 21 19 / 0.1);
+  color: #171513;
+  box-shadow: none;
 }
 
 .slack-sidebar input[type="search"]::placeholder {
@@ -200,9 +211,9 @@ body {
 
 .dark .slack-row-active,
 .dark .slack-row-active:hover {
-  background: rgba(107, 124, 255, 0.28);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: rgb(241 90 34 / 0.2);
+  color: #f0c14a;
+  box-shadow: none;
 }
 
 .dark .slack-section-label {
@@ -231,58 +242,29 @@ body {
 }
 
 .glass-button {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.42),
-    rgba(67, 78, 196, 0.72) 42%,
-    rgba(52, 32, 112, 0.86)
-  );
+  background: #f15a22;
   color: #fff;
-  backdrop-filter: blur(14px) saturate(1.65);
-  -webkit-backdrop-filter: blur(14px) saturate(1.65);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 1px 2px rgba(49, 46, 129, 0.2);
-  text-shadow: 0 1px 1px rgba(30, 27, 75, 0.28);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
 }
 
 .glass-button:hover {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.55),
-    rgba(79, 90, 214, 0.8) 42%,
-    rgba(52, 32, 112, 0.92)
-  );
+  background: #d84315;
 }
 
 .glass-button[aria-pressed="true"] {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 0 0 2px rgba(79, 107, 237, 0.35);
+  box-shadow: 0 0 0 2px rgb(241 90 34 / 0.35);
 }
 
 .dark .glass-avatar,
 .dark .glass-button {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.16),
-    rgba(72, 64, 168, 0.48) 42%,
-    rgba(28, 18, 52, 0.82)
-  );
-  border-color: rgba(255, 255, 255, 0.24);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 1px 2px rgba(0, 0, 0, 0.28);
+  background: #f15a22;
+  border-color: rgb(255 252 248 / 0.2);
+  box-shadow: none;
 }
 
 .dark .glass-button:hover {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.24),
-    rgba(88, 78, 188, 0.58) 42%,
-    rgba(28, 18, 52, 0.88)
-  );
+  background: #ff7a45;
 }
 
 .dark .slack-sidebar input[type="search"] {
