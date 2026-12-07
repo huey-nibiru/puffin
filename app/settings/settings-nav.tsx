@@ -24,11 +24,19 @@ const GROUPS = [
 		label: "Conversation",
 		items: [
 			{ href: "/settings/reasons", label: "Contact reasons", admin: false },
+			{ href: "/settings/macros", label: "Macros", admin: false },
 		],
 	},
 	{
 		label: "Guidance",
 		items: [{ href: "/settings/guidance", label: "Playbook", admin: false }],
+	},
+	{
+		label: "Automation",
+		items: [
+			{ href: "/settings/automations", label: "Automation rules", admin: true },
+			{ href: "/settings/assignment-rules", label: "Assignment rules", admin: true },
+		],
 	},
 ];
 

@@ -943,6 +943,159 @@ export const auditLogRelations = relations(auditLog, ({ one }) => ({
 }));
 
 /* -------------------------------------------------------------------------- */
+/*  MACROS  (saved reply templates with variables)                            */
+/* -------------------------------------------------------------------------- */
+
+export const macros = pgTable(
+	"macros",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+
+		name: varchar("name", { length: 255 }).notNull(),
+		body: text("body").notNull(),
+		tags: text("tags").array().notNull().default(sql`'{}'`),
+
+		// Optional action to stage when this macro is applied
+		stagedActionType: actionTypeEnum("staged_action_type"),
+		stagedActionPayload: jsonb("staged_action_payload"),
+
+		createdBy: uuid("created_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [index("macros_workspace_id_idx").on(table.workspaceId)],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  AUTOMATION RULES  (rules engine for helpdesk automations)                 */
+/* -------------------------------------------------------------------------- */
+
+export const ruleConditionTypeEnum = pgEnum("rule_condition_type", [
+	"message_contains",
+	"message_matches_regex",
+	"label_is",
+	"label_is_not",
+	"channel_is",
+	"customer_email_is",
+	"customer_email_contains",
+	"customer_email_matches_regex",
+	"priority_is",
+	"status_is",
+	"assigned_to",
+	"order_total_greater_than",
+	"order_total_less_than",
+]);
+
+export const ruleActionTypeEnum = pgEnum("rule_action_type", [
+	"add_label",
+	"remove_label",
+	"set_priority",
+	"set_status",
+	"assign_to",
+	"escalate_to_human",
+	"send_notification",
+]);
+
+export const automationRules = pgTable(
+	"automation_rules",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+
+		name: varchar("name", { length: 255 }).notNull(),
+		description: text("description"),
+		enabled: boolean("enabled").notNull().default(true),
+
+		// When to trigger: "ticket_created", "ticket_updated", "message_received"
+		triggerEvent: varchar("trigger_event", { length: 64 }).notNull(),
+
+		// Match ALL or ANY conditions
+		conditionMode: varchar("condition_mode", { length: 16 })
+			.notNull()
+			.default("all"),
+
+		// Array of condition objects: { type, value, operator }
+		conditions: jsonb("conditions").notNull().default(sql`'[]'`),
+
+		// Array of action objects: { type, value }
+		actions: jsonb("actions").notNull().default(sql`'[]'`),
+
+		// Execution order (lower = earlier)
+		priority: integer("priority").notNull().default(100),
+
+		createdBy: uuid("created_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("automation_rules_workspace_enabled_idx").on(
+			table.workspaceId,
+			table.enabled,
+		),
+		index("automation_rules_trigger_event_idx").on(table.triggerEvent),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  ASSIGNMENT RULES  (auto-assign logic)                                     */
+/* -------------------------------------------------------------------------- */
+
+export const assignmentRules = pgTable(
+	"assignment_rules",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+
+		name: varchar("name", { length: 255 }).notNull(),
+		enabled: boolean("enabled").notNull().default(true),
+
+		// Assignment strategy: "round_robin", "least_busy", "label_based", "manual_only"
+		strategy: varchar("strategy", { length: 64 }).notNull(),
+
+		// For label-based: { label: userId } mapping
+		// For round robin: list of user IDs to rotate through
+		config: jsonb("config").notNull().default(sql`'{}'`),
+
+		// Execution order (lower = earlier)
+		priority: integer("priority").notNull().default(100),
+
+		// Track last assigned user for round-robin
+		lastAssignedTo: uuid("last_assigned_to").references(() => users.id, {
+			onDelete: "set null",
+		}),
+
+		createdBy: uuid("created_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("assignment_rules_workspace_enabled_idx").on(
+			table.workspaceId,
+			table.enabled,
+		),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
 /*  INFERRED TYPES                                                            */
 /* -------------------------------------------------------------------------- */
 
@@ -972,3 +1125,12 @@ export type NewReply = typeof replies.$inferInsert;
 
 export type AuditLog = typeof auditLog.$inferSelect;
 export type NewAuditLog = typeof auditLog.$inferInsert;
+
+export type Macro = typeof macros.$inferSelect;
+export type NewMacro = typeof macros.$inferInsert;
+
+export type AutomationRule = typeof automationRules.$inferSelect;
+export type NewAutomationRule = typeof automationRules.$inferInsert;
+
+export type AssignmentRule = typeof assignmentRules.$inferSelect;
+export type NewAssignmentRule = typeof assignmentRules.$inferInsert;

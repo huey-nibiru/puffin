@@ -225,6 +225,27 @@ export async function promoteEmailToTicket(
 	});
 
 	await markGmailMessageRead(promoted.gmailMessageId, promoted.gmailThreadId);
+
+	// Apply automation rules after ticket creation
+	const { applyAutomationRules } = await import("@/lib/automation-rules");
+	const { autoAssignTicket } = await import("@/lib/auto-assign");
+
+	// Run automation rules (async, don't block promotion)
+	applyAutomationRules(
+		promoted.ticket.id,
+		"ticket_created",
+		undefined,
+	).catch((error) => {
+		console.error("[Automation] Failed to apply rules:", error);
+	});
+
+	// Auto-assign if no assignment exists
+	if (!promoted.ticket.assignedTo) {
+		autoAssignTicket(promoted.ticket.id).catch((error) => {
+			console.error("[Auto-assign] Failed:", error);
+		});
+	}
+
 	return promoted.ticket;
 }
 
