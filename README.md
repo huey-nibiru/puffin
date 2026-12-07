@@ -48,6 +48,38 @@ Slack hands a ticket to the team. Recharge covers stores that sell subscriptions
 
 Next.js, Postgres, and Drizzle. Agents sign in with Google. The inbox is Gmail. The shop is Shopify.
 
+## Configuration
+
+Copy `.env.example` to `.env` and configure:
+
+### Required Settings
+
+- `DATABASE_URL` - PostgreSQL connection string
+- `ANTHROPIC_API_KEY` - Claude API key for AI features
+- `SHOPIFY_SHOP_DOMAIN` - Your Shopify store domain
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` - Gmail OAuth credentials
+- `NEXTAUTH_SECRET` - Secret for NextAuth.js sessions
+
+### AI Features (Phase 1)
+
+The app uses Claude AI to power:
+
+1. **Auto-drafted replies** - Every ticket gets a proposed response based on customer context and store playbook
+2. **Ticket summaries** - AI-generated summaries regenerate when new messages arrive
+3. **Auto-labels** - Tickets are tagged with contextual labels (e.g., "where-is-my-order", "vip-customer")
+4. **Translation** - Automatic language detection and bidirectional translation
+
+Configure labels with `TICKET_LABELS` (comma-separated):
+```bash
+TICKET_LABELS=where-is-my-order,damaged-item,late-delivery,refund-request,urgent,vip-customer
+```
+
+If not set, uses built-in defaults covering order status, product issues, returns, and customer priority.
+
+### Testing Mode
+
+Set `LLM_PROVIDER=fake` to use deterministic test responses instead of calling Claude API.
+
 ## Develop
 
 The Next.js app is the repository root.
