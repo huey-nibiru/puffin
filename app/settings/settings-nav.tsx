@@ -18,7 +18,10 @@ const GROUPS = [
 	},
 	{
 		label: "Channels",
-		items: [{ href: "/settings/inboxes", label: "Inboxes", admin: false }],
+		items: [
+			{ href: "/settings/inboxes", label: "Inboxes", admin: false },
+			{ href: "/settings/channels", label: "Channels", admin: true },
+		],
 	},
 	{
 		label: "Conversation",

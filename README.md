@@ -113,6 +113,36 @@ APPROVAL_ALLOW_CUSTOMER_HANDOFF=true
 
 See [docs/PHASE2.md](docs/PHASE2.md) for complete Phase 2 documentation.
 
+### Multi-Channel Support (Phase 4)
+
+Phase 4 adds Live Chat, WhatsApp, Instagram, and Facebook channels to the unified inbox:
+
+**New Channels:**
+- Live Chat widget (embeddable on storefronts)
+- WhatsApp Business (Twilio or Cloud API)
+- Instagram Direct messages
+- Facebook Messenger
+
+Configure channels at **Settings → Channels**. All channels share the same AI features, Shopify actions, and automations. Replies automatically route back through the correct channel.
+
+```bash
+# Use fake providers for testing (no real credentials needed)
+USE_FAKE_CHANNELS=true
+
+# WhatsApp via Twilio
+TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_AUTH_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_WHATSAPP_NUMBER=+14155238886
+
+# Instagram / Facebook
+INSTAGRAM_PAGE_ID=123456789012345
+INSTAGRAM_PAGE_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxxxxxxx
+FACEBOOK_PAGE_ID=123456789012345
+FACEBOOK_PAGE_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxxxxxxx
+```
+
+See [docs/PHASE4.md](docs/PHASE4.md) for complete Phase 4 documentation.
+
 ### Testing Mode
 
 Set `LLM_PROVIDER=fake` to use deterministic test responses instead of calling Claude API.

@@ -20,6 +20,15 @@ import type { BriefingItem } from "@/lib/briefing/types";
 /*  ENUMS                                                                      */
 /* -------------------------------------------------------------------------- */
 
+// Communication channels that tickets can originate from
+export const channelTypeEnum = pgEnum("channel_type", [
+	"email",
+	"livechat",
+	"whatsapp",
+	"instagram",
+	"facebook",
+]);
+
 // Who's allowed to sign in and what they can do once they're in.
 // "admin" can invite/approve other users. "agent" can only approve/reject
 // AI-proposed actions on tickets.
@@ -315,6 +324,41 @@ export const slackInstallations = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*  CHANNEL_CONFIGS  (channel connection settings)                            */
+/* -------------------------------------------------------------------------- */
+
+export const channelConfigs = pgTable(
+	"channel_configs",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		channel: channelTypeEnum("channel").notNull(),
+		enabled: boolean("enabled").notNull().default(false),
+		// Channel-specific configuration as JSON
+		// WhatsApp: { provider, accountSid, phoneNumber, webhookToken }
+		// Instagram: { pageId, pageAccessToken }
+		// Facebook: { pageId, pageAccessToken }
+		// LiveChat: { widgetToken, allowedDomains }
+		config: jsonb("config").notNull().default({}),
+		createdBy: uuid("created_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("channel_configs_workspace_channel_idx").on(
+			table.workspaceId,
+			table.channel,
+		),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
 /*  INTEGRATION_ENV  (admin-managed tokens; override process.env)            */
 /* -------------------------------------------------------------------------- */
 
@@ -371,10 +415,18 @@ export const tickets = pgTable(
 		id: uuid("id").defaultRandom().primaryKey(),
 		workspaceId: tenantWorkspaceId(),
 
+		// Which channel this ticket originated from
+		channel: channelTypeEnum("channel").notNull().default("email"),
+
 		// Convenience pointer to the Gmail thread this ticket originated from.
 		// Not a dedup key — that lives on emails.gmailMessageId — but lets you
 		// jump straight to "everything in this thread" without a join.
-		gmailThreadId: varchar("gmail_thread_id", { length: 255 }).notNull(),
+		// Null for non-email channels.
+		gmailThreadId: varchar("gmail_thread_id", { length: 255 }),
+
+		// External thread/conversation ID for non-email channels
+		// (e.g., WhatsApp conversation ID, Instagram thread ID)
+		externalThreadId: varchar("external_thread_id", { length: 255 }),
 
 		customerEmail: varchar("customer_email", { length: 320 }).notNull(),
 		customerName: varchar("customer_name", { length: 255 }),
@@ -446,10 +498,87 @@ export const tickets = pgTable(
 		),
 		index("tickets_gmail_thread_id_idx").on(table.gmailThreadId),
 		index("tickets_assigned_to_idx").on(table.assignedTo),
-	index("tickets_status_assigned_to_idx").on(table.status, table.assignedTo),
-	index("tickets_status_opened_at_idx").on(table.status, table.openedAt),
-	index("tickets_status_updated_at_idx").on(table.status, table.updatedAt),
-	index("tickets_labels_idx").on(sql`${table.labels}`),
+		index("tickets_status_assigned_to_idx").on(table.status, table.assignedTo),
+		index("tickets_status_opened_at_idx").on(table.status, table.openedAt),
+		index("tickets_status_updated_at_idx").on(table.status, table.updatedAt),
+		index("tickets_labels_idx").on(sql`${table.labels}`),
+		index("tickets_channel_idx").on(table.channel),
+		index("tickets_external_thread_id_idx").on(table.externalThreadId),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  MESSAGES  (unified inbound messages from all channels)                    */
+/* -------------------------------------------------------------------------- */
+
+export const messages = pgTable(
+	"messages",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+
+		channel: channelTypeEnum("channel").notNull(),
+		
+		// Channel-specific external ID for deduplication
+		externalId: varchar("external_id", { length: 255 }).notNull(),
+		externalThreadId: varchar("external_thread_id", { length: 255 }).notNull(),
+
+		fromIdentifier: varchar("from_identifier", { length: 320 }).notNull(),
+		fromName: varchar("from_name", { length: 255 }),
+		toIdentifier: varchar("to_identifier", { length: 320 }),
+		
+		bodyText: text("body_text"),
+		bodyHtml: text("body_html"),
+		
+		// Channel-specific metadata (e.g., WhatsApp message type, Instagram story reply)
+		metadata: jsonb("metadata"),
+
+		receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+
+		// Same triage flow as emails
+		classificationStatus: emailClassificationStatusEnum("classification_status")
+			.notNull()
+			.default("unclassified"),
+		ignoreReason: emailIgnoreReasonEnum("ignore_reason"),
+		queueStatus: ticketStatusEnum("queue_status"),
+
+		aiClassificationReasoning: text("ai_classification_reasoning"),
+		aiClassificationConfidence: numeric("ai_classification_confidence", {
+			precision: 4,
+			scale: 3,
+		}),
+
+		detectedLanguage: varchar("detected_language", { length: 10 }),
+
+		candidateOrderId: varchar("candidate_order_id", { length: 64 }),
+		orderMatchConfidence: numeric("order_match_confidence", {
+			precision: 4,
+			scale: 3,
+		}),
+
+		ticketId: uuid("ticket_id").references(() => tickets.id, {
+			onDelete: "set null",
+		}),
+
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("messages_channel_external_id_idx").on(
+			table.channel,
+			table.externalId,
+		),
+		index("messages_workspace_classification_idx").on(
+			table.workspaceId,
+			table.classificationStatus,
+		),
+		index("messages_external_thread_id_idx").on(table.externalThreadId),
+		index("messages_ticket_id_idx").on(table.ticketId),
+		index("messages_channel_idx").on(table.channel),
 	],
 );
 
@@ -746,7 +875,13 @@ export const replies = pgTable(
 			onDelete: "cascade",
 		}),
 
+		// Which channel this reply should be sent on
+		channel: channelTypeEnum("channel").notNull().default("email"),
+
 		gmailThreadId: varchar("gmail_thread_id", { length: 255 }),
+		
+		// External thread ID for non-email channels
+		externalThreadId: varchar("external_thread_id", { length: 255 }),
 
 		// Set when this reply was generated as a consequence of an approved
 		// action (e.g. the "your refund has been issued" email). Null for
@@ -1137,3 +1272,9 @@ export type NewAutomationRule = typeof automationRules.$inferInsert;
 
 export type AssignmentRule = typeof assignmentRules.$inferSelect;
 export type NewAssignmentRule = typeof assignmentRules.$inferInsert;
+
+export type ChannelConfig = typeof channelConfigs.$inferSelect;
+export type NewChannelConfig = typeof channelConfigs.$inferInsert;
+
+export type Message = typeof messages.$inferSelect;
+export type NewMessage = typeof messages.$inferInsert;
