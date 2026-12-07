@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
 import { orderUpdates } from "@/db/schema";
-import { shopifyAdminOrderUrl } from "@/app/ticket-queue/_shared/shopify-order";
+import { shopifyAdminOrderUrl } from "@/app/ticket-queue/_shared/shopify-admin-url";
 import { formatTicketNumber } from "@/lib/workspace";
 import {
 	DEFAULT_WORKFLOW_LIST_QUERY,

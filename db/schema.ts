@@ -25,7 +25,7 @@ import type { BriefingItem } from "@/lib/briefing/types";
 // AI-proposed actions on tickets.
 export const userRoleEnum = pgEnum("user_role", ["admin", "agent"]);
 
-// Lifecycle of an invited login. Only "active" users can complete Google SSO.
+// Lifecycle of an invited login. Invited and active people can sign in.
 export const userStatusEnum = pgEnum("user_status", [
 	"invited",
 	"active",
@@ -174,9 +174,11 @@ export const users = pgTable(
 		email: varchar("email", { length: 320 }).notNull(),
 		name: varchar("name", { length: 255 }),
 
-		// Populated once they've actually completed Google SSO.
+		// Set when they sign in with Google. Null for password-only accounts.
 		googleId: varchar("google_id", { length: 255 }),
 		avatarUrl: text("avatar_url"),
+		// scrypt hash. Null until an admin or the person sets a password.
+		passwordHash: text("password_hash"),
 
 		role: userRoleEnum("role").notNull().default("agent"),
 		status: userStatusEnum("status").notNull().default("invited"),

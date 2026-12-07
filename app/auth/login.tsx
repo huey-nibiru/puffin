@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 
 function GoogleMark() {
@@ -57,36 +57,122 @@ function Spinner() {
 	);
 }
 
+const fieldClass =
+	"h-12 w-full rounded-full border border-[#171513]/15 bg-white px-4 text-sm text-[#171513] outline-none placeholder:text-[#171513]/40 focus:border-[#F15A22]";
+
 export default function Login({
 	callbackUrl = "/main/",
 }: {
 	callbackUrl?: string;
 }) {
-	const [pending, startTransition] = useTransition();
+	const [pendingGoogle, startGoogle] = useTransition();
+	const [pendingPassword, setPendingPassword] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 
-	const handleSignIn = () => {
-		startTransition(async () => {
+	const handleGoogle = () => {
+		setError(null);
+		startGoogle(async () => {
 			await signIn("google", { callbackUrl });
 		});
 	};
 
+	async function handlePassword(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setError(null);
+		setPendingPassword(true);
+		const form = new FormData(event.currentTarget);
+		const result = await signIn("credentials", {
+			email: String(form.get("email") ?? ""),
+			password: String(form.get("password") ?? ""),
+			redirect: false,
+			callbackUrl,
+		});
+		setPendingPassword(false);
+		if (result?.error) {
+			setError(
+				result.code === "password_not_set"
+					? "This email has no password yet. Continue with Google, or ask an admin to set one."
+					: "That email and password don't match an invited account.",
+			);
+			return;
+		}
+		if (result?.url) {
+			window.location.assign(result.url);
+			return;
+		}
+		window.location.assign(callbackUrl);
+	}
+
+	const pending = pendingGoogle || pendingPassword;
+
 	return (
-		<button
-			type="button"
-			onClick={handleSignIn}
-			disabled={pending}
-			className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#171513]/15 bg-white px-5 text-sm font-semibold text-[#171513] transition-colors hover:border-[#F15A22] disabled:cursor-default disabled:opacity-70">
-			{pending ? (
-				<>
-					<Spinner />
-					<span>Connecting…</span>
-				</>
-			) : (
-				<>
-					<GoogleMark />
-					<span>Continue with Google</span>
-				</>
-			)}
-		</button>
+		<div className="space-y-4">
+			<form onSubmit={handlePassword} className="space-y-3">
+				<label className="block">
+					<span className="sr-only">Email</span>
+					<input
+						name="email"
+						type="email"
+						autoComplete="email"
+						required
+						placeholder="Email"
+						className={fieldClass}
+					/>
+				</label>
+				<label className="block">
+					<span className="sr-only">Password</span>
+					<input
+						name="password"
+						type="password"
+						autoComplete="current-password"
+						required
+						placeholder="Password"
+						className={fieldClass}
+					/>
+				</label>
+				{error && (
+					<p role="alert" className="text-sm text-[#E23D32]">
+						{error}
+					</p>
+				)}
+				<button
+					type="submit"
+					disabled={pending}
+					className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F15A22] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#D84315] disabled:cursor-default disabled:opacity-70">
+					{pendingPassword ? (
+						<>
+							<Spinner />
+							<span>Signing in…</span>
+						</>
+					) : (
+						"Sign in"
+					)}
+				</button>
+			</form>
+
+			<div className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.16em] text-[#7D92A3]">
+				<span className="h-px flex-1 bg-[#171513]/10" />
+				or
+				<span className="h-px flex-1 bg-[#171513]/10" />
+			</div>
+
+			<button
+				type="button"
+				onClick={handleGoogle}
+				disabled={pending}
+				className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#171513]/15 bg-white px-5 text-sm font-semibold text-[#171513] transition-colors hover:border-[#F15A22] disabled:cursor-default disabled:opacity-70">
+				{pendingGoogle ? (
+					<>
+						<Spinner />
+						<span>Connecting…</span>
+					</>
+				) : (
+					<>
+						<GoogleMark />
+						<span>Continue with Google</span>
+					</>
+				)}
+			</button>
+		</div>
 	);
 }

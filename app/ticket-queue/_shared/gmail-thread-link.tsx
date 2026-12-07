@@ -2,14 +2,16 @@ import { gmailThreadUrl } from "@/lib/gmail/thread-url";
 
 export function GmailThreadLink({
 	threadId,
+	mailbox,
 	label = "Open in Gmail",
 	className,
 }: {
 	threadId: string | null | undefined;
+	mailbox?: string | null;
 	label?: string;
 	className?: string;
 }) {
-	const href = gmailThreadUrl(threadId);
+	const href = gmailThreadUrl(threadId, mailbox);
 	if (!href) return null;
 	return (
 		<a

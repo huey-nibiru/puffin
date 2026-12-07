@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { signOutAction } from "@/app/main/sign-out-action";
+import { PasswordForm } from "../password-form";
 
 const ROLE_LABELS = {
 	admin: "Administrator",
@@ -17,6 +18,7 @@ export default async function ProfilePage() {
 		.select({
 			name: users.name,
 			email: users.email,
+			passwordHash: users.passwordHash,
 		})
 		.from(users)
 		.where(eq(users.id, session.user.id))
@@ -32,8 +34,8 @@ export default async function ProfilePage() {
 				Profile
 			</h2>
 			<p className="mt-2 text-sm leading-6 text-zinc-600">
-				Your role belongs to this store. The same Google account can be an
-				agent on one shop and an administrator on another.
+				Your role belongs to this store. The same account can be an agent on
+				one shop and an administrator on another.
 			</p>
 			<div className="mt-6 rounded-xl border border-zinc-200 bg-surface">
 				<div className="space-y-3 p-4">
@@ -42,6 +44,17 @@ export default async function ProfilePage() {
 					<Field label="Role" value={ROLE_LABELS[role]} />
 				</div>
 			</div>
+			<section className="mt-6 rounded-xl border border-zinc-200 bg-surface p-4">
+				<h3 className="text-sm font-semibold text-foreground">Password</h3>
+				<p className="mt-1 text-sm text-zinc-500">
+					{currentUser.passwordHash
+						? "You can sign in with this email and password, or with Google."
+						: "Set a password to sign in without Google."}
+				</p>
+				<div className="mt-4">
+					<PasswordForm hasPassword={Boolean(currentUser.passwordHash)} />
+				</div>
+			</section>
 			<form action={signOutAction} className="mt-4">
 				<button
 					type="submit"

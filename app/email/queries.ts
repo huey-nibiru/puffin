@@ -15,7 +15,7 @@ import { createTtlCache } from "@/lib/ttl-cache";
 import { findCustomerByEmail } from "@/lib/shopify/customers";
 import { findOrdersByEmail, type ShopifyOrder } from "@/lib/shopify/orders";
 import { orderDisplayTotal } from "@/lib/shopify/order-display-total";
-import { shopifyAdminOrderUrl } from "@/app/ticket-queue/_shared/shopify-order";
+import { shopifyAdminOrderUrl } from "@/app/ticket-queue/_shared/shopify-admin-url";
 import { formatCurrency, formatShopifyStatus } from "@/app/ticket-queue/_shared/format";
 import { splitEmailBodies } from "./sanitize-html";
 import type {

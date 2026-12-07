@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, memberships, users, workspaces } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { hashPassword, passwordError, verifyPassword } from "@/lib/password";
 
 export type InviteState = {
 	error?: string;
@@ -45,10 +46,16 @@ export async function inviteUser(
 ): Promise<InviteState> {
 	const admin = await requireAdmin();
 	const email = normalizeEmail(String(formData.get("email") ?? ""));
+	const password = String(formData.get("password") ?? "");
 
 	if (!isValidEmail(email)) {
 		return { error: "Enter a valid email address." };
 	}
+	if (password) {
+		const invalid = passwordError(password);
+		if (invalid) return { error: invalid };
+	}
+	const passwordHash = password ? await hashPassword(password) : null;
 
 	const now = new Date();
 	const [existing] = await db
@@ -72,6 +79,12 @@ export async function inviteUser(
 			return { error: "This email is already on the team." };
 		}
 		await upsertMembership(admin.workspaceId, existing.id, admin.id, now);
+		if (passwordHash) {
+			await db
+				.update(users)
+				.set({ passwordHash, updatedAt: now })
+				.where(eq(users.id, existing.id));
+		}
 		revalidatePath("/settings", "layout");
 		return {
 			success: membership ? `Re-invited ${email}.` : `Invite sent to ${email}.`,
@@ -86,6 +99,7 @@ export async function inviteUser(
 			status: "invited",
 			invitedBy: admin.id,
 			invitedAt: now,
+			passwordHash,
 		})
 		.returning({ id: users.id });
 
@@ -233,6 +247,45 @@ export async function saveGuidance(
 
 	revalidatePath("/settings", "layout");
 	return { success: "Guidance saved." };
+}
+
+export async function setPassword(
+	_prev: DeskState,
+	formData: FormData,
+): Promise<DeskState> {
+	const session = await auth();
+	if (!session?.hasAccess || !session.user?.id) {
+		return { error: "Sign in again." };
+	}
+
+	const next = String(formData.get("password") ?? "");
+	const confirm = String(formData.get("confirm") ?? "");
+	const current = String(formData.get("current") ?? "");
+	const invalid = passwordError(next);
+	if (invalid) return { error: invalid };
+	if (next !== confirm) return { error: "Those passwords don't match." };
+
+	const [row] = await db
+		.select({ passwordHash: users.passwordHash })
+		.from(users)
+		.where(eq(users.id, session.user.id))
+		.limit(1);
+	if (!row) return { error: "Sign in again." };
+	if (row.passwordHash) {
+		const matches = await verifyPassword(current, row.passwordHash);
+		if (!matches) return { error: "The current password is wrong." };
+	}
+
+	await db
+		.update(users)
+		.set({
+			passwordHash: await hashPassword(next),
+			updatedAt: new Date(),
+		})
+		.where(eq(users.id, session.user.id));
+
+	revalidatePath("/settings/profile");
+	return { success: "Password saved. You can sign in with it next time." };
 }
 
 async function upsertMembership(

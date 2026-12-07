@@ -16,7 +16,7 @@ import {
 	type ActionType,
 } from "../_shared/action-types";
 import { formatAssigneeName } from "../_shared/format";
-import { shopifyAdminOrderUrl } from "../_shared/shopify-order";
+import { shopifyAdminOrderUrl } from "../_shared/shopify-admin-url";
 import { revalidateTicketView } from "../_shared/ticket-read-cache";
 import { writeTicketRemark } from "./write-ticket-remark";
 

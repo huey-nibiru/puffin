@@ -12,7 +12,10 @@ import * as schema from "./schema";
 //
 // Dev reloads re-import this module. Keep one pool on globalThis so an
 // old pool is not left holding Neon connections while a new one starts.
-const globalForPg = globalThis as unknown as { pgPool?: Pool };
+const globalForPg = globalThis as unknown as {
+	pgPool?: Pool;
+	pgRawConnect?: () => Promise<PoolClient>;
+};
 
 /**
  * `pg` currently treats sslmode=require as verify-full and warns that this
@@ -51,13 +54,30 @@ function createPool() {
 }
 
 const pool = globalForPg.pgPool ?? createPool();
-if (process.env.NODE_ENV !== "production") globalForPg.pgPool = pool;
+// Captured once. Later reloads replace pool.connect, and binding again would
+// call the wrapper, which never invokes pg-pool's callback and hangs queries.
+const rawConnect =
+	globalForPg.pgRawConnect ??
+	(pool.connect.bind(pool) as () => Promise<PoolClient>);
+if (process.env.NODE_ENV !== "production") {
+	globalForPg.pgPool = pool;
+	globalForPg.pgRawConnect = rawConnect;
+}
 
-const rawQuery = pool.query.bind(pool) as (
-	queryText: string,
-	values?: unknown[],
-) => Promise<QueryResult>;
-const rawConnect = pool.connect.bind(pool) as () => Promise<PoolClient>;
+type QueryableClient = PoolClient & {
+	__puffinQuery?: PoolClient["query"];
+};
+
+async function runQuery(
+	client: PoolClient,
+	args: unknown[],
+): Promise<QueryResult> {
+	const query = (client as QueryableClient).__puffinQuery ?? client.query;
+	return (query as (...params: unknown[]) => Promise<QueryResult>).apply(
+		client,
+		args,
+	);
+}
 
 function queryText(value: unknown): string {
 	if (typeof value === "string") return value;
@@ -81,6 +101,7 @@ pool.connect = (async () => {
 	if (scopedClients.has(client)) return client;
 	scopedClients.add(client);
 	const original = client.query.bind(client) as PoolClient["query"];
+	(client as QueryableClient).__puffinQuery = original;
 	let open = false;
 	client.query = (async (...args: unknown[]) => {
 		const text = queryText(args[0]);
@@ -104,29 +125,26 @@ pool.connect = (async () => {
 }) as Pool["connect"];
 
 pool.query = (async (...args: unknown[]) => {
-	if (args.some((arg) => typeof arg === "function")) {
-		return (rawQuery as (...params: unknown[]) => Promise<QueryResult>)(...args);
-	}
 	const workspaceId = await activeWorkspaceId();
-	if (!workspaceId) {
-		return (rawQuery as (...params: unknown[]) => Promise<QueryResult>)(...args);
-	}
 	const client = await rawConnect();
 	try {
-		await client.query("BEGIN");
-		await client.query("SELECT set_config('app.workspace_id', $1, true)", [
-			workspaceId,
-		]);
-		const result = await (
-			client.query as (...params: unknown[]) => Promise<QueryResult>
-		)(...args);
-		await client.query("COMMIT");
+		if (workspaceId) {
+			await client.query("BEGIN");
+			await client.query(
+				"SELECT set_config('app.workspace_id', $1, true)",
+				[workspaceId],
+			);
+		}
+		const result = await runQuery(client, args);
+		if (workspaceId) await client.query("COMMIT");
 		return result;
 	} catch (error) {
-		try {
-			await client.query("ROLLBACK");
-		} catch {
-			// The connection is discarded by release after a failed rollback.
+		if (workspaceId) {
+			try {
+				await client.query("ROLLBACK");
+			} catch {
+				// The connection is discarded by release after a failed rollback.
+			}
 		}
 		throw error;
 	} finally {
@@ -139,8 +157,13 @@ export async function unscopedQuery<T extends Record<string, unknown>>(
 	text: string,
 	values: unknown[] = [],
 ): Promise<T[]> {
-	const result = await rawQuery(text, values);
-	return result.rows as T[];
+	const client = await rawConnect();
+	try {
+		const result = await runQuery(client, [text, values]);
+		return result.rows as T[];
+	} finally {
+		client.release();
+	}
 }
 
 export const db = drizzle({ client: pool, schema });

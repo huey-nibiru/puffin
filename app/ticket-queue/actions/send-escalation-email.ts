@@ -7,7 +7,7 @@ import { getOrderById } from "@/lib/shopify/orders";
 import { ticketQueueUrl } from "@/lib/ticket-queue-url";
 import { TICKET_CATEGORY_LABELS } from "../_shared/action-types";
 import { formatAssigneeName, getLatestMessage } from "../_shared/format";
-import { shopifyAdminOrderUrl } from "../_shared/shopify-order";
+import { shopifyAdminOrderUrl } from "../_shared/shopify-admin-url";
 
 const MAX_MESSAGE_CHARS = 2000;
 

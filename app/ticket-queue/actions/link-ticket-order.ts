@@ -12,7 +12,7 @@ import {
 	getOrderById,
 	type ShopifyOrder,
 } from "@/lib/shopify/orders";
-import { shopifyAdminOrderUrl } from "../_shared/shopify-order";
+import { shopifyAdminOrderUrl } from "../_shared/shopify-admin-url";
 import { assertTicketEditor } from "../_shared/require-ticket-editor";
 import { writeTicketRemark } from "./write-ticket-remark";
 import type { CustomerRecentOrder } from "../_shared/queue-types";

@@ -1,6 +1,5 @@
 import type { ShopifyOrder } from "@/lib/shopify/orders";
 import { orderDisplayTotal } from "@/lib/shopify/order-display-total";
-import { currentBrand } from "@/lib/workspace";
 
 export interface MoneySet {
 	shopMoney: {
@@ -175,21 +174,6 @@ export function toOrder(order: ShopifyOrder): Order {
 		})),
 		tags: order.tags,
 	};
-}
-
-export function shopifyAdminOrderUrl(shopifyOrderId: string): string | null {
-	const domain = currentBrand()?.shopifyShopDomain?.trim();
-	if (!domain) return null;
-	const id = shopifyOrderId.replace(/^gid:\/\/shopify\/Order\//, "");
-	return `https://${domain}/admin/orders/${id}`;
-}
-
-export function shopifyAdminCustomerUrl(shopifyCustomerId: string): string | null {
-	const domain = currentBrand()?.shopifyShopDomain?.trim();
-	if (!domain) return null;
-	const id = shopifyCustomerId.replace(/^gid:\/\/shopify\/Customer\//, "");
-	if (!id) return null;
-	return `https://${domain}/admin/customers/${id}`;
 }
 
 const DAMAGE_KEYS = new Set([

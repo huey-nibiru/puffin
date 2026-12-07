@@ -30,6 +30,7 @@ import {
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import {
+	currentBrand,
 	currentWorkspaceId,
 	formatTicketNumber,
 	supportWrotePattern,
@@ -98,9 +99,8 @@ import { parseTicketRemarks } from "../_shared/remarks";
 import {
 	shopifyAdminCustomerUrl,
 	shopifyAdminOrderUrl,
-	toOrder,
-	type Order,
-} from "../_shared/shopify-order";
+} from "../_shared/shopify-admin-url";
+import { toOrder, type Order } from "../_shared/shopify-order";
 import {
 	type CustomerLastResolution,
 	type CustomerProfile,
@@ -1919,7 +1919,10 @@ async function assembleTicketDetail(
 				}
 			: null,
 		ticketStatus: isTicketView(ticket.status) ? ticket.status : "open",
-		gmailUrl: gmailThreadUrl(ticket.gmailThreadId),
+		gmailUrl: gmailThreadUrl(
+			ticket.gmailThreadId,
+			currentBrand()?.gmailMailbox || currentBrand()?.supportFromEmail,
+		),
 		orderResolutions: toOrderResolutions(ticket.actions as Action[]),
 		slaLabel: null, // TODO: compute from your SLA target once you track one
 	};

@@ -11,7 +11,7 @@ const STEPS = [
 	{
 		n: "2",
 		title: "Invite the people who answer",
-		body: "Agents sign in with Google. Someone who works more than one store switches workspace.",
+		body: "Agents sign in with email and a password, or with Google. Someone who works more than one store switches workspace.",
 	},
 	{
 		n: "3",
@@ -113,7 +113,7 @@ const QUESTIONS = [
 	},
 	{
 		q: "Where does the desk open?",
-		a: "Inside the Shopify admin after you install it. Agents you invite sign in with Google.",
+		a: "Inside the Shopify admin after you install it. Agents you invite sign in with email and a password, or with Google.",
 	},
 ];
 
@@ -375,7 +375,7 @@ export function HomeView() {
 							</h2>
 							<p className="mt-3 max-w-lg text-sm leading-6 text-white/65">
 								Start installs Puffin through Shopify. Agents you invite sign in
-								with Google.
+								with email and a password, or with Google.
 							</p>
 							<div className="mt-8 max-w-lg">
 								<StartForm id="start-close" variant="dark" />

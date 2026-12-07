@@ -38,7 +38,7 @@ export default async function GettingStartedPage() {
 			title: "Invite the people who answer",
 			body:
 				(members?.value ?? 0) > 1
-					? "Agents sign in with Google and land on this store."
+					? "Agents sign in with email and a password, or with Google."
 					: "An administrator adds each person under Agents.",
 			done: (members?.value ?? 0) > 1,
 			href: isAdmin ? "/settings/agents" : "/settings/profile",

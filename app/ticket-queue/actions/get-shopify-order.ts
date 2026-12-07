@@ -2,7 +2,8 @@
 
 import { auth } from "@/lib/auth";
 import { getOrderById } from "@/lib/shopify/orders";
-import { shopifyAdminOrderUrl, toOrder, type Order } from "../_shared/shopify-order";
+import { shopifyAdminOrderUrl } from "../_shared/shopify-admin-url";
+import { toOrder, type Order } from "../_shared/shopify-order";
 
 export type ShopifyOrderPayload = {
 	order: Order;

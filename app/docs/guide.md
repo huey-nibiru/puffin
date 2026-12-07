@@ -4,7 +4,7 @@ This guide is for support agents working the Shopify store they are signed into.
 
 ## Signing in
 
-Access is by invitation. Sign in with the Google account that was invited. If you can log in with Google but see **ACCESS DENIED**, ask an admin to invite that email in Settings.
+Access is by invitation. Sign in with the email and password your admin set, or with the Google account that was invited. If you can sign in but see **ACCESS DENIED**, ask an admin to invite that email in Settings.
 
 ---
 
@@ -276,7 +276,7 @@ At the bottom of the expanded sidebar, **Feedback** is for suggesting an improve
 
 Admins can:
 
-- **Invite an agent** by email. The invitee must sign in with that Google account.
+- **Invite an agent** by email. Set a password, or leave it blank so they sign in with Google.
 - See the **Agents** list and change someone’s status (invited, active, or revoked). Revoked users cannot use the app.
 
 ---

@@ -1,15 +1,23 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 import { cache } from "react";
-import { and, eq, or } from "drizzle-orm";
-import { db } from "@/db";
-import { memberships, users } from "@/db/schema";
+import { unscopedQuery } from "@/db";
 import { authConfig } from "./auth.config";
+import { verifyPassword } from "./password";
 import { createTtlCache } from "./ttl-cache";
 import {
 	bindRequestWorkspace,
 	issueWorkspaceCookie,
 	signedWorkspaceFromCookies,
 } from "./workspace";
+
+class InvalidCredentials extends CredentialsSignin {
+	code = "invalid_credentials";
+}
+
+class PasswordNotSet extends CredentialsSignin {
+	code = "password_not_set";
+}
 
 type Membership = {
 	userId: string;
@@ -24,6 +32,44 @@ const membershipCache = createTtlCache<Membership[]>(30_000, 100);
 
 const nextAuth = NextAuth({
 	...authConfig,
+	providers: [
+		...authConfig.providers,
+		Credentials({
+			credentials: {
+				email: { label: "Email", type: "email" },
+				password: { label: "Password", type: "password" },
+			},
+			authorize: async (credentials) => {
+				const email = String(credentials.email ?? "")
+					.trim()
+					.toLowerCase();
+				const password = String(credentials.password ?? "");
+				if (!email || !password) throw new InvalidCredentials();
+
+				const [row] = await unscopedQuery<{
+					id: string;
+					email: string;
+					name: string | null;
+					passwordHash: string | null;
+				}>(
+					`SELECT id, email, name, password_hash AS "passwordHash"
+					 FROM users WHERE email = $1 LIMIT 1`,
+					[email],
+				);
+
+				if (!row?.passwordHash) {
+					if (row && (await loadMemberships(email)).length > 0) {
+						throw new PasswordNotSet();
+					}
+					throw new InvalidCredentials();
+				}
+
+				const matches = await verifyPassword(password, row.passwordHash);
+				if (!matches) throw new InvalidCredentials();
+				return { id: row.id, email: row.email, name: row.name };
+			},
+		}),
+	],
 	callbacks: {
 		...authConfig.callbacks,
 
@@ -36,26 +82,28 @@ const nextAuth = NextAuth({
 			const row = rows[0];
 			if (!row) return "/no-access";
 
-			await db
-				.update(users)
-				.set({
-					name: profile?.name ?? user.name ?? undefined,
-					googleId: profile?.sub ?? undefined,
-					avatarUrl: profile?.picture ?? user.image ?? undefined,
-					status: "active",
-					lastLoginAt: new Date(),
-					updatedAt: new Date(),
-				})
-				.where(eq(users.id, row.userId));
-			await db
-				.update(memberships)
-				.set({ status: "active", updatedAt: new Date() })
-				.where(
-					and(
-						eq(memberships.userId, row.userId),
-						eq(memberships.status, "invited"),
-					),
-				);
+			await unscopedQuery(
+				`UPDATE users
+				 SET name = COALESCE($2, name),
+				     google_id = COALESCE($3, google_id),
+				     avatar_url = COALESCE($4, avatar_url),
+				     status = 'active',
+				     last_login_at = now(),
+				     updated_at = now()
+				 WHERE id = $1`,
+				[
+					row.userId,
+					profile?.name ?? user.name ?? null,
+					profile?.sub ?? null,
+					(profile?.picture as string | undefined) ?? user.image ?? null,
+				],
+			);
+			await unscopedQuery(
+				`UPDATE memberships
+				 SET status = 'active', approved_at = COALESCE(approved_at, now()), updated_at = now()
+				 WHERE user_id = $1 AND status = 'invited'`,
+				[row.userId],
+			);
 
 			return true;
 		},
@@ -103,23 +151,18 @@ const nextAuth = NextAuth({
 });
 
 async function loadMemberships(email: string): Promise<Membership[]> {
-	return db
-		.select({
-			userId: users.id,
-			workspaceId: memberships.workspaceId,
-			role: memberships.role,
-			status: memberships.status,
-			email: users.email,
-			name: users.name,
-		})
-		.from(memberships)
-		.innerJoin(users, eq(users.id, memberships.userId))
-		.where(
-			and(
-				eq(users.email, email),
-				or(eq(memberships.status, "invited"), eq(memberships.status, "active")),
-			),
-		);
+	return unscopedQuery<Membership>(
+		`SELECT u.id AS "userId",
+		        m.workspace_id AS "workspaceId",
+		        m.role,
+		        m.status,
+		        u.email,
+		        u.name
+		 FROM memberships m
+		 INNER JOIN users u ON u.id = m.user_id
+		 WHERE u.email = $1 AND m.status IN ('invited', 'active')`,
+		[email],
+	);
 }
 
 const readAuth = cache(nextAuth.auth);

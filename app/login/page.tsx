@@ -35,7 +35,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 						Sign in
 					</p>
 					<h1 className="mt-3 text-3xl font-semibold tracking-tight">
-						This Google account is not on a desk.
+						This account is not on a desk.
 					</h1>
 					<p className="mt-4 text-base leading-7 text-[#4E6272]">
 						Ask a store admin to invite this email from Settings. Store owners
@@ -66,8 +66,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 						Sign in to the desk.
 					</h1>
 					<p className="mt-4 text-base leading-7 text-[#4E6272]">
-						Access is by invitation. A store admin adds this Google account
-						from Settings, inside Shopify.
+						Access is by invitation. Sign in with the email and password your
+						admin set, or with Google.
 					</p>
 					<div className="mt-8">
 						<Login callbackUrl={callbackFrom(params.callbackUrl)} />
