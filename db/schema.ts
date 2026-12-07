@@ -1234,6 +1234,165 @@ export const assignmentRules = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*  PORTAL_SESSIONS  (magic link authentication for customer portal)         */
+/* -------------------------------------------------------------------------- */
+
+export const portalSessions = pgTable(
+	"portal_sessions",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+
+		// Email + order number for lookup
+		customerEmail: varchar("customer_email", { length: 320 }).notNull(),
+		orderNumber: varchar("order_number", { length: 64 }).notNull(),
+		orderId: varchar("order_id", { length: 64 }),
+
+		// Magic link token (UUID)
+		token: uuid("token").defaultRandom().notNull(),
+		
+		// Session expiration
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		
+		// Track usage
+		usedAt: timestamp("used_at", { withTimezone: true }),
+		lastAccessAt: timestamp("last_access_at", { withTimezone: true }),
+
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("portal_sessions_token_idx").on(table.token),
+		index("portal_sessions_email_idx").on(table.customerEmail),
+		index("portal_sessions_expires_at_idx").on(table.expiresAt),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  RETURNS  (customer return requests and agent processing)                  */
+/* -------------------------------------------------------------------------- */
+
+export const returnStatusEnum = pgEnum("return_status", [
+	"pending",        // Customer submitted, awaiting agent review
+	"approved",       // Agent approved, awaiting items
+	"rejected",       // Agent rejected the return
+	"received",       // Items received back
+	"refunded",       // Refund issued
+	"cancelled",      // Customer or agent cancelled
+]);
+
+export const returnReasonEnum = pgEnum("return_reason", [
+	"wrong_item",
+	"defective",
+	"not_as_described",
+	"changed_mind",
+	"size_fit",
+	"other",
+]);
+
+export const returns = pgTable(
+	"returns",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+
+		returnNumber: varchar("return_number", { length: 64 }).notNull(),
+
+		// Customer and order info
+		customerEmail: varchar("customer_email", { length: 320 }).notNull(),
+		customerName: varchar("customer_name", { length: 255 }),
+		orderId: varchar("order_id", { length: 64 }).notNull(),
+		orderName: varchar("order_name", { length: 64 }),
+
+		status: returnStatusEnum("status").notNull().default("pending"),
+		reason: returnReasonEnum("reason").notNull(),
+		reasonNote: text("reason_note"),
+
+		// Total refund amount (calculated from items)
+		refundAmount: numeric("refund_amount", { precision: 10, scale: 2 }),
+
+		// Portal session that created this return
+		portalSessionId: uuid("portal_session_id").references(() => portalSessions.id, {
+			onDelete: "set null",
+		}),
+
+		// Linked ticket if agent needs more info
+		ticketId: uuid("ticket_id").references(() => tickets.id, {
+			onDelete: "set null",
+		}),
+
+		// Agent review
+		reviewedBy: uuid("reviewed_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+		reviewNotes: text("review_notes"),
+
+		// Refund action if approved
+		refundActionId: uuid("refund_action_id").references(() => actions.id, {
+			onDelete: "set null",
+		}),
+
+		// Tracking info for return shipment
+		returnTrackingNumber: varchar("return_tracking_number", { length: 255 }),
+		returnCarrier: varchar("return_carrier", { length: 100 }),
+
+		approvedAt: timestamp("approved_at", { withTimezone: true }),
+		receivedAt: timestamp("received_at", { withTimezone: true }),
+		refundedAt: timestamp("refunded_at", { withTimezone: true }),
+
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("returns_return_number_idx").on(table.returnNumber),
+		index("returns_workspace_status_idx").on(table.workspaceId, table.status),
+		index("returns_customer_email_idx").on(table.customerEmail),
+		index("returns_order_id_idx").on(table.orderId),
+		index("returns_status_idx").on(table.status),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  RETURN_ITEMS  (line items being returned)                                 */
+/* -------------------------------------------------------------------------- */
+
+export const returnItems = pgTable(
+	"return_items",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+
+		returnId: uuid("return_id")
+			.notNull()
+			.references(() => returns.id, { onDelete: "cascade" }),
+
+		// Shopify line item info
+		lineItemId: varchar("line_item_id", { length: 255 }),
+		variantId: varchar("variant_id", { length: 255 }),
+		productTitle: varchar("product_title", { length: 500 }),
+		variantTitle: varchar("variant_title", { length: 500 }),
+		quantity: integer("quantity").notNull(),
+		price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+
+		// Item-specific notes
+		notes: text("notes"),
+
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("return_items_return_id_idx").on(table.returnId),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
 /*  INFERRED TYPES                                                            */
 /* -------------------------------------------------------------------------- */
 
@@ -1278,3 +1437,43 @@ export type NewChannelConfig = typeof channelConfigs.$inferInsert;
 
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
+
+export type PortalSession = typeof portalSessions.$inferSelect;
+export type NewPortalSession = typeof portalSessions.$inferInsert;
+
+export type Return = typeof returns.$inferSelect;
+export type NewReturn = typeof returns.$inferInsert;
+
+export type ReturnItem = typeof returnItems.$inferSelect;
+export type NewReturnItem = typeof returnItems.$inferInsert;
+
+/* -------------------------------------------------------------------------- */
+/*  RELATIONS (Phase 6)                                                        */
+/* -------------------------------------------------------------------------- */
+
+export const returnsRelations = relations(returns, ({ one, many }) => ({
+	ticket: one(tickets, {
+		fields: [returns.ticketId],
+		references: [tickets.id],
+	}),
+	reviewer: one(users, {
+		fields: [returns.reviewedBy],
+		references: [users.id],
+	}),
+	refundAction: one(actions, {
+		fields: [returns.refundActionId],
+		references: [actions.id],
+	}),
+	portalSession: one(portalSessions, {
+		fields: [returns.portalSessionId],
+		references: [portalSessions.id],
+	}),
+	items: many(returnItems),
+}));
+
+export const returnItemsRelations = relations(returnItems, ({ one }) => ({
+	return: one(returns, {
+		fields: [returnItems.returnId],
+		references: [returns.id],
+	}),
+}));

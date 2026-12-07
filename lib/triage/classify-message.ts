@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { messages, tickets } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { classifyTicketCategory } from "./classify-email";
+import { classifyEmail } from "./classify-email";
 import { generateTicketSummary } from "@/lib/ai/ticket-summary";
 import { detectLanguage } from "@/lib/ai/translation";
 import { generateTicketLabels } from "@/lib/ai/labels";
@@ -34,19 +34,21 @@ export async function classifyAndPromoteMessage(
 	const language = await detectLanguage(message.bodyText);
 
 	// Classify category
-	const category = await classifyTicketCategory(message.bodyText);
+	// Use the email classification function which works with text
+	const classification = await classifyEmail(messageId);
+	const category = classification.category ?? "general_inquiry";
 
 	// Generate summary
 	const summary = await generateTicketSummary({
 		customerMessage: message.bodyText,
-		category: category.category,
+		category: category,
 		orderContext: null,
 	});
 
 	// Generate labels
 	const labels = await generateTicketLabels({
 		message: message.bodyText,
-		category: category.category,
+		category: category,
 	});
 
 	// Update ticket with AI analysis
