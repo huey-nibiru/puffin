@@ -498,6 +498,9 @@ export const emails = pgTable(
 			scale: 3,
 		}),
 
+		// Language detected from email content
+		detectedLanguage: varchar("detected_language", { length: 10 }),
+
 		// Tentative Shopify order id found during triage by looking up
 		// orders for the sender's email. Informs the classify decision
 		// (e.g. "mentions a real order" is a strong support signal). The

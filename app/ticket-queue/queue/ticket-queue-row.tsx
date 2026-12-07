@@ -182,8 +182,16 @@ export const TicketQueueRow = memo(function TicketQueueRow({
 
 const ACTION_SUMMARY_WORD: Record<ActionType, string> = {
 	issue_refund: "Refund",
+	refund_to_store_credit: "Store Credit",
 	issue_replacement: "Replacement",
+	reship_order: "Reship",
 	cancel_order: "Cancel",
+	change_shipping_address: "Change Address",
+	modify_order_items: "Modify Order",
+	hold_fulfillment: "Hold",
+	release_fulfillment_hold: "Release Hold",
+	create_draft_order: "Draft Order",
+	tag_order: "Tag Order",
 	manage_subscription: "Subscription",
 	send_tracking_info: "Tracking",
 	send_info_reply: "Reply",
