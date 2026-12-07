@@ -261,6 +261,7 @@ export function SidebarViews({
 
 	useEffect(() => {
 		const stored = readStoredViews();
+		const storedBuiltins = readBuiltinState();
 		// eslint-disable-next-line react-hooks/set-state-in-effect
 		setReady(true);
 

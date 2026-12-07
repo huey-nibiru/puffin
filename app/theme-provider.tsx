@@ -22,6 +22,7 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readStoredTheme(): Theme {
+	if (typeof window === "undefined") return "light";
 	try {
 		const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
 		if (stored === "light" || stored === "dark") return stored;
@@ -34,6 +35,7 @@ function readStoredTheme(): Theme {
 }
 
 export function applyTheme(theme: Theme) {
+	if (typeof document === "undefined") return;
 	document.documentElement.classList.toggle("dark", theme === "dark");
 	document.documentElement.style.colorScheme = theme;
 	try {
