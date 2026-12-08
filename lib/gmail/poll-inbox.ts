@@ -1,4 +1,5 @@
 import { asc, eq, inArray } from "drizzle-orm";
+import type { gmail_v1 } from "googleapis";
 import { db } from "@/db";
 import { emails } from "@/db/schema";
 import { isDamagedOrderAlertEmail } from "@/lib/triage/damaged-order-alert";
@@ -83,9 +84,51 @@ export async function importRecentMailbox(): Promise<PollInboxResult> {
 	return ingestGmailQuery(RECENT_MAIL_QUERY, 4);
 }
 
+const historyCursor = new Map<string, string>();
+
+export function forgetMailboxScan(workspaceId: string) {
+	historyCursor.delete(workspaceId);
+}
+const SKIPPED_LABELS = new Set(["DRAFT", "SPAM", "TRASH", "CHAT"]);
+
+/**
+ * Incremental mailbox scan for the open inbox. The first pass stores anything
+ * recent that is not already saved, then later passes follow Gmail history.
+ */
+export async function scanRecentMailbox(
+	workspaceId: string,
+	allowReset = true,
+): Promise<PollInboxResult> {
+	const gmail = await getGmailClient();
+	const cursor = historyCursor.get(workspaceId);
+	if (!cursor) {
+		const profile = await gmail.users.getProfile({
+			userId: "me",
+			fields: "historyId",
+		});
+		const result = await ingestGmailQuery(RECENT_MAIL_QUERY, 4, {
+			pageSize: 25,
+			stopWhenPageKnown: true,
+		});
+		if (profile.data.historyId) {
+			historyCursor.set(workspaceId, profile.data.historyId);
+		}
+		return result;
+	}
+
+	try {
+		return await ingestHistory(gmail, workspaceId, cursor);
+	} catch (error) {
+		if (!allowReset || !isHistoryExpired(error)) throw error;
+		historyCursor.delete(workspaceId);
+		return scanRecentMailbox(workspaceId, false);
+	}
+}
+
 async function ingestGmailQuery(
 	query: string,
 	maxPages = Number.POSITIVE_INFINITY,
+	options?: { pageSize?: number; stopWhenPageKnown?: boolean },
 ): Promise<PollInboxResult> {
 	const gmail = await getGmailClient();
 	const result: PollInboxResult = {
@@ -102,7 +145,7 @@ async function ingestGmailQuery(
 		const listResponse = await gmail.users.messages.list({
 			userId: "me",
 			q: query,
-			maxResults: 50,
+			maxResults: options?.pageSize ?? 50,
 			pageToken,
 			fields: "nextPageToken,messages/id",
 		});
@@ -134,36 +177,10 @@ async function ingestGmailQuery(
 			(message) => !existingIds.has(message.id),
 		);
 		result.skipped += messageRefs.length - unknown.length;
+		if (unknown.length === 0 && options?.stopWhenPageKnown) break;
 
 		await mapPool(unknown, INGEST_CONCURRENCY, async (messageRef) => {
-			try {
-				const messageResponse = await gmail.users.messages.get({
-					userId: "me",
-					id: messageRef.id,
-					format: "full",
-				});
-
-				const ingested = await ingestGmailMessage({
-					gmail,
-					message: messageResponse.data,
-				});
-
-				if (ingested.status === "ingested") {
-					result.ingested += 1;
-				} else {
-					result.skipped += 1;
-				}
-			} catch (error) {
-				const message =
-					error instanceof Error ? error.message : "Unknown ingestion error";
-				const cause =
-					error instanceof Error && error.cause instanceof Error
-						? error.cause.message
-						: "";
-				result.errors.push(
-					cause ? `${messageRef.id}: ${message} (${cause})` : `${messageRef.id}: ${message}`,
-				);
-			}
+			await ingestMessageById(gmail, messageRef.id, result);
 		});
 	} while (pageToken && pages < maxPages);
 
@@ -188,4 +205,86 @@ async function mapPool<T>(
 		},
 	);
 	await Promise.all(workers);
+}
+
+async function ingestMessageById(
+	gmail: gmail_v1.Gmail,
+	messageId: string,
+	result: PollInboxResult,
+) {
+	try {
+		const messageResponse = await gmail.users.messages.get({
+			userId: "me",
+			id: messageId,
+			format: "full",
+		});
+		const ingested = await ingestGmailMessage({
+			gmail,
+			message: messageResponse.data,
+		});
+		if (ingested.status === "ingested") result.ingested += 1;
+		else result.skipped += 1;
+	} catch (error) {
+		const message = error instanceof Error ? error.message : "Unknown ingestion error";
+		const cause =
+			error instanceof Error && error.cause instanceof Error ? error.cause.message : "";
+		result.errors.push(cause ? `${messageId}: ${message} (${cause})` : `${messageId}: ${message}`);
+	}
+}
+
+async function ingestHistory(
+	gmail: gmail_v1.Gmail,
+	workspaceId: string,
+	cursor: string,
+): Promise<PollInboxResult> {
+	const result: PollInboxResult = {
+		scanned: 0,
+		ingested: 0,
+		skipped: 0,
+		errors: [],
+	};
+	let latest = cursor;
+	let pageToken: string | undefined;
+	let pages = 0;
+	let head = cursor;
+	do {
+		pages += 1;
+		const response = await gmail.users.history.list({
+			userId: "me",
+			startHistoryId: cursor,
+			historyTypes: ["messageAdded"],
+			pageToken,
+			maxResults: 100,
+		});
+		pageToken = response.data.nextPageToken ?? undefined;
+		if (response.data.historyId) head = response.data.historyId;
+		const added: string[] = [];
+		for (const record of response.data.history ?? []) {
+			if (record.id) latest = record.id;
+			for (const item of record.messagesAdded ?? []) {
+				const message = item.message;
+				if (!message?.id) continue;
+				const labels = message.labelIds ?? [];
+				if (labels.some((label) => SKIPPED_LABELS.has(label.toUpperCase()))) {
+					result.skipped += 1;
+					continue;
+				}
+				added.push(message.id);
+			}
+		}
+		result.scanned += added.length;
+		await mapPool(added, INGEST_CONCURRENCY, async (messageId) => {
+			await ingestMessageById(gmail, messageId, result);
+		});
+	} while (pageToken && pages < 5);
+
+	historyCursor.set(workspaceId, pageToken ? latest : head);
+	return result;
+}
+
+function isHistoryExpired(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false;
+	const code = (error as { code?: number | string }).code;
+	const status = (error as { response?: { status?: number } }).response?.status;
+	return code === 404 || code === "404" || status === 404;
 }

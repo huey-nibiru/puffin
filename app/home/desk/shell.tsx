@@ -22,6 +22,7 @@ import {
 	Settings,
 } from "lucide-react";
 import { signOutAction } from "@/app/main/sign-out-action";
+import { disconnectGmailInbox } from "@/app/settings/inbox-actions";
 import { UserMenu } from "./user-menu";
 import { switchWorkspace } from "@/app/ticket-queue/shell/switch-workspace";
 import { SETTINGS_GROUPS } from "@/app/settings/settings-nav";
@@ -42,6 +43,7 @@ type ShellProps = {
 	fill?: boolean;
 	/** The inbox panel has its own title, so the page header can stay hidden. */
 	showHeader?: boolean;
+	inboxChannel?: "" | "gmail" | "contact-form";
 };
 
 const MARKETING = [
@@ -70,6 +72,7 @@ export function HelpdeskShell({
 	onFullScreen,
 	fill = false,
 	showHeader = true,
+	inboxChannel = "",
 }: ShellProps) {
 	const router = useRouter();
 	const pathname = usePathname();
@@ -162,7 +165,8 @@ export function HelpdeskShell({
 				/>
 			)}
 			{hidden ? null : (
-				<aside className={`${width} flex shrink-0 flex-col bg-[#F2F2F2] text-[13px] max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-60 max-lg:shadow-xl ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
+				<div className="flex shrink-0 flex-col py-2 pl-2 max-lg:contents">
+				<aside className={`${width} flex min-h-0 flex-1 flex-col rounded-2xl border border-zinc-200 bg-[#F2F2F2] text-[13px] shadow-[0_1px_2px_rgba(24,24,27,0.04)] max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-60 max-lg:rounded-none max-lg:rounded-r-2xl max-lg:shadow-xl ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
 					<div className={`flex items-center gap-1 px-2 py-2 ${collapsed ? "flex-col" : ""}`}>
 						<div ref={accountRef} className="relative min-w-0 flex-1">
 							<button
@@ -287,7 +291,7 @@ export function HelpdeskShell({
 									<NavLink href="/onboarding/getting-started" label={collapsed ? "G" : "Getting started"} active={active === "getting-started"} badge={collapsed ? undefined : `${desk.onboarding.done}/${desk.onboarding.total}`} />
 								) : null}
 								{show("Home") ? <NavLink href="/home" label={collapsed ? "H" : "Home"} active={active === "home"} /> : null}
-								{show("All conversations") ? <NavLink href="/main?view=open" label={collapsed ? "A" : "All conversations"} active={active === "conversations" || active === "open"} /> : null}
+								{show("All conversations") ? <NavLink href="/main?view=open" label={collapsed ? "A" : "All conversations"} active={(active === "conversations" || active === "open") && !inboxChannel} /> : null}
 								{show("Comments") ? <NavLink href="/main?board=comments" label={collapsed ? "C" : "Comments"} active={active === "comments"} /> : null}
 								{show("Spam") ? <NavLink href="/main?view=spam" label={collapsed ? "S" : "Spam"} active={active === "spam"} /> : null}
 								<Folder label="Tools" open={groups.tools} collapsed={collapsed} onToggle={() => setGroups((g) => ({ ...g, tools: !g.tools }))}>
@@ -302,10 +306,50 @@ export function HelpdeskShell({
 									<NavLink href="/main?view=snoozed" label="Pending" active={active === "pending"} />
 									<NavLink href="/main?view=closed" label="Resolved tickets" active={active === "resolved"} />
 								</Folder>
-								<Folder label="Inboxes" open={groups.inboxes} collapsed={collapsed} onToggle={() => setGroups((g) => ({ ...g, inboxes: !g.inboxes }))}>
-									{desk.facets.inboxes.filter((item) => show(item.name)).map((item) => (
-										<NavLink key={item.id} href="/settings/inboxes" label={item.name} />
-									))}
+								<Folder
+									label="Inboxes"
+									open={groups.inboxes}
+									collapsed={collapsed}
+									onToggle={() => setGroups((g) => ({ ...g, inboxes: !g.inboxes }))}
+									action={
+										<Link href="/settings/inboxes" aria-label="New inbox" className="rounded-md p-1 text-[#6B7280] hover:bg-black/5">
+											<Plus className="h-3.5 w-3.5" />
+										</Link>
+									}>
+									{desk.gmailMailbox && show(desk.gmailMailbox) ? (
+										collapsed ? (
+											<NavLink href="/main?view=open&channel=gmail" label="G" active={inboxChannel === "gmail"} />
+										) : (
+											<div className="flex items-center">
+												<Link
+													href="/main?view=open&channel=gmail"
+													className={`min-w-0 flex-1 truncate rounded-lg px-2 py-1.5 ${inboxChannel === "gmail" ? "bg-accent-soft font-medium text-accent" : "hover:bg-black/5"}`}>
+													{desk.gmailMailbox}
+												</Link>
+												<form
+													action={disconnectGmailInbox}
+													onSubmit={(event) => {
+														if (!window.confirm(`Log out of ${desk.gmailMailbox}?`)) {
+															event.preventDefault();
+														}
+													}}>
+													<button
+														type="submit"
+														aria-label={`Log out of ${desk.gmailMailbox}`}
+														className="rounded-md p-1 text-[#6B7280] hover:bg-black/5">
+														<LogOut className="h-3.5 w-3.5" />
+													</button>
+												</form>
+											</div>
+										)
+									) : null}
+									{show("Contact form") ? (
+										<NavLink
+											href="/main?view=open&channel=contact-form"
+											label={collapsed ? "Cf" : "Contact form"}
+											active={inboxChannel === "contact-form"}
+										/>
+									) : null}
 								</Folder>
 								<Folder label="Labels" open={groups.labels} collapsed={collapsed} onToggle={() => setGroups((g) => ({ ...g, labels: !g.labels }))}>
 									{desk.facets.labels.filter((item) => show(item.name)).map((item) => (
@@ -387,6 +431,7 @@ export function HelpdeskShell({
 						) : null}
 					</div>
 				</aside>
+				</div>
 			)}
 			<div className="flex min-w-0 flex-1 flex-col">
 				{showHeader ? <header className="flex h-14 shrink-0 items-center justify-between gap-3 bg-[var(--hd-page)] px-5">
@@ -492,21 +537,26 @@ function Folder({
 	open,
 	collapsed,
 	onToggle,
+	action,
 	children,
 }: {
 	label: string;
 	open: boolean;
 	collapsed: boolean;
 	onToggle: () => void;
+	action?: ReactNode;
 	children: ReactNode;
 }) {
 	if (collapsed) return <div className="pt-2">{children}</div>;
 	return (
 		<div className="pt-3">
-			<button type="button" className="flex w-full items-center gap-1 px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-[#6B7280]" onClick={onToggle}>
-				<ChevronDown className={`h-3 w-3 ${open ? "" : "-rotate-90"}`} />
-				{label}
-			</button>
+			<div className="flex items-center pr-1">
+				<button type="button" className="flex min-w-0 flex-1 items-center gap-1 px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-[#6B7280]" onClick={onToggle}>
+					<ChevronDown className={`h-3 w-3 ${open ? "" : "-rotate-90"}`} />
+					{label}
+				</button>
+				{action}
+			</div>
 			{open ? children : null}
 		</div>
 	);

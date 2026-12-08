@@ -198,7 +198,8 @@ export function InboxUiProvider({
 				(target.isContentEditable ||
 					target.tagName === "INPUT" ||
 					target.tagName === "TEXTAREA" ||
-					target.tagName === "SELECT")
+					target.tagName === "SELECT" ||
+					target.closest("a, button"))
 			) {
 				return;
 			}

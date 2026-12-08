@@ -22,4 +22,5 @@ export type DeskData = {
 	onboarding: { done: number; total: number };
 	tasks: OnboardingItem[];
 	usagePct: number;
+	gmailMailbox: string | null;
 };

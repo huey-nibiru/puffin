@@ -40,9 +40,11 @@ const TABS: { id: InboxTab; label: string }[] = [
 export function InboxToolbar({
 	params,
 	location,
+	title = "Conversations",
 }: {
 	params: InboxParams;
 	location: MailListLocation;
+	title?: string;
 }) {
 	const router = useRouter();
 	const ui = useInboxUi();
@@ -85,7 +87,7 @@ export function InboxToolbar({
 	return (
 		<div ref={rootRef} className="shrink-0 px-3 pt-3">
 			<div className="flex items-center gap-2">
-				<h1 className="text-[15px] font-medium text-foreground">Conversations</h1>
+				<h1 className="min-w-0 truncate text-[15px] font-medium text-foreground">{title}</h1>
 				<div className="relative">
 					<button
 						type="button"

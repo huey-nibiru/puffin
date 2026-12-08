@@ -50,7 +50,11 @@ function scopeInput(location: MailListLocation | null | undefined): MailScopeInp
 			: "";
 	const filter =
 		location && isTicketViewFilter(location.filter) ? location.filter : null;
-	return { queueView, search, filter, unscoped: location?.unscoped === true };
+	const channel =
+		location?.channel === "gmail" || location?.channel === "contact-form"
+			? location.channel
+			: "";
+	return { queueView, search, filter, unscoped: location?.unscoped === true, channel };
 }
 
 /** Next batch of threads for the current mail view. The first page is rendered by the page itself. */

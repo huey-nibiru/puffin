@@ -20,6 +20,7 @@ import { ConnectChannelBoard } from "./connect-channel-board";
 function listKey(params: InboxParams, location: MailListLocation): string {
 	return [
 		location.queueView,
+		location.channel ?? "",
 		location.search,
 		location.saved?.saved ?? "",
 		location.saved?.assigned ?? "",

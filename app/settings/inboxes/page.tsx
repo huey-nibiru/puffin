@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { unscopedQuery } from "@/db";
 import { auth } from "@/lib/auth";
 import { currentBrand } from "@/lib/workspace";
 import { listSavedIntegrationEnv } from "@/lib/integration-env";
 import { IntegrationEnvForm } from "../integration-env-form";
+import { DisconnectInboxButton } from "../disconnect-inbox-button";
 
 type InboxesPageProps = {
 	searchParams: Promise<{ gmail?: string; reason?: string }>;
@@ -11,10 +13,20 @@ type InboxesPageProps = {
 export default async function InboxesPage({ searchParams }: InboxesPageProps) {
 	const session = await auth();
 	const brand = currentBrand();
+	const mailbox = session?.activeWorkspaceId
+		? (
+				await unscopedQuery<{ gmail_mailbox: string | null; gmail_connected: boolean }>(
+					`SELECT gmail_mailbox, gmail_connected FROM workspaces WHERE id = $1`,
+					[session.activeWorkspaceId],
+				)
+			)[0]
+		: null;
+	const gmailConnected = Boolean(mailbox?.gmail_connected || brand?.gmailConnected);
+	const gmailMailbox = mailbox?.gmail_mailbox ?? brand?.gmailMailbox ?? null;
 	const params = await searchParams;
 	const isAdmin = session?.role === "admin";
 	const variables = isAdmin ? await listSavedIntegrationEnv() : [];
-	const notice = gmailNotice(params.gmail, params.reason, brand?.gmailMailbox ?? null);
+	const notice = gmailNotice(params.gmail, params.reason, gmailMailbox);
 	const formPath = brand ? `/w/${brand.slug}/support` : null;
 
 	return (
@@ -42,19 +54,20 @@ export default async function InboxesPage({ searchParams }: InboxesPageProps) {
 						<div>
 							<p className="text-sm font-medium text-foreground">Gmail</p>
 							<p className="mt-0.5 text-sm text-zinc-500">
-								{brand?.gmailConnected
-									? (brand.gmailMailbox ?? "Connected")
-									: "Not connected"}
+								{gmailConnected ? (gmailMailbox ?? "Connected") : "Not connected"}
 							</p>
 						</div>
 						{session?.hasAccess && (
-							<a
-								href="/api/gmail/connect?next=%2Fsettings%2Finboxes"
-								className="rounded-lg bg-black px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
-								{brand?.gmailConnected
-									? "Reconnect"
-									: "Authorize Gmail"}
-							</a>
+							<div className="flex shrink-0 items-center gap-2">
+								{gmailConnected ? (
+									<DisconnectInboxButton email={gmailMailbox ?? "this inbox"} />
+								) : null}
+								<a
+									href="/api/gmail/connect?next=%2Fsettings%2Finboxes"
+									className="rounded-lg bg-black px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+									{gmailConnected ? "Reconnect" : "Authorize Gmail"}
+								</a>
+							</div>
 						)}
 					</div>
 					<p className="mt-3 text-sm leading-6 text-zinc-600">
@@ -63,7 +76,7 @@ export default async function InboxesPage({ searchParams }: InboxesPageProps) {
 						are required. Mail from the last two days comes in when you
 						connect. New mail follows.
 					</p>
-					{brand?.gmailConnected && brand.supportFromName && (
+					{gmailConnected && brand?.supportFromName && (
 						<p className="mt-2 text-sm text-zinc-500">
 							Customers see {brand.supportFromName} as the sender. Change
 							that on the store page.

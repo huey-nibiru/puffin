@@ -7,7 +7,7 @@ import { STATUS_LABELS } from "@/app/email/params";
 import { loadCustomerPanel, loadInbox, loadThread } from "@/app/email/queries";
 import { ThreadSideDetails } from "@/app/email/thread-side-details";
 import type { CustomerPanel, EmailThread, InboxParams } from "@/app/email/types";
-import { db } from "@/db";
+import { db, unscopedQuery } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { currentBrand } from "@/lib/workspace";
@@ -18,6 +18,7 @@ import { mailThreadScope, openThreadClaim } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
 import { ConnectChannelBoard } from "./connect-channel-board";
 import { OpenMailList } from "./open-mail-list";
+import { InboxLiveScan } from "./inbox-live-scan";
 import { InboxToolbar } from "./inbox-toolbar";
 import { InboxThreadSlot, InboxUiProvider } from "./inbox-ui-context";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
@@ -96,13 +97,25 @@ export async function OpenMailView({
 	const slug = currentBrand()?.slug;
 	const chatHref = slug ? `/w/${slug}/support` : null;
 
+	const mailbox =
+		location.channel === "gmail" && session?.activeWorkspaceId
+			? (
+					await unscopedQuery<{ gmail_mailbox: string | null }>(
+						`SELECT gmail_mailbox FROM workspaces WHERE id = $1`,
+						[session.activeWorkspaceId],
+					)
+				)[0]?.gmail_mailbox
+			: null;
 	const status = inboxStatus(location);
 	const tab = inboxTab(location);
 	const kept = { ...params, thread: "", page: 1 };
 	const statusHrefs = Object.fromEntries(
-		INBOX_STATUSES.map((item) => [item, mailListHref(statusLocation(item), kept)]),
+		INBOX_STATUSES.map((item) => [
+			item,
+			mailListHref(statusLocation(item, location.channel), kept),
+		]),
 	) as Record<InboxStatusId, string>;
-	const statusBase = statusLocation(status);
+	const statusBase = statusLocation(status, location.channel);
 	const tabHrefs: Record<InboxTab, string> = {
 		mine: mailListHref({ ...statusBase, queueView: "mine", unscoped: false }, kept),
 		unassigned: mailListHref(
@@ -126,8 +139,13 @@ export async function OpenMailView({
 			statusHrefs={statusHrefs}
 			total={inbox.total}
 			selectedThreadId={params.thread}>
+			<InboxLiveScan />
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<InboxToolbar params={params} location={location} />
+				<InboxToolbar
+					params={params}
+					location={location}
+					title={inboxTitle(location, mailbox)}
+				/>
 				<div className="flex min-h-0 min-w-0 flex-1">
 					<InboxListPane threadOpen={threadOpen}>
 						<div className="flex shrink-0 items-center px-3 pt-2 lg:hidden">
@@ -184,7 +202,10 @@ function inboxTab(location: MailListLocation): InboxTab {
 	return "all";
 }
 
-function statusLocation(status: InboxStatusId): MailListLocation {
+function statusLocation(
+	status: InboxStatusId,
+	channel: MailListLocation["channel"],
+): MailListLocation {
 	const queueView =
 		status === "pending"
 			? "snoozed"
@@ -201,7 +222,14 @@ function statusLocation(status: InboxStatusId): MailListLocation {
 		saved: null,
 		filter: null,
 		unscoped: status === "all",
+		channel,
 	};
+}
+
+function inboxTitle(location: MailListLocation, mailbox: string | null): string {
+	if (location.channel === "contact-form") return "Contact form";
+	if (location.channel === "gmail") return mailbox || "Gmail";
+	return "Conversations";
 }
 
 async function OpenThreadPane({

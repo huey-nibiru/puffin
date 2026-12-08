@@ -69,6 +69,12 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		filter: savedView?.filter ?? null,
 		board: one(params.board) === "comments" ? "comments" : null,
 		unscoped: one(params.istatus) === "all",
+		channel:
+			one(params.channel) === "contact-form"
+				? "contact-form"
+				: one(params.channel) === "gmail"
+					? "gmail"
+					: "",
 	};
 
 	const mailTitle =
@@ -99,6 +105,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		<DeskFrame
 			title={mailTitle}
 			active={mailActive}
+			inboxChannel={location.channel || ""}
 			fill
 			showHeader={view === "order-updates"}>
 			{view === "order-updates" ? (

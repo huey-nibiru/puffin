@@ -524,12 +524,19 @@ export async function loadDesk(accountId?: string): Promise<DeskData | null> {
 	if (!id) return null;
 	const access = await requireAccount(id);
 	if (!access.ok) return null;
-	const [hours, facets, onboarding, usagePct] = await Promise.all([
+	const [hours, facets, onboarding, usagePct, mailbox] = await Promise.all([
 		loadBusinessHours(id),
 		loadFacets(id),
 		loadOnboarding(id),
 		usagePercent(id),
+		unscopedQuery<{ gmail_mailbox: string | null; gmail_connected: boolean }>(
+			`SELECT gmail_mailbox, gmail_connected FROM workspaces WHERE id = $1`,
+			[id],
+		),
 	]);
+	const connected = mailbox[0];
+	const gmailMailbox =
+		connected?.gmail_connected && connected.gmail_mailbox ? connected.gmail_mailbox : null;
 	return {
 		accountId: id,
 		accountName: access.membership.name,
@@ -550,5 +557,6 @@ export async function loadDesk(accountId?: string): Promise<DeskData | null> {
 		onboarding: { done: onboarding.done, total: onboarding.total },
 		tasks: onboarding.tasks,
 		usagePct,
+		gmailMailbox,
 	};
 }

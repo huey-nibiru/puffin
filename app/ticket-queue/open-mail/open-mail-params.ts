@@ -33,6 +33,8 @@ export type MailListLocation = {
 	board?: "comments" | null;
 	/** Status "All" — no status restriction on the mail list. */
 	unscoped?: boolean;
+	/** One sidebar inbox. Empty shows every channel together. */
+	channel?: "gmail" | "contact-form" | "";
 };
 
 const PAGE_MAX = 500;
@@ -161,6 +163,7 @@ export function mailListHref(
 		search.set("view", location.unscoped ? "open" : location.queueView);
 	}
 	if (location.unscoped) search.set("istatus", "all");
+	if (location.channel) search.set("channel", location.channel);
 	if (next.view !== "all") search.set("box", next.view);
 	if (next.q) search.set("mailq", next.q);
 	if (next.from) search.set("from", next.from);
