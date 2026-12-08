@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
 	useEffect,
 	useRef,
@@ -24,7 +24,10 @@ import {
 import { useTheme } from "@/app/theme-provider";
 import { signOutAction } from "@/app/main/sign-out-action";
 import { switchWorkspace } from "@/app/ticket-queue/shell/switch-workspace";
+import { SETTINGS_GROUPS } from "@/app/settings/settings-nav";
 import type { DeskData } from "@/lib/analytics/desk-types";
+
+const SETTINGS_RETURN_KEY = "puffin-settings-return";
 
 type ShellProps = {
 	desk: DeskData;
@@ -66,6 +69,8 @@ export function HelpdeskShell({
 	fill = false,
 }: ShellProps) {
 	const router = useRouter();
+	const pathname = usePathname();
+	const settingsOpen = pathname === "/settings" || pathname.startsWith("/settings/");
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -105,6 +110,29 @@ export function HelpdeskShell({
 	const accounts = desk.workspaces.filter((workspace) =>
 		`${workspace.name} ${workspace.id}`.toLowerCase().includes(accountQuery.trim().toLowerCase()),
 	);
+
+	function openSettings() {
+		if (!settingsOpen) {
+			try {
+				sessionStorage.setItem(SETTINGS_RETURN_KEY, `${pathname}${window.location.search}`);
+			} catch {
+				// Private mode can block storage; back still returns home.
+			}
+		}
+		router.push("/settings");
+	}
+
+	function closeSettings() {
+		let back = "/home";
+		try {
+			const stored = sessionStorage.getItem(SETTINGS_RETURN_KEY);
+			sessionStorage.removeItem(SETTINGS_RETURN_KEY);
+			if (stored && stored.startsWith("/") && !stored.startsWith("/settings")) back = stored;
+		} catch {
+			// Fall back to home.
+		}
+		router.push(back);
+	}
 
 	return (
 		<div className="hd flex h-dvh overflow-hidden bg-[var(--hd-page)] text-[var(--hd-text)]">
@@ -210,7 +238,15 @@ export function HelpdeskShell({
 						</div>
 					</div>
 					<nav className="mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3" onClick={() => setMobileOpen(false)}>
-						{mode === "marketing" ? (
+						{settingsOpen ? (
+							<SettingsMenu
+								collapsed={collapsed}
+								isAdmin={desk.user.role === "Administrator"}
+								pathname={pathname}
+								show={show}
+								onBack={closeSettings}
+							/>
+						) : mode === "marketing" ? (
 							<>
 								{MARKETING.filter((item) => show(item.label)).map((item) => (
 									<NavLink key={item.href} href={item.href} label={collapsed ? item.label.slice(0, 1) : item.label} active={active === item.href} badge={item.badge} />
@@ -298,7 +334,14 @@ export function HelpdeskShell({
 							<button type="button" aria-label="Notifications" className="rounded-md p-1 hover:bg-black/5" onClick={() => setNotice(notice === "bell" ? null : "bell")}>
 								<Bell className="h-4 w-4" />
 							</button>
-							<Link href="/settings" aria-label="Settings" className="rounded-md p-1 hover:bg-black/5"><Settings className="h-4 w-4" /></Link>
+							<button
+								type="button"
+								aria-label="Settings"
+								aria-current={settingsOpen ? "page" : undefined}
+								className={`rounded-md p-1 hover:bg-black/5 ${settingsOpen ? "bg-black/10" : ""}`}
+								onClick={openSettings}>
+								<Settings className="h-4 w-4" />
+							</button>
 							<button type="button" aria-label="Help" className="rounded-md p-1 hover:bg-black/5" onClick={() => setNotice(notice === "help" ? null : "help")}>
 								<CircleHelp className="h-4 w-4" />
 							</button>
@@ -366,6 +409,52 @@ function AppearanceToggle({ collapsed }: { collapsed: boolean }) {
 				</button>
 			</div>
 		</div>
+	);
+}
+
+function SettingsMenu({
+	collapsed,
+	isAdmin,
+	pathname,
+	show,
+	onBack,
+}: {
+	collapsed: boolean;
+	isAdmin: boolean;
+	pathname: string;
+	show: (label: string) => boolean;
+	onBack: () => void;
+}) {
+	return (
+		<>
+			<button
+				type="button"
+				aria-label="Back"
+				className="mb-1 flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium hover:bg-black/5"
+				onClick={(event) => {
+					event.stopPropagation();
+					onBack();
+				}}>
+				<ChevronLeft className="h-4 w-4 shrink-0" />
+				{collapsed ? null : <span>Settings</span>}
+			</button>
+			{SETTINGS_GROUPS.map((group) => {
+				const items = group.items.filter((item) => (isAdmin || !item.admin) && show(item.label));
+				if (items.length === 0) return null;
+				return (
+					<Group key={group.label} label={group.label} collapsed={collapsed}>
+						{items.map((item) => (
+							<NavLink
+								key={item.href}
+								href={item.href}
+								label={collapsed ? item.label.slice(0, 1) : item.label}
+								active={item.href === "/settings" ? pathname === "/settings" : pathname === item.href || pathname.startsWith(`${item.href}/`)}
+							/>
+						))}
+					</Group>
+				);
+			})}
+		</>
 	);
 }
 

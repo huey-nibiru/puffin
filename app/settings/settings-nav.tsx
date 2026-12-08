@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const GROUPS = [
+export const SETTINGS_GROUPS: {
+	label: string;
+	items: { href: string; label: string; admin: boolean }[];
+}[] = [
 	{
 		label: "Account",
 		items: [
@@ -35,7 +38,7 @@ const GROUPS = [
 export function SettingsNav({ isAdmin }: { isAdmin: boolean }) {
 	const pathname = usePathname();
 
-	const groups = GROUPS.map((group) => ({
+	const groups = SETTINGS_GROUPS.map((group) => ({
 		...group,
 		items: group.items.filter((item) => isAdmin || !item.admin),
 	})).filter((group) => group.items.length > 0);
