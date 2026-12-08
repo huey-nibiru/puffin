@@ -289,7 +289,6 @@ export function HelpdeskShell({
 									{desk.facets.inboxes.filter((item) => show(item.name)).map((item) => (
 										<NavLink key={item.id} href="/settings/inboxes" label={item.name} />
 									))}
-									{desk.facets.inboxes.length === 0 ? <p className="px-2 py-1 text-[12px] text-[#6B7280]">No inboxes yet</p> : null}
 								</Folder>
 								<Folder label="Labels" open={groups.labels} collapsed={collapsed} onToggle={() => setGroups((g) => ({ ...g, labels: !g.labels }))}>
 									{desk.facets.labels.filter((item) => show(item.name)).map((item) => (

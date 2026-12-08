@@ -11,7 +11,6 @@ const REASONS = [
 	"Billing & payments",
 	"Subscription",
 ];
-const INBOXES = ["Email", "Live chat", "Instagram"];
 const LABELS = ["VIP", "Urgent", "Wholesale"];
 const AGENTS = [
 	["analytics-avery@puffin.local", "Avery Chen"],
@@ -89,16 +88,6 @@ async function main() {
 		);
 		if (rows[0]) reasonIds.push(rows[0].id);
 	}
-	const inboxIds: string[] = [];
-	for (const name of INBOXES) {
-		const rows = await unscopedQuery<{ id: string }>(
-			`INSERT INTO inboxes (account_id, name) VALUES ($1, $2)
-			 ON CONFLICT (account_id, name) DO UPDATE SET name = EXCLUDED.name
-			 RETURNING id`,
-			[accountId, name],
-		);
-		if (rows[0]) inboxIds.push(rows[0].id);
-	}
 	const labelIds: string[] = [];
 	for (const name of LABELS) {
 		const rows = await unscopedQuery<{ id: string }>(
@@ -163,7 +152,7 @@ async function main() {
 			[
 				id,
 				accountId,
-				inboxIds[index % inboxIds.length] ?? null,
+				null,
 				agent,
 				status,
 				reasonIds[index % reasonIds.length] ?? null,
