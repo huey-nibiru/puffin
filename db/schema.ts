@@ -190,6 +190,7 @@ export const users = pgTable(
 			.defaultNow(),
 		approvedAt: timestamp("approved_at", { withTimezone: true }),
 		lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+		colorTheme: varchar("color_theme", { length: 32 }).notNull().default("puffin"),
 
 		// Cached agent KPIs. Targets are config; the rest are updated as the
 		// agent claims, reviews, and closes tickets.
@@ -919,6 +920,240 @@ export const auditLogRelations = relations(auditLog, ({ one }) => ({
 		references: [users.id],
 	}),
 }));
+
+/* -------------------------------------------------------------------------- */
+/*  HELPDESK ANALYTICS                                                         */
+/*  Workspaces are accounts. These tables back the Home dashboard.            */
+/* -------------------------------------------------------------------------- */
+
+export const contactReasons = pgTable(
+	"contact_reasons",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 120 }).notNull(),
+		position: integer("position").notNull().default(0),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("contact_reasons_account_name_idx").on(table.accountId, table.name),
+	],
+);
+
+export const inboxes = pgTable(
+	"inboxes",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 120 }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("inboxes_account_name_idx").on(table.accountId, table.name),
+	],
+);
+
+export const labels = pgTable(
+	"labels",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 120 }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [uniqueIndex("labels_account_name_idx").on(table.accountId, table.name)],
+);
+
+export const teams = pgTable(
+	"teams",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 120 }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [index("teams_account_idx").on(table.accountId)],
+);
+
+export const teamMembers = pgTable(
+	"team_members",
+	{
+		teamId: uuid("team_id")
+			.notNull()
+			.references(() => teams.id, { onDelete: "cascade" }),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+	},
+	(table) => [primaryKey({ columns: [table.teamId, table.userId] })],
+);
+
+export const conversations = pgTable(
+	"conversations",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		inboxId: uuid("inbox_id").references(() => inboxes.id, { onDelete: "set null" }),
+		assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+		status: varchar("status", { length: 16 }).notNull().default("open"),
+		contactReasonId: uuid("contact_reason_id").references(() => contactReasons.id, {
+			onDelete: "set null",
+		}),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+		firstCustomerMessageAt: timestamp("first_customer_message_at", {
+			withTimezone: true,
+		}),
+		firstAgentReplyAt: timestamp("first_agent_reply_at", { withTimezone: true }),
+		resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+		handledByAi: boolean("handled_by_ai").notNull().default(false),
+		escalatedToHumanAt: timestamp("escalated_to_human_at", { withTimezone: true }),
+		imported: boolean("imported").notNull().default(false),
+		agentReplyCount: integer("agent_reply_count").notNull().default(0),
+		hasAiReply: boolean("has_ai_reply").notNull().default(false),
+		hasHumanReply: boolean("has_human_reply").notNull().default(false),
+	},
+	(table) => [
+		index("conversations_account_created_idx").on(table.accountId, table.createdAt),
+		index("conversations_account_resolved_idx").on(table.accountId, table.resolvedAt),
+	],
+);
+
+export const messages = pgTable(
+	"messages",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		conversationId: uuid("conversation_id")
+			.notNull()
+			.references(() => conversations.id, { onDelete: "cascade" }),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		direction: varchar("direction", { length: 16 }).notNull(),
+		senderType: varchar("sender_type", { length: 16 }).notNull(),
+		senderId: uuid("sender_id").references(() => users.id, { onDelete: "set null" }),
+		isInternalNote: boolean("is_internal_note").notNull().default(false),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		index("messages_conversation_created_idx").on(
+			table.conversationId,
+			table.createdAt,
+		),
+		index("messages_account_created_idx").on(table.accountId, table.createdAt),
+	],
+);
+
+export const csatRatings = pgTable(
+	"csat_ratings",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		conversationId: uuid("conversation_id")
+			.notNull()
+			.references(() => conversations.id, { onDelete: "cascade" }),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		agentId: uuid("agent_id").references(() => users.id, { onDelete: "set null" }),
+		rating: integer("rating").notNull(),
+		comment: text("comment"),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		index("csat_ratings_account_created_idx").on(table.accountId, table.createdAt),
+	],
+);
+
+export const conversationLabels = pgTable(
+	"conversation_labels",
+	{
+		conversationId: uuid("conversation_id")
+			.notNull()
+			.references(() => conversations.id, { onDelete: "cascade" }),
+		labelId: uuid("label_id")
+			.notNull()
+			.references(() => labels.id, { onDelete: "cascade" }),
+	},
+	(table) => [
+		primaryKey({ columns: [table.conversationId, table.labelId] }),
+		index("conversation_labels_label_idx").on(table.labelId),
+	],
+);
+
+export const businessHours = pgTable("business_hours", {
+	accountId: uuid("account_id")
+		.primaryKey()
+		.references(() => workspaces.id, { onDelete: "cascade" }),
+	timezone: varchar("timezone", { length: 64 }).notNull().default("America/New_York"),
+	schedule: jsonb("schedule").notNull(),
+	holidays: jsonb("holidays").notNull().default([]),
+});
+
+export const dashboards = pgTable(
+	"dashboards",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		ownerId: uuid("owner_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 160 }).notNull(),
+		description: text("description"),
+		isDefault: boolean("is_default").notNull().default(false),
+		layout: jsonb("layout").notNull(),
+		access: varchar("access", { length: 16 }).notNull().default("restricted"),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [index("dashboards_account_idx").on(table.accountId)],
+);
+
+export const dashboardShares = pgTable(
+	"dashboard_shares",
+	{
+		dashboardId: uuid("dashboard_id")
+			.notNull()
+			.references(() => dashboards.id, { onDelete: "cascade" }),
+		principalType: varchar("principal_type", { length: 16 }).notNull(),
+		principalId: uuid("principal_id").notNull(),
+	},
+	(table) => [
+		primaryKey({
+			columns: [table.dashboardId, table.principalType, table.principalId],
+		}),
+	],
+);
+
+export const onboardingTasks = pgTable(
+	"onboarding_tasks",
+	{
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		taskKey: varchar("task_key", { length: 64 }).notNull(),
+		completedAt: timestamp("completed_at", { withTimezone: true }),
+	},
+	(table) => [primaryKey({ columns: [table.accountId, table.taskKey] })],
+);
 
 /* -------------------------------------------------------------------------- */
 /*  INFERRED TYPES                                                            */

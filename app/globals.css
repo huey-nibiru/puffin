@@ -13,6 +13,7 @@
   --accent-hover: #d84315;
   --accent-soft: #fde8df;
   --accent-rail: #f0c14a;
+  --accent-foreground: #ffffff;
   --sidebar-icon-bar: 48px;
   --color-zinc-50: #fffcf8;
   --color-zinc-100: #f4f1ea;
@@ -70,6 +71,216 @@
   --color-violet-700: #f4f1ea;
   --color-violet-800: #fffcf8;
   --color-violet-900: #ffffff;
+  --accent-foreground: #ffffff;
+  color-scheme: dark;
+}
+
+/* Named color themes. Puffin is :root / .dark above. Light and Dark stay separate. */
+html[data-color-theme="mono"] {
+  --background: #f7f7f7;
+  --foreground: #111111;
+  --canvas: #f7f7f7;
+  --surface: #ffffff;
+  --surface-muted: #f0f0f0;
+  --selected: #e6e6e6;
+  --accent: #111111;
+  --accent-hover: #000000;
+  --accent-soft: #e6e6e6;
+  --accent-rail: #737373;
+  --accent-foreground: #ffffff;
+  --color-zinc-50: #ffffff;
+  --color-zinc-100: #f4f4f4;
+  --color-zinc-200: #e5e5e5;
+  --color-zinc-300: #d4d4d4;
+  --color-zinc-400: #a3a3a3;
+  --color-zinc-500: #737373;
+  --color-zinc-600: #525252;
+  --color-zinc-700: #404040;
+  --color-zinc-800: #262626;
+  --color-zinc-900: #171717;
+  --color-zinc-950: #0a0a0a;
+  color-scheme: light;
+}
+
+html.dark[data-color-theme="mono"] {
+  --background: #111111;
+  --foreground: #f5f5f5;
+  --canvas: #111111;
+  --surface: #1c1c1c;
+  --surface-muted: #161616;
+  --selected: #2a2a2a;
+  --accent: #f5f5f5;
+  --accent-hover: #ffffff;
+  --accent-soft: #2a2a2a;
+  --accent-rail: #a3a3a3;
+  --accent-foreground: #111111;
+  --color-zinc-50: #1c1c1c;
+  --color-zinc-100: #262626;
+  --color-zinc-200: #333333;
+  --color-zinc-300: #525252;
+  --color-zinc-400: #a3a3a3;
+  --color-zinc-500: #bdbdbd;
+  --color-zinc-600: #d4d4d4;
+  --color-zinc-700: #e5e5e5;
+  --color-zinc-800: #f5f5f5;
+  --color-zinc-900: #fafafa;
+  --color-zinc-950: #ffffff;
+  color-scheme: dark;
+}
+
+html[data-color-theme="lava"] {
+  --background: #fff6f4;
+  --foreground: #3f1212;
+  --canvas: #fff6f4;
+  --surface: #fffdfc;
+  --surface-muted: #fff1ee;
+  --selected: #ffe4e0;
+  --accent: #e11d2e;
+  --accent-hover: #be1230;
+  --accent-soft: #ffe4e6;
+  --accent-rail: #fb7185;
+  --accent-foreground: #ffffff;
+  --color-zinc-50: #fffdfc;
+  --color-zinc-100: #fff1ee;
+  --color-zinc-200: #ffd5d0;
+  --color-zinc-300: #f5b3ab;
+  --color-zinc-400: #c47878;
+  --color-zinc-500: #9a4a4a;
+  --color-zinc-600: #7a3030;
+  --color-zinc-700: #5c2020;
+  --color-zinc-800: #3f1212;
+  --color-zinc-900: #2a0c0c;
+  --color-zinc-950: #1a0707;
+  color-scheme: light;
+}
+
+html.dark[data-color-theme="lava"] {
+  --background: #1a0b0c;
+  --foreground: #fff1f2;
+  --canvas: #1a0b0c;
+  --surface: #2a1214;
+  --surface-muted: #220e10;
+  --selected: #4a1820;
+  --accent: #fb7185;
+  --accent-hover: #fda4af;
+  --accent-soft: #4a1820;
+  --accent-rail: #e11d48;
+  --accent-foreground: #1a0b0c;
+  --color-zinc-50: #2a1214;
+  --color-zinc-100: #3a181c;
+  --color-zinc-200: #5c242c;
+  --color-zinc-300: #8a4050;
+  --color-zinc-400: #c47888;
+  --color-zinc-500: #e7b4bc;
+  --color-zinc-600: #f3d0d4;
+  --color-zinc-700: #ffe4e6;
+  --color-zinc-800: #fff1f2;
+  --color-zinc-900: #fff7f7;
+  --color-zinc-950: #ffffff;
+  color-scheme: dark;
+}
+
+html[data-color-theme="coral"] {
+  --background: #f3f8fb;
+  --foreground: #0c2340;
+  --canvas: #f3f8fb;
+  --surface: #fbfdfe;
+  --surface-muted: #e7f2f7;
+  --selected: #d7eef5;
+  --accent: #0e7490;
+  --accent-hover: #155e75;
+  --accent-soft: #d7eef5;
+  --accent-rail: #38bdf8;
+  --accent-foreground: #ffffff;
+  --color-zinc-50: #fbfdfe;
+  --color-zinc-100: #e7f2f7;
+  --color-zinc-200: #c9e2ec;
+  --color-zinc-300: #9ec8d8;
+  --color-zinc-400: #5e8eaa;
+  --color-zinc-500: #3d6d88;
+  --color-zinc-600: #24556e;
+  --color-zinc-700: #163e54;
+  --color-zinc-800: #0c2340;
+  --color-zinc-900: #081828;
+  --color-zinc-950: #041018;
+  color-scheme: light;
+}
+
+html.dark[data-color-theme="coral"] {
+  --background: #071820;
+  --foreground: #e7f4f8;
+  --canvas: #071820;
+  --surface: #0e2430;
+  --surface-muted: #0a1c26;
+  --selected: #123444;
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-soft: #123444;
+  --accent-rail: #0e7490;
+  --accent-foreground: #071820;
+  --color-zinc-50: #0e2430;
+  --color-zinc-100: #123444;
+  --color-zinc-200: #1a4a60;
+  --color-zinc-300: #2a6d88;
+  --color-zinc-400: #7eb0c4;
+  --color-zinc-500: #b7d5e2;
+  --color-zinc-600: #d3e8f0;
+  --color-zinc-700: #e7f4f8;
+  --color-zinc-800: #f3fafc;
+  --color-zinc-900: #f8fcfd;
+  --color-zinc-950: #ffffff;
+  color-scheme: dark;
+}
+
+html[data-color-theme="earth"] {
+  --background: #f4f1e8;
+  --foreground: #2c2618;
+  --canvas: #f4f1e8;
+  --surface: #fbf9f3;
+  --surface-muted: #efeadd;
+  --selected: #e7ecd4;
+  --accent: #6b7c3a;
+  --accent-hover: #55632e;
+  --accent-soft: #e7ecd4;
+  --accent-rail: #a3b56a;
+  --accent-foreground: #ffffff;
+  --color-zinc-50: #fbf9f3;
+  --color-zinc-100: #efeadd;
+  --color-zinc-200: #ddd4c0;
+  --color-zinc-300: #c4b89a;
+  --color-zinc-400: #8d846c;
+  --color-zinc-500: #6d6552;
+  --color-zinc-600: #564e3e;
+  --color-zinc-700: #3f382c;
+  --color-zinc-800: #2c2618;
+  --color-zinc-900: #1c1810;
+  --color-zinc-950: #100e0a;
+  color-scheme: light;
+}
+
+html.dark[data-color-theme="earth"] {
+  --background: #1c1914;
+  --foreground: #f3efe4;
+  --canvas: #1c1914;
+  --surface: #262219;
+  --surface-muted: #201c16;
+  --selected: #33301a;
+  --accent: #a3b56a;
+  --accent-hover: #c5d48a;
+  --accent-soft: #33301a;
+  --accent-rail: #6b7c3a;
+  --accent-foreground: #1c1914;
+  --color-zinc-50: #262219;
+  --color-zinc-100: #33301a;
+  --color-zinc-200: #4a4332;
+  --color-zinc-300: #6d6552;
+  --color-zinc-400: #a39880;
+  --color-zinc-500: #c9bfa6;
+  --color-zinc-600: #ddd4c0;
+  --color-zinc-700: #efeadd;
+  --color-zinc-800: #f3efe4;
+  --color-zinc-900: #faf7f0;
+  --color-zinc-950: #ffffff;
   color-scheme: dark;
 }
 
@@ -85,7 +296,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-rail: var(--accent-rail);
   --color-brand-background: var(--surface);
-  --color-brand-border: #e4ddd2;
+  --color-brand-border: var(--color-zinc-200);
   --shadow-brand-500: 0 10px 28px rgb(23 21 19 / 0.12), 0 2px 8px rgb(241 90 34 / 0.16);
   --shadow-brand-bevel-100: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(24 24 27 / 0.06);
   --font-sans: var(--font-geist-sans);
@@ -325,4 +536,109 @@ body {
 .dark .ticket-detail-panel ::placeholder {
   color: #fff !important;
   opacity: 1;
+}
+
+.hd {
+  --hd-page: var(--background);
+  --hd-sidebar: var(--background);
+  --hd-card: var(--surface);
+  --hd-text: var(--foreground);
+  --hd-muted: var(--color-zinc-500);
+  --hd-secondary: var(--color-zinc-600);
+  --hd-accent: var(--accent);
+  --hd-border: var(--color-zinc-200);
+  --hd-shadow: 0 1px 2px rgb(23 21 19 / 0.04), 0 1px 3px rgb(23 21 19 / 0.06);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.dark .hd {
+  --hd-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.34);
+}
+
+/* The desk markup uses a fixed light palette. Remap it onto the app theme. */
+.hd .bg-white {
+  background-color: var(--surface);
+}
+.hd .bg-\[\#F2F2F2\],
+.hd .bg-\[\#F7F7F7\],
+.hd .bg-\[var\(--hd-page\)\] {
+  background-color: var(--background);
+}
+.hd .bg-\[\#F3F4F6\] {
+  background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.hd .bg-\[\#E5E7EB\] {
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+.hd .hover\:bg-\[\#F3F4F6\]:hover,
+.hd .hover\:bg-black\/5:hover {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.hd .bg-black {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+.hd .text-\[\#6B7280\],
+.hd .text-\[\#52525B\] {
+  color: var(--hd-muted);
+}
+.hd .text-\[\#111827\],
+.hd .hover\:text-\[\#111827\]:hover {
+  color: var(--foreground);
+}
+.hd .text-\[\#1F93FF\] {
+  color: var(--accent);
+}
+.hd .bg-\[\#1F93FF\] {
+  background-color: var(--accent);
+}
+.hd .border-\[\#1F93FF\] {
+  border-color: var(--accent);
+}
+.hd .bg-\[\#E8F3FF\] {
+  background-color: var(--accent-soft);
+}
+.hd .border-\[\#E5E7EB\],
+.hd .border-\[\#F3F4F6\] {
+  border-color: var(--hd-border);
+}
+.hd .border-black {
+  border-color: var(--foreground);
+}
+.hd .border-black\/5 {
+  border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.hd .border-\[\#F2F2F2\] {
+  border-color: var(--background);
+}
+.hd .ring-\[\#1F93FF\] {
+  --tw-ring-color: var(--accent);
+}
+.hd :where(input:not([type="checkbox"]), select, textarea) {
+  background-color: var(--surface);
+  color: var(--foreground);
+}
+
+@keyframes hd-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.hd-shimmer {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--foreground) 8%, var(--background)) 25%,
+    var(--background) 37%,
+    color-mix(in srgb, var(--foreground) 8%, var(--background)) 63%
+  );
+  background-size: 400% 100%;
+  animation: hd-shimmer 1.4s ease infinite;
+}
+
+.react-grid-item.react-grid-placeholder {
+  background: var(--accent);
+  opacity: 0.15;
+  border-radius: 12px;
 }

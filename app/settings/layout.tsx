@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
 import { auth } from "@/lib/auth";
 import { SettingsNav } from "./settings-nav";
 
@@ -21,8 +22,7 @@ export default async function SettingsLayout({
 	}
 
 	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="settings" />
+		<DeskFrame title="Settings" active="settings" fill>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="border-b border-zinc-200 px-4 py-4 sm:px-6">
 					<div className="flex items-center gap-2">
@@ -41,6 +41,6 @@ export default async function SettingsLayout({
 					</div>
 				</div>
 			</main>
-		</div>
+		</DeskFrame>
 	);
 }

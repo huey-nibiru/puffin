@@ -1,10 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider, themeInitScript } from "@/app/theme-provider";
 import { ShopifyEmbeddedSession } from "@/app/shopify-embedded-session";
 import { TicketAlertsProvider } from "@/app/ticket-queue/shell/ticket-alerts";
+import { auth } from "@/lib/auth";
+import { colorThemeForUser } from "@/lib/color-theme-store";
+
+const inter = Inter({
+	subsets: ["latin"],
+	variable: "--font-inter",
+	display: "swap",
+});
 
 export const metadata: Metadata = {
 	title: "Support desk",
@@ -17,12 +26,18 @@ export const viewport: Viewport = {
 	viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+	const session = await auth();
+	const colorTheme = session?.user?.id
+		? await colorThemeForUser(session.user.id)
+		: "puffin";
+
 	return (
 		<html
 			lang="en"
+			data-color-theme={colorTheme}
 			suppressHydrationWarning
-			className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
+			className={`${GeistSans.variable} ${GeistMono.variable} ${inter.variable} h-full antialiased`}>
 			<head>
 				<script
 					id="puffin-theme"

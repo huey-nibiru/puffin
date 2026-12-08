@@ -3,6 +3,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { signOutAction } from "@/app/main/sign-out-action";
+import { colorThemeForUser } from "@/lib/color-theme-store";
+import { ColorThemePicker } from "../color-theme-picker";
 import { PasswordForm } from "../password-form";
 
 const ROLE_LABELS = {
@@ -26,6 +28,7 @@ export default async function ProfilePage() {
 
 	if (!currentUser) return null;
 
+	const colorTheme = await colorThemeForUser(session.user.id);
 	const role = session.role === "admin" ? "admin" : "agent";
 
 	return (
@@ -55,6 +58,7 @@ export default async function ProfilePage() {
 					<PasswordForm hasPassword={Boolean(currentUser.passwordHash)} />
 				</div>
 			</section>
+			<ColorThemePicker current={colorTheme} />
 			<form action={signOutAction} className="mt-4">
 				<button
 					type="submit"

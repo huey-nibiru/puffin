@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { auditLog, memberships, users, workspaces } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { isColorTheme } from "@/lib/color-theme";
+import { ensureColorThemeColumn } from "@/lib/color-theme-store";
 import { hashPassword, passwordError, verifyPassword } from "@/lib/password";
 
 export type InviteState = {
@@ -286,6 +288,19 @@ export async function setPassword(
 
 	revalidatePath("/settings/profile");
 	return { success: "Password saved. You can sign in with it next time." };
+}
+
+export async function setColorTheme(theme: string): Promise<{ error?: string }> {
+	const session = await auth();
+	if (!session?.user?.id) return { error: "Sign in required." };
+	if (!isColorTheme(theme)) return { error: "Unknown theme." };
+	await ensureColorThemeColumn();
+	await db
+		.update(users)
+		.set({ colorTheme: theme, updatedAt: new Date() })
+		.where(eq(users.id, session.user.id));
+	revalidatePath("/", "layout");
+	return {};
 }
 
 async function upsertMembership(

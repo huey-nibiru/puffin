@@ -8,7 +8,7 @@ import { OrderUpdatesView } from "@/app/ticket-queue/order-updates/order-updates
 import { isQueueView, type QueueView } from "@/app/ticket-queue/_shared/queue-types";
 import { readTicketViewQuery } from "@/app/ticket-queue/queue/ticket-view-filters";
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
 
 type MainPageProps = {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -60,14 +60,32 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		board: one(params.board) === "comments" ? "comments" : null,
 	};
 
-	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar
-				activeView={search || savedView ? null : view}
-				activeSavedViewId={savedView?.query.saved ?? null}
-				activeBoard={location.board ?? null}
-			/>
+	const mailTitle =
+		location.board === "comments"
+			? "Comments"
+			: view === "spam"
+				? "Spam"
+				: view === "snoozed"
+					? "Pending"
+					: view === "closed"
+						? "Resolved tickets"
+						: view === "order-updates"
+							? "Order updates"
+							: "Conversations";
+	// Which home-shell item this queue belongs to.
+	const mailActive =
+		location.board === "comments"
+			? "comments"
+			: view === "spam"
+				? "spam"
+				: view === "snoozed"
+					? "pending"
+					: view === "closed"
+						? "resolved"
+						: "conversations";
 
+	return (
+		<DeskFrame title={mailTitle} active={mailActive} fill>
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 				<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
 					{view === "order-updates" ? (
@@ -84,6 +102,6 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 					)}
 				</main>
 			</div>
-		</div>
+		</DeskFrame>
 	);
 }

@@ -860,7 +860,7 @@ export function SidebarClient({
 									/>
 								</Suspense>
 								<DeskLink href="/settings" label="Getting started" onNavigate={closeMobile} />
-								<DeskLink href="/main" label="Home" onNavigate={closeMobile} />
+								<DeskLink href="/home" label="Home" onNavigate={closeMobile} />
 								<DeskLink
 									href="/main?view=open"
 									label="All conversations"

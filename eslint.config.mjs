@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Nested checkout of this repo. Git ignores it, and it is not part of the app.
+    "puffin/**",
   ]),
 ]);
 

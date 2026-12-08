@@ -9,7 +9,8 @@ import {
 	bindRequestWorkspace,
 	currentBrand,
 } from "@/lib/workspace";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
+import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar";
 import { CustomerSearch } from "./customer-search";
 import { CustomersTable } from "./customers-table";
 
@@ -76,9 +77,7 @@ export default async function CustomersPage({
 	}
 
 	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="customers" />
-
+		<DeskFrame title="Customers" active="customers" fill>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="flex flex-col gap-3 border-b border-zinc-200 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-10">
 					<div className="flex min-w-0 items-start gap-2">
@@ -131,6 +130,6 @@ export default async function CustomersPage({
 					/>
 				)}
 			</main>
-		</div>
+		</DeskFrame>
 	);
 }

@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import { currentBrand } from "@/lib/workspace";
-import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
 import { parseStoreCatalog } from "./catalog";
 import { CreateOrderView } from "./create-order-view";
 
@@ -18,12 +18,11 @@ export default async function CreateOrderPage() {
 	}
 
 	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="create-order" />
+		<DeskFrame title="Create order" active="create-order" fill>
 			<CreateOrderView
 				catalog={parseStoreCatalog(currentBrand()?.catalog)}
 				storeName={currentBrand()?.name ?? "this store"}
 			/>
-		</div>
+		</DeskFrame>
 	);
 }
