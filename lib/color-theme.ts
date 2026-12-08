@@ -10,10 +10,10 @@ export const COLOR_THEMES = [
 	{
 		id: "fire",
 		label: "Fire",
-		ground: "#f8f1e8",
-		ink: "#3a2618",
-		accent: "#c45c26",
-		swatch: "radial-gradient(circle at 32% 26%, #f6d48a 0%, #d4652f 46%, #7a2e16 100%)",
+		ground: "#fbf3f1",
+		ink: "#3f1614",
+		accent: "#d14332",
+		swatch: "radial-gradient(circle at 32% 26%, #f6c9a0 0%, #e24a38 46%, #8c1e22 100%)",
 	},
 	{
 		id: "water",

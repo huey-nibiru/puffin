@@ -40,6 +40,8 @@ type ShellProps = {
 	onFullScreen?: (value: boolean) => void;
 	/** Fill the content area edge to edge, for queues and other full-height tools. */
 	fill?: boolean;
+	/** The inbox panel has its own title, so the page header can stay hidden. */
+	showHeader?: boolean;
 };
 
 const MARKETING = [
@@ -67,6 +69,7 @@ export function HelpdeskShell({
 	fullScreen = false,
 	onFullScreen,
 	fill = false,
+	showHeader = true,
 }: ShellProps) {
 	const router = useRouter();
 	const pathname = usePathname();
@@ -386,7 +389,7 @@ export function HelpdeskShell({
 				</aside>
 			)}
 			<div className="flex min-w-0 flex-1 flex-col">
-				<header className="flex h-14 shrink-0 items-center justify-between gap-3 bg-[var(--hd-page)] px-5">
+				{showHeader ? <header className="flex h-14 shrink-0 items-center justify-between gap-3 bg-[var(--hd-page)] px-5">
 					<h1 className="truncate text-lg font-semibold">{title}</h1>
 					<div className="flex items-center gap-2">
 						{onFullScreen ? (
@@ -399,7 +402,7 @@ export function HelpdeskShell({
 						) : null}
 						{actions}
 					</div>
-				</header>
+				</header> : null}
 				<div className={fill ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-auto"}>{children}</div>
 			</div>
 		</div>

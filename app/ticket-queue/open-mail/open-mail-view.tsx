@@ -16,11 +16,16 @@ import { canEditTicket, canReplyToAssignedTicket } from "../_shared/can-edit-tic
 import { formatAssigneeName } from "../_shared/format";
 import { mailThreadScope, openThreadClaim } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
-import { AssignmentChips } from "./assignment-chips";
 import { ConnectChannelBoard } from "./connect-channel-board";
 import { OpenMailList } from "./open-mail-list";
-import { MailListControls } from "./mail-list-controls";
+import { InboxToolbar } from "./inbox-toolbar";
+import { InboxThreadSlot, InboxUiProvider } from "./inbox-ui-context";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
+import {
+	INBOX_STATUSES,
+	type InboxStatusId,
+	type InboxTab,
+} from "@/lib/conversations/inbox-ui";
 import { OpenMailRemarks } from "./open-mail-remarks";
 import { ResizableReplyPane } from "../detail/resizable-reply-pane";
 import { getQueueStaff, getTicketThread } from "../queue/queries";
@@ -44,22 +49,6 @@ export async function threadIdForTicket(ticketId: string): Promise<string | null
 		.where(eq(tickets.id, ticketId))
 		.limit(1);
 	return row?.gmailThreadId ?? null;
-}
-
-const VIEW_TITLES: Record<MailListLocation["queueView"], string> = {
-	mine: "My tickets",
-	open: "Open tickets",
-	snoozed: "Snoozed",
-	closed: "Closed tickets",
-	spam: "Spam",
-	trash: "Trash",
-	"order-updates": "Workflows",
-};
-
-function mailTitle(location: MailListLocation): string {
-	if (location.search) return "Search";
-	if (location.saved?.name) return location.saved.name;
-	return VIEW_TITLES[location.queueView];
 }
 
 export async function OpenMailView({
@@ -107,44 +96,112 @@ export async function OpenMailView({
 	const slug = currentBrand()?.slug;
 	const chatHref = slug ? `/w/${slug}/support` : null;
 
+	const status = inboxStatus(location);
+	const tab = inboxTab(location);
+	const kept = { ...params, thread: "", page: 1 };
+	const statusHrefs = Object.fromEntries(
+		INBOX_STATUSES.map((item) => [item, mailListHref(statusLocation(item), kept)]),
+	) as Record<InboxStatusId, string>;
+	const statusBase = statusLocation(status);
+	const tabHrefs: Record<InboxTab, string> = {
+		mine: mailListHref({ ...statusBase, queueView: "mine", unscoped: false }, kept),
+		unassigned: mailListHref(
+			{
+				...statusBase,
+				queueView: "open",
+				unscoped: false,
+				saved: { saved: "unassigned", assigned: "unassigned", name: "Unassigned" },
+				filter: { assigned_to: "unassigned", priority: "any", status: "any", category: "any" },
+			},
+			kept,
+		),
+		all: mailListHref(statusBase, kept),
+	};
+
 	return (
-		<div className="flex min-h-0 min-w-0 flex-1">
-			<InboxListPane threadOpen={threadOpen}>
-				<div className="relative flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-2.5">
-					<MobileMenuButton />
-					<h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-						{showBoard ? "Conversations" : mailTitle(location)}
-					</h1>
-					<AssignmentChips location={location} />
-					{!showBoard && (
-						<MailListControls params={params} location={location} />
-					)}
+		<InboxUiProvider
+			status={status}
+			tab={tab}
+			tabHrefs={tabHrefs}
+			statusHrefs={statusHrefs}
+			total={inbox.total}
+			selectedThreadId={params.thread}>
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+				<InboxToolbar params={params} location={location} />
+				<div className="flex min-h-0 min-w-0 flex-1">
+					<InboxListPane threadOpen={threadOpen}>
+						<div className="flex shrink-0 items-center px-3 pt-2 lg:hidden">
+							<MobileMenuButton />
+						</div>
+						<OpenMailList
+							params={{ ...params, page: 1 }}
+							inbox={inbox}
+							location={location}
+							assignableUsers={staff.assignableUsers}
+							currentUserId={session?.user?.id ?? null}
+							emptyChannel={showBoard}
+							chatHref={chatHref}
+						/>
+					</InboxListPane>
+					<InboxThreadSlot threadOpen={threadOpen}>
+						{showBoard ? (
+							<section className="hidden min-h-0 min-w-0 flex-1 overflow-y-auto lg:block">
+								<ConnectChannelBoard chatHref={chatHref} />
+							</section>
+						) : (
+							<OpenThreadPane
+								params={params}
+								location={location}
+								thread={thread}
+								threadOpen={threadOpen}
+								customer={customer}
+							/>
+						)}
+					</InboxThreadSlot>
 				</div>
-				<OpenMailList
-					params={{ ...params, page: 1 }}
-					inbox={inbox}
-					location={location}
-					assignableUsers={staff.assignableUsers}
-					currentUserId={session?.user?.id ?? null}
-					emptyChannel={showBoard}
-					chatHref={chatHref}
-				/>
-			</InboxListPane>
-			{showBoard ? (
-				<section className="hidden min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface lg:block">
-					<ConnectChannelBoard chatHref={chatHref} />
-				</section>
-			) : (
-			<OpenThreadPane
-				params={params}
-				location={location}
-				thread={thread}
-				threadOpen={threadOpen}
-				customer={customer}
-			/>
-			)}
-		</div>
+			</div>
+		</InboxUiProvider>
 	);
+}
+
+function inboxStatus(location: MailListLocation): InboxStatusId {
+	if (location.unscoped) return "all";
+	if (location.queueView === "snoozed") return "pending";
+	if (location.queueView === "closed") return "resolved";
+	if (location.queueView === "trash") return "hidden";
+	if (location.queueView === "spam") return "spam";
+	return "open";
+}
+
+function inboxTab(location: MailListLocation): InboxTab {
+	if (location.queueView === "mine") return "mine";
+	if (
+		location.filter?.assigned_to === "unassigned" ||
+		location.saved?.assigned === "unassigned"
+	) {
+		return "unassigned";
+	}
+	return "all";
+}
+
+function statusLocation(status: InboxStatusId): MailListLocation {
+	const queueView =
+		status === "pending"
+			? "snoozed"
+			: status === "resolved"
+				? "closed"
+				: status === "hidden"
+					? "trash"
+					: status === "spam"
+						? "spam"
+						: "open";
+	return {
+		queueView,
+		search: "",
+		saved: null,
+		filter: null,
+		unscoped: status === "all",
+	};
 }
 
 async function OpenThreadPane({
@@ -187,30 +244,27 @@ async function OpenThreadPane({
 	const showDetails = Boolean(thread);
 
 	const conversation = (
-		<section
-			className={`min-h-0 min-w-0 flex-1 flex-col bg-surface ${
+			<section
+			className={`min-h-0 min-w-0 flex-1 flex-col bg-transparent ${
 				threadOpen ? "flex" : "hidden lg:flex"
 			}`}>
 			{ticket && <TicketLiveRefresh ticketId={ticket.id} />}
-			<header className="flex items-center gap-2 border-b border-zinc-200 bg-surface px-3 py-2.5 sm:px-4">
+			{thread ? (
+			<header className="flex items-center gap-2 border-b border-zinc-200/80 bg-surface/80 px-3 py-2.5 sm:px-4">
 				<Link
 					href={backHref}
 					className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-foreground hover:bg-zinc-100 lg:hidden">
 					Back
 				</Link>
 				<div className="min-w-0 flex-1">
-					<h2 className="truncate text-[15px] font-bold text-foreground">
-						<span className="mr-1 font-medium text-zinc-400">#</span>
-						{thread?.subject ??
-							(threadOpen ? "Conversation" : "No conversation selected")}
+					<h2 className="truncate text-[15px] font-medium text-foreground">
+						{`${thread.customerName || thread.messages[0]?.fromName || "Conversation"} · ${thread.subject}`}
 					</h2>
-					{thread && (
-						<p className="truncate text-[12px] text-zinc-500">
-							{ticket
-								? `Ticket · ${ticket.ticketNumber}`
-								: STATUS_LABELS[thread.classificationStatus ?? "unclassified"]}
-						</p>
-					)}
+					<p className="truncate text-[12px] text-zinc-500">
+						{ticket
+							? `#${ticket.ticketNumber}`
+							: STATUS_LABELS[thread.classificationStatus ?? "unclassified"]}
+					</p>
 				</div>
 				{thread && (
 					<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
@@ -237,10 +291,9 @@ async function OpenThreadPane({
 					</div>
 				)}
 			</header>
+			) : null}
 			<div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
-				{!threadOpen && (
-					<p className="text-sm text-zinc-500">Select a conversation to read it.</p>
-				)}
+				{!threadOpen && <PickConversation />}
 				{threadOpen && !thread && (
 					<div>
 						<p className="text-sm font-medium text-foreground">
@@ -313,6 +366,13 @@ async function OpenThreadPane({
 					</p>
 				</div>
 			)}
+			<p className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t border-zinc-200/70 px-4 py-2 text-[11px] text-zinc-400">
+				<span>↑↓ Navigate</span>
+				<span>←→ Change tab</span>
+				<span>R Reply</span>
+				<span>H Set pending</span>
+				<span>E Resolve conversation</span>
+			</p>
 		</section>
 	);
 
@@ -325,6 +385,24 @@ async function OpenThreadPane({
 			{conversation}
 			<ThreadSideDetails thread={thread} customer={customer} />
 		</TicketMobileProvider>
+	);
+}
+
+function PickConversation() {
+	return (
+		<div className="flex h-full flex-col items-center justify-center px-6 text-center">
+			<svg viewBox="0 0 120 80" aria-hidden className="h-16 w-24 text-zinc-300">
+				<rect x="28" y="18" width="64" height="44" rx="8" fill="none" stroke="currentColor" strokeWidth="2" />
+				<path d="M40 36h40M40 46h24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+			</svg>
+			<h2 className="mt-4 text-[15px] font-medium text-zinc-800">Pick a conversation</h2>
+			<p className="mt-1 text-[12px] text-zinc-500">Open one from the list to read and reply</p>
+			<p className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-zinc-400">
+				<span>↑↓ Navigate</span>
+				<span>←→ Change tab</span>
+				<span>R Reply</span>
+			</p>
+		</div>
 	);
 }
 

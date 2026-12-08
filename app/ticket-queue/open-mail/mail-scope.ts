@@ -12,6 +12,8 @@ export type MailScopeInput = {
 	queueView: QueueView;
 	search: string;
 	filter: TicketViewFilter | null;
+	/** Status "All" lists every conversation, with no status restriction. */
+	unscoped?: boolean;
 };
 
 function escapeLike(value: string): string {
@@ -259,6 +261,8 @@ export async function mailThreadScope(
 	const view = input?.queueView ?? "open";
 	const filter = input?.filter ?? null;
 	if (search) return threadContainsText(search);
+
+	if (input?.unscoped) return null;
 
 	if (filter) {
 		const userId =

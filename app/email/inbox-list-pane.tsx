@@ -9,6 +9,7 @@ import {
 	type PointerEvent as ReactPointerEvent,
 	type ReactNode,
 } from "react";
+import { useInboxUiOptional } from "@/app/ticket-queue/open-mail/inbox-ui-context";
 
 const WIDTH_KEY = "puffin-email-list-width";
 const COLLAPSED_KEY = "puffin-email-list-collapsed";
@@ -44,6 +45,8 @@ export function InboxListPane({
 	threadOpen: boolean;
 	children: ReactNode;
 }) {
+	const ui = useInboxUiOptional();
+	const listLayout = ui?.display.layout === "list";
 	const [collapsed, setCollapsed] = useState(false);
 	const [width, setWidth] = useState(DEFAULT_WIDTH);
 	const [dragWidth, setDragWidth] = useState<number | null>(null);
@@ -150,10 +153,19 @@ export function InboxListPane({
 		persistWidth(DEFAULT_WIDTH);
 	}
 
+	if (listLayout && threadOpen) return null;
+	if (listLayout) {
+		return (
+			<div className="relative z-10 h-full w-full bg-transparent">
+				<section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">{children}</section>
+			</div>
+		);
+	}
+
 	return (
 		<div
 			style={{ "--inbox-list-width": `${renderedWidth}px` } as CSSProperties}
-			className={`relative z-10 h-full bg-surface max-lg:w-full lg:w-[var(--inbox-list-width)] lg:shrink-0 ${
+			className={`relative z-10 h-full bg-transparent max-lg:w-full lg:w-[var(--inbox-list-width)] lg:shrink-0 ${
 				dragging ? "" : "lg:transition-[width] lg:duration-200"
 			} ${threadOpen ? "hidden lg:block" : "block"}`}>
 			<section
@@ -165,7 +177,7 @@ export function InboxListPane({
 			<div
 				role="separator"
 				aria-orientation="vertical"
-				aria-label="Resize inbox"
+				aria-label="Resize conversation list"
 				aria-valuemin={COLLAPSED_WIDTH}
 				aria-valuemax={MAX_WIDTH}
 				aria-valuenow={Math.round(renderedWidth)}

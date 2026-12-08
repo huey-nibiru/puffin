@@ -50,7 +50,7 @@ function scopeInput(location: MailListLocation | null | undefined): MailScopeInp
 			: "";
 	const filter =
 		location && isTicketViewFilter(location.filter) ? location.filter : null;
-	return { queueView, search, filter };
+	return { queueView, search, filter, unscoped: location?.unscoped === true };
 }
 
 /** Next batch of threads for the current mail view. The first page is rendered by the page itself. */
@@ -80,10 +80,11 @@ export async function loadOpenMailPage(
 			fromDate: /^\d{4}-\d{2}-\d{2}$/.test(input.fromDate) ? input.fromDate : "",
 			toDate: /^\d{4}-\d{2}-\d{2}$/.test(input.toDate) ? input.toDate : "",
 			sort: isSort(input.sort) ? input.sort : "newest",
-			sortBy: parseMailSortField(input.sortBy ?? "message"),
+			sortBy: parseMailSortField(input.sortBy ?? ""),
 			ticketFilter: sanitizeMailTicketFilter(input.ticketFilter),
 			page,
 			thread: "",
+			filters: "",
 		},
 		scope,
 	);

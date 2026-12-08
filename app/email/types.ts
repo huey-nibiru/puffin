@@ -91,6 +91,8 @@ export type InboxParams = {
 	ticketFilter?: MailTicketFilter;
 	page: number;
 	thread: string;
+	/** Base64 JSON filter rows from the filter modal. */
+	filters: string;
 };
 
 export type InboxCounts = {

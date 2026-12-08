@@ -31,6 +31,8 @@ export type MailListLocation = {
 	filter: TicketViewFilter | null;
 	/** Comments has no importer, so the channel board stands in for the list. */
 	board?: "comments" | null;
+	/** Status "All" — no status restriction on the mail list. */
+	unscoped?: boolean;
 };
 
 const PAGE_MAX = 500;
@@ -61,7 +63,7 @@ function oneOf<T extends string>(values: readonly T[], value: string, fallback: 
 }
 
 export function parseMailSortField(value: string): MailSortField {
-	return oneOf(MAIL_SORT_FIELDS, value, "message");
+	return oneOf(MAIL_SORT_FIELDS, value, "activity");
 }
 
 export function sanitizeMailTicketFilter(
@@ -133,6 +135,7 @@ export function parseOpenMailSearchParams(
 		ticketFilter: parseMailTicketFilter(raw),
 		page: Number.isFinite(page) ? Math.min(PAGE_MAX, Math.max(1, page)) : 1,
 		thread: first(raw.thread).trim().slice(0, 255),
+		filters: first(raw.filters).trim().slice(0, 4000),
 	};
 }
 
@@ -155,8 +158,9 @@ export function mailListHref(
 		search.set("view", queueView);
 		appendTicketViewQuery(search, location.saved);
 	} else {
-		search.set("view", location.queueView);
+		search.set("view", location.unscoped ? "open" : location.queueView);
 	}
+	if (location.unscoped) search.set("istatus", "all");
 	if (next.view !== "all") search.set("box", next.view);
 	if (next.q) search.set("mailq", next.q);
 	if (next.from) search.set("from", next.from);
@@ -164,7 +168,8 @@ export function mailListHref(
 	if (next.fromDate) search.set("fromDate", next.fromDate);
 	if (next.toDate) search.set("toDate", next.toDate);
 	if (next.sort !== "newest") search.set("msort", next.sort);
-	if (next.sortBy && next.sortBy !== "message") search.set("sby", next.sortBy);
+	if (next.sortBy && next.sortBy !== "activity") search.set("sby", next.sortBy);
+	if (next.filters) search.set("filters", next.filters);
 	const filter = next.ticketFilter;
 	if (filter?.priority && filter.priority !== "any") search.set("fp", filter.priority);
 	if (filter?.status && filter.status !== "any") search.set("fs", filter.status);

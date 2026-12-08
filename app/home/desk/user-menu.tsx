@@ -30,7 +30,7 @@ type Workspace = { id: string; name: string; role: string };
 type Presence = "online" | "busy" | "offline";
 type SidebarMode = "attached" | "floating";
 
-const card = "rounded-[18px] bg-white shadow-[0_1px_2px_rgba(24,24,27,0.06),0_6px_16px_rgba(24,24,27,0.05)]";
+const card = "rounded-[18px] bg-surface text-foreground shadow-[0_1px_2px_rgba(24,24,27,0.06),0_6px_16px_rgba(24,24,27,0.05)]";
 
 const PRESENCE: { id: Presence; label: string; dot: string }[] = [
 	{ id: "online", label: "Online", dot: "#22C55E" },
@@ -84,7 +84,7 @@ export function UserMenu({
 	const initial = name.trim().charAt(0).toUpperCase() || "U";
 
 	return (
-		<div className="absolute bottom-full left-0 z-40 mb-2 flex w-[312px] max-h-[calc(100vh-5rem)] flex-col gap-2 overflow-y-auto rounded-[22px] bg-[#E6E1F4] p-2 text-[13px] text-zinc-900 shadow-[0_10px_28px_rgba(48,40,80,0.14)]">
+		<div className="absolute bottom-full left-0 z-40 mb-2 flex w-[312px] max-h-[calc(100vh-5rem)] flex-col gap-2 overflow-y-auto rounded-[22px] bg-background p-2 text-[13px] text-foreground shadow-[0_10px_28px_rgba(24,24,27,0.18)]">
 			<Link
 				href="/settings/profile"
 				onClick={onClose}
@@ -131,7 +131,7 @@ export function UserMenu({
 				<div className="flex items-center gap-2 rounded-xl px-2 py-2">
 					<Users className="h-4 w-4 shrink-0 text-zinc-700" />
 					<span className="min-w-0 flex-1">1 agent online</span>
-					<span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#6D5EF6] text-[11px] font-semibold text-white">
+					<span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-accent-foreground">
 						{initial}
 					</span>
 					<ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
@@ -167,14 +167,14 @@ export function UserMenu({
 							type="button"
 							aria-pressed={sidebar === "attached"}
 							onClick={() => setSidebar("attached")}
-							className={`rounded-full px-2.5 py-1 ${sidebar === "attached" ? "bg-white font-medium shadow-sm" : "text-zinc-500"}`}>
+							className={`rounded-full px-2.5 py-1 ${sidebar === "attached" ? "bg-surface font-medium text-foreground shadow-sm" : "text-zinc-500"}`}>
 							Attached
 						</button>
 						<button
 							type="button"
 							aria-pressed={sidebar === "floating"}
 							onClick={() => setSidebar("floating")}
-							className={`rounded-full px-2.5 py-1 ${sidebar === "floating" ? "bg-white font-medium shadow-sm" : "text-zinc-500"}`}>
+							className={`rounded-full px-2.5 py-1 ${sidebar === "floating" ? "bg-surface font-medium text-foreground shadow-sm" : "text-zinc-500"}`}>
 							Floating
 						</button>
 					</span>
@@ -192,7 +192,7 @@ export function UserMenu({
 								onClick={() => void chooseTheme(item.id)}
 								className="flex flex-col items-center gap-1">
 								<span
-									className={`h-7 w-7 rounded-full ${selected ? "ring-2 ring-[#2e291f] ring-offset-2" : ""}`}
+									className={`h-7 w-7 rounded-full ${selected ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : ""}`}
 									style={{ background: item.swatch }}
 								/>
 								<span className={`text-[11px] leading-4 ${selected ? "font-medium text-zinc-900" : "text-zinc-500"}`}>
@@ -297,7 +297,7 @@ function ThemeButton({
 			aria-label={label}
 			aria-pressed={selected}
 			onClick={onClick}
-			className={`rounded-full p-1 ${selected ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500"}`}>
+			className={`rounded-full p-1 ${selected ? "bg-surface text-foreground shadow-sm" : "text-zinc-500"}`}>
 			{children}
 		</button>
 	);
@@ -319,7 +319,7 @@ function Toggle({
 			aria-checked={on}
 			aria-label={label}
 			onClick={onClick}
-			className={`relative h-[26px] w-[42px] shrink-0 rounded-full transition-colors ${on ? "bg-zinc-800" : "bg-[#E4E4E7]"}`}>
+			className={`relative h-[26px] w-[42px] shrink-0 rounded-full transition-colors ${on ? "bg-accent" : "bg-zinc-300"}`}>
 			<span
 				className={`absolute top-[3px] h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? "left-[19px]" : "left-[3px]"}`}
 			/>

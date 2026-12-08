@@ -49,6 +49,7 @@ export function parseInboxSearchParams(raw: RawSearchParams): InboxParams {
 		sort: isSort(sortValue) ? sortValue : "newest",
 		page: Number.isFinite(page) ? Math.min(PAGE_MAX, Math.max(1, page)) : 1,
 		thread: first(raw.thread).trim().slice(0, 255),
+		filters: "",
 	};
 }
 
