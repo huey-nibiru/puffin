@@ -3,40 +3,232 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f7f8fa;
-  --foreground: #18181b;
-  --canvas: #f7f8fa;
-  --surface: #ffffff;
-  --surface-muted: #f5f6f8;
-  --selected: #f0edff;
-  --accent: #4f6bed;
-  --accent-hover: #3e58d9;
-  --accent-soft: #eef0ff;
-  --accent-rail: #6b7cff;
+  --background: #f3efe6;
+  --foreground: #2e291f;
+  --canvas: #f3efe6;
+  --surface: #faf8f3;
+  --surface-muted: #efe9dc;
+  --selected: #e4ead4;
+  --accent: #6d7344;
+  --accent-hover: #555a34;
+  --accent-soft: #e4ead4;
+  --accent-rail: #c4a15a;
+  --accent-foreground: #ffffff;
   --sidebar-icon-bar: 48px;
+  --color-zinc-50: #faf8f3;
+  --color-zinc-100: #efe9dc;
+  --color-zinc-200: #ddd4c0;
+  --color-zinc-300: #c4b89a;
+  --color-zinc-400: #8d846c;
+  --color-zinc-500: #6d6552;
+  --color-zinc-600: #564e3e;
+  --color-zinc-700: #3f382c;
+  --color-zinc-800: #2e291f;
+  --color-zinc-900: #1c1810;
+  --color-zinc-950: #100e0a;
+  --color-violet-50: #eef0e4;
+  --color-violet-100: #e0e4d0;
+  --color-violet-200: #cdd3b4;
+  --color-violet-300: #8d846c;
+  --color-violet-400: #6d6552;
+  --color-violet-500: #564e3e;
+  --color-violet-600: #3f382c;
+  --color-violet-700: #2e291f;
+  --color-violet-800: #1c1810;
+  --color-violet-900: #100e0a;
   color-scheme: light;
 }
 
 .dark {
-  --background: #101114;
-  --foreground: #f4f4f5;
-  --canvas: #101114;
-  --surface: #18181b;
-  --surface-muted: #141417;
-  --selected: #221f3a;
-  --accent: #6b7cff;
-  --accent-hover: #8b97ff;
-  --accent-soft: #1c2038;
-  --accent-rail: #8b97ff;
-  --color-zinc-50: #1c1c1f;
-  --color-zinc-100: #27272a;
-  --color-zinc-200: #3f3f46;
-  --color-zinc-300: #52525b;
-  --color-zinc-600: #a1a1aa;
-  --color-zinc-700: #d4d4d8;
-  --color-violet-50: #1c1830;
-  --color-violet-100: #2a2442;
-  --color-violet-200: #3d3460;
+  --background: #1c1914;
+  --foreground: #f3efe4;
+  --canvas: #1c1914;
+  --surface: #262219;
+  --surface-muted: #201c16;
+  --selected: #33301a;
+  --accent: #b7c07a;
+  --accent-hover: #d0d7a0;
+  --accent-soft: #33301a;
+  --accent-rail: #c4a15a;
+  --accent-foreground: #1c1914;
+  --color-zinc-50: #262219;
+  --color-zinc-100: #33301a;
+  --color-zinc-200: #4a4332;
+  --color-zinc-300: #6d6552;
+  --color-zinc-400: #a39880;
+  --color-zinc-500: #c9bfa6;
+  --color-zinc-600: #ddd4c0;
+  --color-zinc-700: #efeadd;
+  --color-zinc-800: #f3efe4;
+  --color-zinc-900: #faf7f0;
+  --color-zinc-950: #ffffff;
+  --color-violet-50: #262219;
+  --color-violet-100: #33301a;
+  --color-violet-200: #4a4332;
+  --color-violet-300: #6d6552;
+  --color-violet-400: #a39880;
+  --color-violet-500: #c9bfa6;
+  --color-violet-600: #ddd4c0;
+  --color-violet-700: #efeadd;
+  --color-violet-800: #f3efe4;
+  --color-violet-900: #faf7f0;
+  color-scheme: dark;
+}
+
+/* Earth is :root / .dark. Fire, water, and air override it. Light and Dark stay separate. */
+html[data-color-theme="fire"] {
+  --background: #fbf3f1;
+  --foreground: #3f1614;
+  --canvas: #fbf3f1;
+  --surface: #fff8f6;
+  --surface-muted: #f8e8e4;
+  --selected: #f8d4ce;
+  --accent: #d14332;
+  --accent-hover: #a83228;
+  --accent-soft: #f8d4ce;
+  --accent-rail: #e07060;
+  --accent-foreground: #ffffff;
+  --color-zinc-50: #fff8f6;
+  --color-zinc-100: #f8e8e4;
+  --color-zinc-200: #f0d0c8;
+  --color-zinc-300: #e0aaa0;
+  --color-zinc-400: #c47068;
+  --color-zinc-500: #a04e48;
+  --color-zinc-600: #7e3834;
+  --color-zinc-700: #5c2824;
+  --color-zinc-800: #3f1614;
+  --color-zinc-900: #2a0e0c;
+  --color-zinc-950: #160808;
+  color-scheme: light;
+}
+
+html.dark[data-color-theme="fire"] {
+  --background: #24080e;
+  --foreground: #fdecee;
+  --canvas: #24080e;
+  --surface: #360e16;
+  --surface-muted: #2c0a12;
+  --selected: #7a2030;
+  --accent: #f04444;
+  --accent-hover: #ff6d66;
+  --accent-soft: #7a2030;
+  --accent-rail: #e02332;
+  --accent-foreground: #24080e;
+  --color-zinc-50: #360e16;
+  --color-zinc-100: #4a1420;
+  --color-zinc-200: #6a2030;
+  --color-zinc-300: #9a3848;
+  --color-zinc-400: #d07080;
+  --color-zinc-500: #f0a8b0;
+  --color-zinc-600: #f8c8cc;
+  --color-zinc-700: #fde0e2;
+  --color-zinc-800: #fdecee;
+  --color-zinc-900: #fff6f7;
+  --color-zinc-950: #ffffff;
+  color-scheme: dark;
+}
+
+html[data-color-theme="water"] {
+  --background: #eef3f2;
+  --foreground: #1a2c30;
+  --canvas: #eef3f2;
+  --surface: #f7fbfa;
+  --surface-muted: #e4eeec;
+  --selected: #d5e8e4;
+  --accent: #3d6f6c;
+  --accent-hover: #2c5552;
+  --accent-soft: #d5e8e4;
+  --accent-rail: #7eaea6;
+  --accent-foreground: #ffffff;
+  --color-zinc-50: #f7fbfa;
+  --color-zinc-100: #e4eeec;
+  --color-zinc-200: #c9dbd8;
+  --color-zinc-300: #a4c2be;
+  --color-zinc-400: #6d908c;
+  --color-zinc-500: #4e726e;
+  --color-zinc-600: #355854;
+  --color-zinc-700: #244240;
+  --color-zinc-800: #1a2c30;
+  --color-zinc-900: #102024;
+  --color-zinc-950: #081416;
+  color-scheme: light;
+}
+
+html.dark[data-color-theme="water"] {
+  --background: #0f1c1e;
+  --foreground: #e7f2f0;
+  --canvas: #0f1c1e;
+  --surface: #162628;
+  --surface-muted: #122022;
+  --selected: #1c3838;
+  --accent: #7eaea6;
+  --accent-hover: #a8ccc6;
+  --accent-soft: #1c3838;
+  --accent-rail: #3d6f6c;
+  --accent-foreground: #0f1c1e;
+  --color-zinc-50: #162628;
+  --color-zinc-100: #1c3838;
+  --color-zinc-200: #2a5050;
+  --color-zinc-300: #3d6f6c;
+  --color-zinc-400: #7eaea6;
+  --color-zinc-500: #b7d4d0;
+  --color-zinc-600: #d5e8e4;
+  --color-zinc-700: #e7f2f0;
+  --color-zinc-800: #f3faf8;
+  --color-zinc-900: #f7fbfa;
+  --color-zinc-950: #ffffff;
+  color-scheme: dark;
+}
+
+html[data-color-theme="air"] {
+  --background: #f4f6f5;
+  --foreground: #243036;
+  --canvas: #f4f6f5;
+  --surface: #fbfcfc;
+  --surface-muted: #eef1f2;
+  --selected: #e3eaee;
+  --accent: #6d8794;
+  --accent-hover: #546876;
+  --accent-soft: #e3eaee;
+  --accent-rail: #b7c6ce;
+  --accent-foreground: #ffffff;
+  --color-zinc-50: #fbfcfc;
+  --color-zinc-100: #eef1f2;
+  --color-zinc-200: #dce3e6;
+  --color-zinc-300: #c1ccd1;
+  --color-zinc-400: #8aa0ae;
+  --color-zinc-500: #6d8794;
+  --color-zinc-600: #546876;
+  --color-zinc-700: #3c4e58;
+  --color-zinc-800: #243036;
+  --color-zinc-900: #161e22;
+  --color-zinc-950: #0c1214;
+  color-scheme: light;
+}
+
+html.dark[data-color-theme="air"] {
+  --background: #161a1c;
+  --foreground: #eef2f3;
+  --canvas: #161a1c;
+  --surface: #1e2427;
+  --surface-muted: #1a2022;
+  --selected: #2a363c;
+  --accent: #b7c6ce;
+  --accent-hover: #d5e0e4;
+  --accent-soft: #2a363c;
+  --accent-rail: #6d8794;
+  --accent-foreground: #161a1c;
+  --color-zinc-50: #1e2427;
+  --color-zinc-100: #2a363c;
+  --color-zinc-200: #3c4e58;
+  --color-zinc-300: #546876;
+  --color-zinc-400: #8aa0ae;
+  --color-zinc-500: #b7c6ce;
+  --color-zinc-600: #d5e0e4;
+  --color-zinc-700: #e3eaee;
+  --color-zinc-800: #eef2f3;
+  --color-zinc-900: #f7f9fa;
+  --color-zinc-950: #ffffff;
   color-scheme: dark;
 }
 
@@ -51,9 +243,10 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
   --color-accent-rail: var(--accent-rail);
+  --color-accent-foreground: var(--accent-foreground);
   --color-brand-background: var(--surface);
-  --color-brand-border: #d7dbff;
-  --shadow-brand-500: 0 10px 28px rgb(24 24 27 / 0.12), 0 2px 8px rgb(79 107 237 / 0.16);
+  --color-brand-border: var(--color-zinc-200);
+  --shadow-brand-500: 0 10px 28px rgb(23 21 19 / 0.12), 0 2px 8px rgb(241 90 34 / 0.16);
   --shadow-brand-bevel-100: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 -1px 0 rgb(24 24 27 / 0.06);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -129,9 +322,9 @@ body {
 
 .slack-row-active,
 .slack-row-active:hover {
-  background: rgba(79, 107, 237, 0.16);
-  color: #3146c4;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
 }
 
 .slack-section-label {
@@ -160,20 +353,10 @@ body {
 }
 
 .glass-avatar {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.34),
-    rgba(67, 78, 196, 0.72) 42%,
-    rgba(52, 32, 112, 0.86)
-  );
-  color: #fff;
-  backdrop-filter: blur(14px) saturate(1.65);
-  -webkit-backdrop-filter: blur(14px) saturate(1.65);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 1px 2px rgba(49, 46, 129, 0.2);
-  text-shadow: 0 1px 1px rgba(30, 27, 75, 0.28);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
 }
 
 .slack-sidebar input[type="search"] {
@@ -203,9 +386,9 @@ body {
 
 .dark .slack-row-active,
 .dark .slack-row-active:hover {
-  background: rgba(107, 124, 255, 0.28);
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
 }
 
 .dark .slack-section-label {
@@ -234,58 +417,30 @@ body {
 }
 
 .glass-button {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.42),
-    rgba(67, 78, 196, 0.72) 42%,
-    rgba(52, 32, 112, 0.86)
-  );
-  color: #fff;
-  backdrop-filter: blur(14px) saturate(1.65);
-  -webkit-backdrop-filter: blur(14px) saturate(1.65);
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 1px 2px rgba(49, 46, 129, 0.2);
-  text-shadow: 0 1px 1px rgba(30, 27, 75, 0.28);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28);
 }
 
 .glass-button:hover {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.55),
-    rgba(79, 90, 214, 0.8) 42%,
-    rgba(52, 32, 112, 0.92)
-  );
+  background: var(--accent-hover);
 }
 
 .glass-button[aria-pressed="true"] {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 0 0 2px rgba(79, 107, 237, 0.35);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .dark .glass-avatar,
 .dark .glass-button {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.16),
-    rgba(72, 64, 168, 0.48) 42%,
-    rgba(28, 18, 52, 0.82)
-  );
-  border-color: rgba(255, 255, 255, 0.24);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 1px 2px rgba(0, 0, 0, 0.28);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: rgb(255 252 248 / 0.2);
+  box-shadow: none;
 }
 
 .dark .glass-button:hover {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.24),
-    rgba(88, 78, 188, 0.58) 42%,
-    rgba(28, 18, 52, 0.88)
-  );
+  background: var(--accent-hover);
 }
 
 .dark .slack-sidebar input[type="search"] {
@@ -346,4 +501,39 @@ body {
 .dark .ticket-detail-panel ::placeholder {
   color: #fff !important;
   opacity: 1;
+}
+
+.hd {
+  --hd-page: var(--background);
+  --hd-text: var(--foreground);
+  --hd-muted: var(--color-zinc-500);
+  --hd-border: var(--color-zinc-200);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.dark .hd aside {
+  background-color: #000;
+  color: #fff;
+}
+.hd .bg-\[\#F3F4F6\] {
+  background-color: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.hd .bg-\[\#E5E7EB\] {
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+.hd .hover\:bg-\[\#F3F4F6\]:hover,
+.hd .hover\:bg-black\/5:hover {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.hd .text-\[\#6B7280\],
+.hd .text-\[\#52525B\] {
+  color: var(--hd-muted);
+}
+.hd .border-\[\#E5E7EB\] {
+  border-color: var(--hd-border);
+}
+.hd .border-black\/5 {
+  border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
 }

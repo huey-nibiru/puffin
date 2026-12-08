@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import "./globals.css";
-import { ThemeProvider, themeInitScript } from "@/app/theme-provider";
+import { ThemeInitScript, ThemeProvider } from "@/app/theme-provider";
 import { TicketAlertsProvider } from "@/app/ticket-queue/shell/ticket-alerts";
 
 export const metadata: Metadata = {
@@ -24,10 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
       <head>
-        <script
-          id="nooly-theme"
-          dangerouslySetInnerHTML={{ __html: themeInitScript }}
-        />
+        <ThemeInitScript />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <ThemeProvider>

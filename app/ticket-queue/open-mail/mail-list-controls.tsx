@@ -93,16 +93,16 @@ export function MailListControls({
 	}
 
 	return (
-		<div ref={rootRef} className="relative ml-auto flex shrink-0 items-center gap-0.5">
+		<div ref={rootRef} className="relative flex shrink-0 items-center gap-0.5">
 			<button
 				type="button"
 				aria-label="Sort"
 				aria-expanded={open === "sort"}
 				title="Sort"
 				onClick={() => toggle("sort")}
-				className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-zinc-100 ${
+				className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-surface ${
 					open === "sort" || sortActive
-						? "bg-zinc-100 text-foreground"
+						? "bg-surface text-foreground"
 						: "text-zinc-500"
 				}`}>
 				<SortIcon className="h-3.5 w-3.5" />
@@ -113,9 +113,9 @@ export function MailListControls({
 				aria-expanded={open === "filter"}
 				title="Filter"
 				onClick={() => toggle("filter")}
-				className={`relative inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-zinc-100 ${
+				className={`relative inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors hover:bg-surface ${
 					open === "filter" || filterActive
-						? "bg-zinc-100 text-foreground"
+						? "bg-surface text-foreground"
 						: "text-zinc-500"
 				}`}>
 				<FilterIcon className="h-3.5 w-3.5" />

@@ -1,14 +1,37 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Mail } from "lucide-react";
 import { formatWaitingSince } from "@/app/ticket-queue/_shared/format";
-import { GmailThreadLink } from "@/app/ticket-queue/_shared/gmail-thread-link";
 import type { InboxPage, InboxParams, ThreadListItem } from "@/app/email/types";
+import { assignTicketToSelf } from "../actions/assign-ticket";
+import { bulkSetTicketStatus } from "../actions/bulk-ticket-actions";
 import { loadOpenMailPage } from "./load-open-mail-page";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
 import type { TicketAssignee } from "../_shared/queue-types";
 import { TicketSelectionBar } from "../queue/ticket-selection-bar";
+
+const SEEN_KEY = "nooly-mail-seen";
+
+function readSeen(): Set<string> {
+	try {
+		const raw = localStorage.getItem(SEEN_KEY);
+		const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+		return new Set(Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : []);
+	} catch {
+		return new Set();
+	}
+}
+
+function writeSeen(ids: Set<string>) {
+	try {
+		localStorage.setItem(SEEN_KEY, JSON.stringify([...ids].slice(-500)));
+	} catch {
+		// Ignore storage access errors.
+	}
+}
 
 function listKey(params: InboxParams, location: MailListLocation): string {
 	return [
@@ -141,6 +164,16 @@ export function OpenMailList({
 		return () => observer.disconnect();
 	}, [done, page, params, filterKey, location]);
 
+	function markThread(threadId: string, read: boolean) {
+		setSeen((current) => {
+			const next = new Set(current);
+			if (read) next.add(threadId);
+			else next.delete(threadId);
+			writeSeen(next);
+			return next;
+		});
+	}
+
 	function toggleThread(threadId: string) {
 		setCheckedIds((current) =>
 			current.includes(threadId)
@@ -150,6 +183,41 @@ export function OpenMailList({
 	}
 
 	const [selectingAll, setSelectingAll] = useState(false);
+	const [seen, setSeen] = useState<Set<string>>(() => new Set());
+	const [detailed, setDetailed] = useState(true);
+	const threadsRef = useRef(threads);
+	const selectAllRef = useRef<() => void>(() => {});
+	threadsRef.current = threads;
+
+	useEffect(() => {
+		setSeen(readSeen());
+	}, []);
+
+	useEffect(() => {
+		function onSelectAll() {
+			selectAllRef.current();
+		}
+		function onMarkRead() {
+			setSeen((current) => {
+				const next = new Set(current);
+				for (const thread of threadsRef.current) next.add(thread.threadId);
+				writeSeen(next);
+				return next;
+			});
+		}
+		function onDetailed(event: Event) {
+			const detail = (event as CustomEvent<boolean>).detail;
+			if (typeof detail === "boolean") setDetailed(detail);
+		}
+		window.addEventListener("nooly:inbox-select-all", onSelectAll);
+		window.addEventListener("nooly:inbox-mark-read", onMarkRead);
+		window.addEventListener("nooly:inbox-detailed", onDetailed);
+		return () => {
+			window.removeEventListener("nooly:inbox-select-all", onSelectAll);
+			window.removeEventListener("nooly:inbox-mark-read", onMarkRead);
+			window.removeEventListener("nooly:inbox-detailed", onDetailed);
+		};
+	}, []);
 
 	function threadIdsIn(list: typeof threads) {
 		return list.map((thread) => thread.threadId);
@@ -213,6 +281,10 @@ export function OpenMailList({
 		}
 	}
 
+	selectAllRef.current = () => {
+		void selectAllThreads();
+	};
+
 	const loadedThreadIds = threadIdsIn(threads);
 	const allSelected =
 		done &&
@@ -257,14 +329,18 @@ export function OpenMailList({
 						</p>
 					</div>
 				) : (
-					<ul>
+					<ul className="flex flex-col gap-2 px-2 py-2">
 						{threads.map((thread) => (
 							<ThreadRow
 								key={thread.threadId}
 								thread={thread}
 								selected={params.thread === thread.threadId}
 								checked={checkedIds.includes(thread.threadId)}
+								unread={!seen.has(thread.threadId)}
+								detailed={detailed}
 								onToggle={toggleThread}
+								onSeen={() => markThread(thread.threadId, true)}
+								onUnread={() => markThread(thread.threadId, false)}
 								href={mailListHref(location, params, {
 									thread: thread.threadId,
 									page: 1,
@@ -304,72 +380,159 @@ function ThreadRow({
 	thread,
 	selected,
 	checked,
+	unread,
+	detailed,
 	onToggle,
+	onSeen,
+	onUnread,
 	href,
 }: {
 	thread: ThreadListItem;
 	selected: boolean;
 	checked: boolean;
+	unread: boolean;
+	detailed: boolean;
 	onToggle: (threadId: string) => void;
+	onSeen: () => void;
+	onUnread: () => void;
 	href: string;
 }) {
-	const sender = thread.fromName?.trim() || thread.fromEmail;
+	const router = useRouter();
+	const [menu, setMenu] = useState(false);
+	const sender = thread.fromName?.trim() || thread.fromEmail || "Unknown";
 	const initial = sender.trim().charAt(0).toUpperCase() || "?";
+
+	function act(status: "snoozed" | "closed" | "spam" | "trash") {
+		setMenu(false);
+		void bulkSetTicketStatus(
+			thread.ticketId ? [thread.ticketId] : [],
+			status,
+			[thread.threadId],
+		).then(() => router.refresh());
+	}
+
 	return (
-		<li
-			className={`flex items-stretch border-b border-zinc-100 ${
-				checked || selected ? "bg-selected" : "hover:bg-zinc-50"
-			}`}>
-			<span className="flex w-8 shrink-0 items-center justify-center">
-				<input
-					type="checkbox"
-					checked={checked}
-					aria-label={`Select ${sender}`}
-					onChange={() => onToggle(thread.threadId)}
-					className="h-3.5 w-3.5 rounded border-zinc-300 accent-accent"
-				/>
-			</span>
-			<Link
-				href={href}
-				aria-current={selected ? "true" : undefined}
-				className="flex min-w-0 flex-1 gap-2 py-2.5 pr-2">
-				<span
-					aria-hidden
-					className="glass-avatar mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold">
-					{initial}
+		<li data-thread-id={thread.threadId} className="group relative">
+			<div
+				className={`flex items-start gap-2.5 rounded-2xl bg-white px-3 py-2.5 text-black shadow-[0_1px_2px_rgba(24,24,27,0.05),0_4px_12px_rgba(24,24,27,0.04)] dark:bg-black dark:text-white ${
+					selected ? "ring-1 ring-black/30 dark:ring-white/50" : ""
+				}`}>
+				<span className="relative mt-0.5 h-8 w-8 shrink-0">
+					<span
+						className={`flex h-8 w-8 items-center justify-center rounded-full bg-black text-[12px] font-semibold text-white dark:bg-white dark:text-black ${
+							checked ? "invisible" : "group-hover:invisible"
+						}`}>
+						{initial}
+					</span>
+					<span
+						className={`absolute inset-0 flex items-center justify-center rounded-full border border-neutral-300 bg-white dark:border-neutral-600 dark:bg-black ${
+							checked ? "" : "opacity-0 group-hover:opacity-100"
+						}`}>
+						<input
+							type="checkbox"
+							checked={checked}
+							aria-label={`Select ${sender}`}
+							onChange={() => onToggle(thread.threadId)}
+							className="h-3.5 w-3.5 rounded-full border-neutral-300 accent-black dark:accent-white"
+						/>
+					</span>
 				</span>
-				<span className="min-w-0 flex-1">
-					<span className="flex items-baseline justify-between gap-2">
-						<span className="min-w-0 truncate text-[13px] font-bold text-foreground">
+				<Link
+					href={href}
+					aria-current={selected ? "true" : undefined}
+					onClick={onSeen}
+					className="min-w-0 flex-1">
+					<span className="flex items-center gap-1.5">
+						<span className="min-w-0 truncate text-[13px] font-semibold">
 							{sender}
 						</span>
-						<time
-							dateTime={thread.receivedAt}
-							className="shrink-0 text-[11px] text-zinc-400"
-							title={thread.receivedAt}>
-							{formatWaitingSince(thread.receivedAt)}
-						</time>
-					</span>
-					<span className="mt-0.5 flex items-center gap-1">
-						<span className="min-w-0 flex-1 truncate text-[13px] text-foreground">
-							{thread.subject}
+						<Mail className="h-3 w-3 shrink-0 text-neutral-500" aria-hidden />
+						<span className="ml-auto flex shrink-0 items-center gap-1 pl-2 group-hover:pr-4">
+							{unread ? (
+								<span className="h-1.5 w-1.5 rounded-full bg-black dark:bg-white" />
+							) : null}
+							<time
+								dateTime={thread.receivedAt}
+								className="text-[12px] text-neutral-500"
+								title={thread.receivedAt}>
+								{formatWaitingSince(thread.receivedAt)}
+							</time>
 						</span>
-						{thread.hasAttachments && (
-							<>
-								<PaperclipIcon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-								<span className="sr-only">Has attachments</span>
-							</>
-						)}
 					</span>
-					<span className="mt-0.5 block truncate text-[12px] text-zinc-500">
-						{thread.snippet || "No preview"}
+					<span className="mt-0.5 flex items-center gap-1 text-[13px]">
+						<span className="min-w-0 flex-1 truncate">{thread.subject}</span>
+						{thread.hasAttachments ? (
+							<PaperclipIcon className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+						) : null}
 					</span>
-				</span>
-			</Link>
-			<GmailThreadLink
-				threadId={thread.threadId}
-				className="mr-1 mt-1.5 self-start"
-			/>
+					{detailed ? (
+						<span className="mt-0.5 block truncate text-[12px] text-neutral-500">
+							{thread.snippet || "No preview"}
+						</span>
+					) : null}
+				</Link>
+				<div className="absolute right-2 top-2.5">
+					<button
+						type="button"
+						aria-label="Conversation actions"
+						aria-expanded={menu}
+						onClick={() => setMenu((open) => !open)}
+						className={`rounded-md p-0.5 text-neutral-500 hover:text-black dark:hover:text-white ${
+							menu ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+						}`}>
+						<ChevronDown className="h-3.5 w-3.5" />
+					</button>
+					{menu ? (
+						<div className="absolute right-0 z-20 mt-1 w-40 rounded-xl bg-white p-1 text-left text-[12px] text-black shadow-lg dark:bg-black dark:text-white">
+							<button
+								type="button"
+								className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900 disabled:opacity-40"
+								disabled={!thread.ticketId}
+								onClick={() => {
+									setMenu(false);
+									if (!thread.ticketId) return;
+									void assignTicketToSelf(thread.ticketId).then(() => router.refresh());
+								}}>
+								Assign to me
+							</button>
+							<button
+								type="button"
+								className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
+								onClick={() => {
+									setMenu(false);
+									if (unread) onSeen();
+									else onUnread();
+								}}>
+								{unread ? "Mark as read" : "Mark as unread"}
+							</button>
+							<button
+								type="button"
+								className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
+								onClick={() => act("snoozed")}>
+								Set pending
+							</button>
+							<button
+								type="button"
+								className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
+								onClick={() => act("closed")}>
+								Resolve
+							</button>
+							<button
+								type="button"
+								className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
+								onClick={() => act("spam")}>
+								Mark as spam
+							</button>
+							<button
+								type="button"
+								className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
+								onClick={() => act("trash")}>
+								Hide
+							</button>
+						</div>
+					) : null}
+				</div>
+			</div>
 		</li>
 	);
 }

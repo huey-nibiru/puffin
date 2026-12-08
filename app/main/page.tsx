@@ -8,7 +8,7 @@ import { OrderUpdatesView } from "@/app/ticket-queue/order-updates/order-updates
 import { isQueueView, type QueueView } from "@/app/ticket-queue/_shared/queue-types";
 import { readTicketViewQuery } from "@/app/ticket-queue/queue/ticket-view-filters";
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
 
 type MainPageProps = {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -59,29 +59,40 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		filter: savedView?.filter ?? null,
 	};
 
-	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar
-				activeView={search || savedView ? null : view}
-				activeSavedViewId={savedView?.query.saved ?? null}
-			/>
+	const mailActive =
+		view === "spam"
+			? "spam"
+			: view === "snoozed"
+				? "pending"
+				: view === "closed"
+					? "resolved"
+					: view === "trash"
+						? "hidden"
+						: view === "order-updates"
+							? "order-updates"
+							: "conversations";
 
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
-					{view === "order-updates" ? (
-						<OrderUpdatesView
-							query={parseWorkflowListParams({
-								wsort: one(params.wsort),
-								wstatus: one(params.wstatus),
-								wtype: one(params.wtype),
-								wmatch: one(params.wmatch),
-							})}
-						/>
-					) : (
+	return (
+		<DeskFrame
+			active={search || savedView ? "conversations" : mailActive}
+			activeSavedId={savedView?.query.saved ?? null}
+			fill>
+			{view === "order-updates" ? (
+				<OrderUpdatesView
+					query={parseWorkflowListParams({
+						wsort: one(params.wsort),
+						wstatus: one(params.wstatus),
+						wtype: one(params.wtype),
+						wmatch: one(params.wmatch),
+					})}
+				/>
+			) : (
+				<main className="flex min-h-0 min-w-0 flex-1 bg-background p-2">
+					<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-surface-muted shadow-[0_1px_2px_rgba(24,24,27,0.04),0_8px_24px_rgba(48,40,80,0.06)]">
 						<OpenMailView params={mailParams} location={location} />
-					)}
+					</div>
 				</main>
-			</div>
-		</div>
+			)}
+		</DeskFrame>
 	);
 }

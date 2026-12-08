@@ -31,9 +31,11 @@ function readStoredWidth() {
 
 export function InboxListPane({
 	threadOpen,
+	variant = "plain",
 	children,
 }: {
 	threadOpen: boolean;
+	variant?: "plain" | "panel";
 	children: ReactNode;
 }) {
 	const [collapsed, setCollapsed] = useState(false);
@@ -143,13 +145,15 @@ export function InboxListPane({
 	return (
 		<div
 			style={{ "--inbox-list-width": `${renderedWidth}px` } as CSSProperties}
-			className={`relative z-10 h-full bg-surface max-lg:w-full lg:w-[var(--inbox-list-width)] lg:shrink-0 ${
+			className={`relative z-10 h-full max-lg:w-full lg:w-[var(--inbox-list-width)] lg:shrink-0 ${
+				variant === "panel" ? "bg-transparent" : "bg-surface"
+			} ${
 				dragging ? "" : "lg:transition-[width] lg:duration-200"
 			} ${threadOpen ? "hidden lg:block" : "block"}`}>
 			<section
-				className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-r border-zinc-200 ${
-					showList ? "" : "invisible"
-				}`}>
+				className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${
+					variant === "panel" ? "" : "border-r border-zinc-200"
+				} ${showList ? "" : "invisible"}`}>
 				{children}
 			</section>
 			<div

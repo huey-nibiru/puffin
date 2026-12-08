@@ -16,12 +16,11 @@ import { formatAssigneeName } from "../_shared/format";
 import { mailThreadScope, openThreadClaim } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
 import { OpenMailList } from "./open-mail-list";
-import { MailListControls } from "./mail-list-controls";
+import { InboxToolbar } from "./inbox-toolbar";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
 import { OpenMailRemarks } from "./open-mail-remarks";
 import { ResizableReplyPane } from "../detail/resizable-reply-pane";
 import { getQueueStaff, getTicketThread } from "../queue/queries";
-import { MobileMenuButton } from "../shell/sidebar";
 import { CopyTicketLinkButton } from "../detail/copy-ticket-link-button";
 import { GmailThreadLink } from "../_shared/gmail-thread-link";
 import { TicketAssignment } from "../detail/ticket-assignment";
@@ -56,6 +55,11 @@ const VIEW_TITLES: Record<MailListLocation["queueView"], string> = {
 function mailTitle(location: MailListLocation): string {
 	if (location.search) return "Search";
 	if (location.saved?.name) return location.saved.name;
+	if (location.filter?.assigned_to === "unassigned") return "Conversations";
+	if (location.queueView === "open" || location.queueView === "mine") return "Conversations";
+	if (location.queueView === "snoozed") return "Pending";
+	if (location.queueView === "closed") return "Resolved tickets";
+	if (location.queueView === "trash") return "Hidden";
 	return VIEW_TITLES[location.queueView];
 }
 
@@ -91,14 +95,13 @@ export async function OpenMailView({
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1">
-			<InboxListPane threadOpen={threadOpen}>
-				<div className="relative flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-2.5">
-					<MobileMenuButton />
-					<h1 className="min-w-0 truncate text-sm font-semibold text-foreground">
-						{mailTitle(location)}
-					</h1>
-					<MailListControls params={params} location={location} />
-				</div>
+			<InboxListPane threadOpen={threadOpen} variant="panel">
+				<InboxToolbar
+					params={params}
+					location={location}
+					title={mailTitle(location)}
+					total={inbox.total}
+				/>
 				<OpenMailList
 					params={{ ...params, page: 1 }}
 					inbox={inbox}
@@ -159,7 +162,7 @@ async function OpenThreadPane({
 
 	const conversation = (
 		<section
-			className={`min-h-0 min-w-0 flex-1 flex-col bg-surface ${
+			className={`min-h-0 min-w-0 flex-1 flex-col border-zinc-200 bg-surface lg:border-l ${
 				threadOpen ? "flex" : "hidden lg:flex"
 			}`}>
 			{ticket && <TicketLiveRefresh ticketId={ticket.id} />}

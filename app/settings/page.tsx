@@ -2,7 +2,8 @@ import { eq, asc } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
+import { MobileMenuButton } from "@/app/home/desk/shell";
 import { signOutAction } from "@/app/main/sign-out-action";
 import { listSavedIntegrationEnv } from "@/lib/integration-env";
 import { InviteForm } from "./invite-form";
@@ -67,9 +68,7 @@ export default async function SettingsPage() {
 		: [[], []];
 
 	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="settings" />
-
+		<DeskFrame active="settings" fill>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
 					<div className="flex items-center gap-2">
@@ -128,7 +127,7 @@ export default async function SettingsPage() {
 					</div>
 				</div>
 			</main>
-		</div>
+		</DeskFrame>
 	);
 }
 

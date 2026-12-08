@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
 import { EmailInbox } from "./inbox";
 import { parseInboxSearchParams } from "./params";
 import { loadCustomerPanel, loadInbox, loadThread } from "./queries";
@@ -35,14 +35,13 @@ export default async function EmailPage({ searchParams }: EmailPageProps) {
 		: null;
 
 	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="email" />
+		<DeskFrame active="email" fill>
 			<EmailInbox
 				params={params}
 				inbox={inbox}
 				thread={thread}
 				customer={customer}
 			/>
-		</div>
+		</DeskFrame>
 	);
 }

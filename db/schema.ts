@@ -140,6 +140,9 @@ export const users = pgTable(
 			.defaultNow(),
 		approvedAt: timestamp("approved_at", { withTimezone: true }),
 		lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+		// Chosen desk status. A recent presenceSeenAt is what makes it "truly online".
+		presence: varchar("presence", { length: 16 }).notNull().default("offline"),
+		presenceSeenAt: timestamp("presence_seen_at", { withTimezone: true }),
 
 		// Cached agent KPIs. Targets are config; the rest are updated as the
 		// agent claims, reviews, and closes tickets.

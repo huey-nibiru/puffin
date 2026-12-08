@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { auth } from "@/lib/auth";
-import { MobileMenuButton, Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
 import { MarkdownDocument } from "./markdown";
 
 export default async function DocsPage() {
@@ -23,9 +24,7 @@ export default async function DocsPage() {
 	);
 
 	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="docs" />
-
+		<DeskFrame active="getting-started" fill>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
 					<div className="flex items-center gap-2">
@@ -39,6 +38,6 @@ export default async function DocsPage() {
 					<MarkdownDocument source={source} />
 				</div>
 			</main>
-		</div>
+		</DeskFrame>
 	);
 }

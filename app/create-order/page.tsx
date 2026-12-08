@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { Sidebar } from "@/app/ticket-queue/shell/sidebar";
+import { DeskFrame } from "@/app/home/desk/frame";
 import { CreateOrderView } from "./create-order-view";
 
 export default async function CreateOrderPage() {
@@ -16,9 +16,8 @@ export default async function CreateOrderPage() {
 	}
 
 	return (
-		<div className="flex h-dvh overflow-hidden bg-canvas font-sans">
-			<Sidebar activeView="create-order" />
+		<DeskFrame active="create-order" fill>
 			<CreateOrderView />
-		</div>
+		</DeskFrame>
 	);
 }
