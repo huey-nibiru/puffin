@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 import { isShopDomain } from "@/lib/shopify/install";
 
 export const metadata: Metadata = {
-	title: "Puffin — Support desk for Shopify",
+	title: "Puffin",
 	description:
 		"Customer email becomes a ticket with the matching order, a proposed resolution, and a reply an agent sends after approving any change to the shop.",
 };

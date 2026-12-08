@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CreateDeskForm } from "@/app/auth/create-desk-form";
@@ -7,10 +6,6 @@ import Login from "@/app/auth/login";
 import { PuffinGraphic } from "@/app/home/graphics";
 import { auth } from "@/lib/auth";
 import { deskCreationEnabled } from "@/lib/desks";
-
-export const metadata: Metadata = {
-	title: "Sign in — Puffin",
-};
 
 type LoginPageProps = {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;

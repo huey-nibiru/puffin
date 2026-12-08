@@ -16,8 +16,12 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-	title: "Support desk",
+	title: "Puffin",
 	description: "Customer support for a Shopify store.",
+	icons: {
+		icon: "/puffin.jpg",
+		apple: "/puffin.jpg",
+	},
 };
 
 export const viewport: Viewport = {
