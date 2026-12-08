@@ -190,7 +190,7 @@ export const users = pgTable(
 			.defaultNow(),
 		approvedAt: timestamp("approved_at", { withTimezone: true }),
 		lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
-		colorTheme: varchar("color_theme", { length: 32 }).notNull().default("puffin"),
+		colorTheme: varchar("color_theme", { length: 32 }).notNull().default("earth"),
 
 		// Cached agent KPIs. Targets are config; the rest are updated as the
 		// agent claims, reviews, and closes tickets.

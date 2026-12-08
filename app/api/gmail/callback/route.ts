@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { importRecentMailbox } from "@/lib/gmail/poll-inbox";
 import { completeGmailOAuth, gmailResultUrl } from "@/lib/gmail/oauth";
+import { runWithWorkspace } from "@/lib/workspace";
 
 export async function GET(request: Request) {
 	const url = new URL(request.url);
@@ -39,15 +40,21 @@ export async function GET(request: Request) {
 			code,
 			state,
 			sessionUserId: session.user.id,
+			workspaceId: session.activeWorkspaceId,
 		});
 		revalidatePath("/integrations");
 		revalidatePath("/settings/inboxes");
 		revalidatePath("/main");
 		try {
-			const imported = await importRecentMailbox();
-			console.log(
-				`[gmail oauth] imported ${imported.ingested} of ${imported.scanned} recent messages`,
+			const imported = await runWithWorkspace(result.workspaceId, () =>
+				importRecentMailbox(),
 			);
+			console.log(
+				`[gmail oauth] imported ${imported.ingested} of ${imported.scanned} recent messages (${imported.skipped} skipped)`,
+			);
+			if (imported.errors.length > 0) {
+				console.error("[gmail oauth] import errors", imported.errors.slice(0, 5));
+			}
 		} catch (error) {
 			console.error("[gmail oauth] recent import failed", error);
 		}

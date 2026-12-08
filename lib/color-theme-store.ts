@@ -6,7 +6,7 @@ let ready: Promise<void> | null = null;
 export function ensureColorThemeColumn(): Promise<void> {
 	if (!ready) {
 		ready = unscopedQuery(
-			`ALTER TABLE users ADD COLUMN IF NOT EXISTS color_theme varchar(32) NOT NULL DEFAULT 'puffin'`,
+			`ALTER TABLE users ADD COLUMN IF NOT EXISTS color_theme varchar(32) NOT NULL DEFAULT 'earth'`,
 		)
 			.then(() => undefined)
 			.catch((error) => {
@@ -24,5 +24,5 @@ export async function colorThemeForUser(userId: string): Promise<ColorTheme> {
 		[userId],
 	);
 	const value = rows[0]?.color_theme;
-	return value && isColorTheme(value) ? value : "puffin";
+	return value && isColorTheme(value) ? value : "earth";
 }

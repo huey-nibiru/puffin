@@ -11,7 +11,7 @@ import {
 
 export const THEME_STORAGE_KEY = "puffin-theme";
 
-export type Theme = "light" | "dark";
+export type Theme = "light" | "dark" | "system";
 
 type ThemeContextValue = {
 	theme: Theme;
@@ -21,21 +21,33 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function prefersDark(): boolean {
+	return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function isTheme(value: string | null): value is Theme {
+	return value === "light" || value === "dark" || value === "system";
+}
+
 function readStoredTheme(): Theme {
 	try {
 		const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-		if (stored === "light" || stored === "dark") return stored;
+		if (isTheme(stored)) return stored;
 	} catch {
 		// Ignore storage access errors (private browsing, etc).
 	}
-	return window.matchMedia("(prefers-color-scheme: dark)").matches
-		? "dark"
-		: "light";
+	return prefersDark() ? "dark" : "light";
+}
+
+function themeIsDark(theme: Theme): boolean {
+	if (theme === "system") return prefersDark();
+	return theme === "dark";
 }
 
 export function applyTheme(theme: Theme) {
-	document.documentElement.classList.toggle("dark", theme === "dark");
-	document.documentElement.style.colorScheme = theme;
+	const dark = themeIsDark(theme);
+	document.documentElement.classList.toggle("dark", dark);
+	document.documentElement.style.colorScheme = dark ? "dark" : "light";
 	try {
 		window.localStorage.setItem(THEME_STORAGE_KEY, theme);
 	} catch {
@@ -43,7 +55,7 @@ export function applyTheme(theme: Theme) {
 	}
 }
 
-export const themeInitScript = `(function(){try{var k=${JSON.stringify(THEME_STORAGE_KEY)};var t=localStorage.getItem(k);if(t!=="light"&&t!=="dark"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}document.documentElement.classList.toggle("dark",t==="dark");document.documentElement.style.colorScheme=t}catch(e){}})();`;
+export const themeInitScript = `(function(){try{var k=${JSON.stringify(THEME_STORAGE_KEY)};var t=localStorage.getItem(k);if(t!=="light"&&t!=="dark"&&t!=="system"){t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light"}catch(e){}})();`;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
 	const [theme, setThemeState] = useState<Theme>("light");
@@ -54,6 +66,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 		applyTheme(next);
 	}, []);
 
+	useEffect(() => {
+		if (theme !== "system") return;
+		const media = window.matchMedia("(prefers-color-scheme: dark)");
+		const apply = () => applyTheme("system");
+		media.addEventListener("change", apply);
+		return () => media.removeEventListener("change", apply);
+	}, [theme]);
+
 	const value = useMemo(
 		() => ({
 			theme,
@@ -63,7 +83,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 			},
 			toggleTheme: () => {
 				setThemeState((current) => {
-					const next = current === "dark" ? "light" : "dark";
+					const resolved =
+						current === "system" ? (prefersDark() ? "dark" : "light") : current;
+					const next = resolved === "dark" ? "light" : "dark";
 					applyTheme(next);
 					return next;
 				});

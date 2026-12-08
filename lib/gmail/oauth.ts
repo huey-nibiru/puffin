@@ -2,7 +2,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { google } from "googleapis";
 import { unscopedQuery } from "@/db";
 import { upsertIntegrationEnv } from "@/lib/integration-env";
-import { currentBrand, currentWorkspaceId } from "@/lib/workspace";
+import {
+	currentBrand,
+	currentWorkspaceId,
+	membershipsForUser,
+	runWithWorkspace,
+	workspaceIdForQuery,
+} from "@/lib/workspace";
 import { clearGmailClient } from "./client";
 const GMAIL_REFRESH_TOKEN_KEY = "GOOGLE_GMAIL_REFRESH_TOKEN";
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -15,6 +21,7 @@ type StatePayload = {
 	uid: string;
 	next: string;
 	exp: number;
+	workspaceId?: string;
 };
 
 export function gmailRedirectUri(request: Request): string {
@@ -25,6 +32,7 @@ export function gmailAuthorizeUrl(options: {
 	request: Request;
 	userId: string;
 	next: string;
+	workspaceId?: string | null;
 }): string {
 	const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
 	const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
@@ -42,7 +50,7 @@ export function gmailAuthorizeUrl(options: {
 		...(hint ? { login_hint: hint } : {}),
 		scope: SCOPES,
 		include_granted_scopes: true,
-		state: createState(options.userId, options.next),
+		state: createState(options.userId, options.next, options.workspaceId),
 	});
 }
 
@@ -51,7 +59,8 @@ export async function completeGmailOAuth(options: {
 	code: string;
 	state: string;
 	sessionUserId: string;
-}): Promise<{ next: string; email: string }> {
+	workspaceId?: string | null;
+}): Promise<{ next: string; email: string; workspaceId: string }> {
 	const statePayload = readState(options.state);
 	if (!statePayload || statePayload.uid !== options.sessionUserId) {
 		throw new Error("state");
@@ -75,14 +84,28 @@ export async function completeGmailOAuth(options: {
 	const profile = await gmail.users.getProfile({ userId: "me" });
 	const email = profile.data.emailAddress?.trim().toLowerCase() ?? "";
 	if (!email) throw new Error("wrong_account");
-	const workspaceId = currentWorkspaceId();
+	const workspaceId = await workspaceForUser(options.sessionUserId, [
+		statePayload.workspaceId,
+		options.workspaceId,
+		currentWorkspaceId(),
+		await workspaceIdForQuery(),
+	]);
 	if (!workspaceId) throw new Error("no_workspace");
-
-	await upsertIntegrationEnv(
-		GMAIL_REFRESH_TOKEN_KEY,
-		refreshToken,
-		options.sessionUserId,
+	await runWithWorkspace(workspaceId, () =>
+		upsertIntegrationEnv(
+			GMAIL_REFRESH_TOKEN_KEY,
+			refreshToken,
+			options.sessionUserId,
+		),
 	);
+	const saved = await unscopedQuery<{ ok: boolean }>(
+		`SELECT EXISTS (
+			SELECT 1 FROM integration_env
+			WHERE workspace_id = $1 AND key = $2 AND length(value) > 0
+		) AS ok`,
+		[workspaceId, GMAIL_REFRESH_TOKEN_KEY],
+	);
+	if (!saved[0]?.ok) throw new Error("missing_config");
 	await unscopedQuery(
 		`UPDATE workspaces
 		 SET gmail_mailbox = $2,
@@ -93,7 +116,7 @@ export async function completeGmailOAuth(options: {
 		[workspaceId, email],
 	);
 	clearGmailClient();
-	return { next: statePayload.next, email };
+	return { next: statePayload.next, email, workspaceId };
 }
 
 export function gmailResultUrl(
@@ -117,11 +140,26 @@ function safeNextPath(value: string | null): string {
 	return value;
 }
 
-function createState(userId: string, next: string): string {
+/** The signed-in user's store. A preferred id wins when they still belong to it. */
+async function workspaceForUser(
+	userId: string,
+	preferred: Array<string | null | undefined>,
+): Promise<string | null> {
+	const memberships = await membershipsForUser(userId);
+	if (memberships.length === 0) return null;
+	const ids = new Set(memberships.map((membership) => membership.workspaceId));
+	for (const id of preferred) {
+		if (id && ids.has(id)) return id;
+	}
+	return memberships[0]?.workspaceId ?? null;
+}
+
+function createState(userId: string, next: string, workspaceId?: string | null): string {
 	const payload: StatePayload = {
 		uid: userId,
 		next: safeNextPath(next),
 		exp: Date.now() + STATE_TTL_MS,
+		...(workspaceId ? { workspaceId } : {}),
 	};
 	const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
 	const sig = createHmac("sha256", stateSecret())

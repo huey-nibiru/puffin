@@ -1,9 +1,36 @@
 export const COLOR_THEMES = [
-	{ id: "puffin", label: "Puffin", ground: "#f4f1ea", ink: "#171513", accent: "#f15a22" },
-	{ id: "mono", label: "Mono", ground: "#f7f7f7", ink: "#111111", accent: "#111111" },
-	{ id: "lava", label: "Lava", ground: "#fff6f4", ink: "#3f1212", accent: "#e11d2e" },
-	{ id: "coral", label: "Coral reef", ground: "#f3f8fb", ink: "#0c2340", accent: "#0e7490" },
-	{ id: "earth", label: "Earth", ground: "#f4f1e8", ink: "#2c2618", accent: "#6b7c3a" },
+	{
+		id: "earth",
+		label: "Earth",
+		ground: "#f3efe6",
+		ink: "#2e291f",
+		accent: "#6d7344",
+		swatch: "radial-gradient(circle at 32% 28%, #efe6c4 0%, #8a9a4a 46%, #6b4a2a 100%)",
+	},
+	{
+		id: "fire",
+		label: "Fire",
+		ground: "#f8f1e8",
+		ink: "#3a2618",
+		accent: "#c45c26",
+		swatch: "radial-gradient(circle at 32% 26%, #f6d48a 0%, #d4652f 46%, #7a2e16 100%)",
+	},
+	{
+		id: "water",
+		label: "Water",
+		ground: "#eef3f2",
+		ink: "#1a2c30",
+		accent: "#3d6f6c",
+		swatch: "radial-gradient(circle at 32% 28%, #e7f3f1 0%, #4f8f8a 48%, #1d4a52 100%)",
+	},
+	{
+		id: "air",
+		label: "Air",
+		ground: "#f4f6f5",
+		ink: "#243036",
+		accent: "#6d8794",
+		swatch: "radial-gradient(circle at 32% 26%, #ffffff 0%, #d5e2ea 52%, #8aa0ae 100%)",
+	},
 ] as const;
 
 export type ColorTheme = (typeof COLOR_THEMES)[number]["id"];

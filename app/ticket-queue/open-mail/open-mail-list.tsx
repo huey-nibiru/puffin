@@ -355,7 +355,6 @@ function ThreadRow({
 	href: string;
 }) {
 	const sender = thread.fromName?.trim() || thread.fromEmail;
-	const initial = sender.trim().charAt(0).toUpperCase() || "?";
 	return (
 		<li
 			className={`flex items-stretch border-b border-zinc-100 ${
@@ -373,12 +372,7 @@ function ThreadRow({
 			<Link
 				href={href}
 				aria-current={selected ? "true" : undefined}
-				className="flex min-w-0 flex-1 gap-2 py-2.5 pr-2">
-				<span
-					aria-hidden
-					className="glass-avatar mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold">
-					{initial}
-				</span>
+				className="flex min-w-0 flex-1 py-2.5 pr-2">
 				<span className="min-w-0 flex-1">
 					<span className="flex items-baseline justify-between gap-2">
 						<span className="min-w-0 truncate text-[13px] font-bold text-foreground">

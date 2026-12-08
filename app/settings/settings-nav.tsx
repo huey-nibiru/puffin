@@ -21,7 +21,10 @@ export const SETTINGS_GROUPS: {
 	},
 	{
 		label: "Channels",
-		items: [{ href: "/settings/inboxes", label: "Inboxes", admin: false }],
+		items: [
+			{ href: "/settings/inboxes", label: "Inboxes", admin: false },
+			{ href: "/integrations", label: "Integrations", admin: false },
+		],
 	},
 	{
 		label: "Conversation",

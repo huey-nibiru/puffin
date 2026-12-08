@@ -50,7 +50,6 @@ export function MessageList({
 						{inbox.threads.map((thread) => {
 							const selected = params.thread === thread.threadId;
 							const sender = thread.fromName?.trim() || thread.fromEmail;
-							const initial = sender.trim().charAt(0).toUpperCase() || "?";
 							return (
 								<li
 									key={thread.threadId}
@@ -60,12 +59,7 @@ export function MessageList({
 									<Link
 										href={toHref(params, { thread: thread.threadId })}
 										aria-current={selected ? "true" : undefined}
-										className="flex min-w-0 flex-1 gap-2 px-3 py-2.5">
-										<span
-											aria-hidden
-											className="glass-avatar mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold">
-											{initial}
-										</span>
+										className="flex min-w-0 flex-1 px-3 py-2.5">
 										<span className="min-w-0 flex-1">
 											<span className="flex items-baseline justify-between gap-2">
 												<span className="min-w-0 truncate text-[13px] font-bold text-foreground">

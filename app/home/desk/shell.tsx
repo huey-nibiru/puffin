@@ -21,8 +21,8 @@ import {
 	Search,
 	Settings,
 } from "lucide-react";
-import { useTheme } from "@/app/theme-provider";
 import { signOutAction } from "@/app/main/sign-out-action";
+import { UserMenu } from "./user-menu";
 import { switchWorkspace } from "@/app/ticket-queue/shell/switch-workspace";
 import { SETTINGS_GROUPS } from "@/app/settings/settings-nav";
 import type { DeskData } from "@/lib/analytics/desk-types";
@@ -70,7 +70,11 @@ export function HelpdeskShell({
 }: ShellProps) {
 	const router = useRouter();
 	const pathname = usePathname();
-	const settingsOpen = pathname === "/settings" || pathname.startsWith("/settings/");
+	const settingsOpen =
+		pathname === "/settings" ||
+		pathname.startsWith("/settings/") ||
+		pathname === "/integrations" ||
+		pathname.startsWith("/integrations/");
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -81,8 +85,10 @@ export function HelpdeskShell({
 	const [createOpen, setCreateOpen] = useState(false);
 	const [groups, setGroups] = useState({ tools: true, views: true, inboxes: true, labels: true, reasons: true });
 	const [notice, setNotice] = useState<"bell" | "help" | null>(null);
+	const [userMenuOpen, setUserMenuOpen] = useState(false);
 	const accountRef = useRef<HTMLDivElement>(null);
 	const createRef = useRef<HTMLDivElement>(null);
+	const userMenuRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
 		function open() {
@@ -99,6 +105,7 @@ export function HelpdeskShell({
 				setSwitchOpen(false);
 			}
 			if (!createRef.current?.contains(event.target as Node)) setCreateOpen(false);
+			if (!userMenuRef.current?.contains(event.target as Node)) setUserMenuOpen(false);
 		}
 		document.addEventListener("mousedown", close);
 		return () => document.removeEventListener("mousedown", close);
@@ -127,7 +134,14 @@ export function HelpdeskShell({
 		try {
 			const stored = sessionStorage.getItem(SETTINGS_RETURN_KEY);
 			sessionStorage.removeItem(SETTINGS_RETURN_KEY);
-			if (stored && stored.startsWith("/") && !stored.startsWith("/settings")) back = stored;
+			if (
+				stored &&
+				stored.startsWith("/") &&
+				!stored.startsWith("/settings") &&
+				!stored.startsWith("/integrations")
+			) {
+				back = stored;
+			}
 		} catch {
 			// Fall back to home.
 		}
@@ -312,17 +326,22 @@ export function HelpdeskShell({
 						)}
 					</nav>
 					<div className="border-t border-black/5 p-3">
-						<AppearanceToggle collapsed={collapsed} />
 						{collapsed ? null : (
 							<div className="mb-3 flex items-center justify-between text-[12px]">
 								<span className="rounded-full bg-white px-2 py-0.5 font-medium">Free</span>
 								<span className="text-[#6B7280]">{desk.usagePct}% used</span>
 							</div>
 						)}
-						<div className="flex items-center gap-2">
-							<span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-sm font-semibold">
+						<div ref={userMenuRef} className={`relative flex items-center gap-1 ${collapsed ? "flex-col" : ""}`}>
+						<button
+							type="button"
+							aria-haspopup="menu"
+							aria-expanded={userMenuOpen}
+							onClick={() => setUserMenuOpen((open) => !open)}
+							className={`flex min-w-0 items-center gap-2 rounded-lg bg-white text-left ${collapsed ? "justify-center p-1.5" : "flex-1 px-2 py-1.5"}`}>
+							<span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2F2F2] text-sm font-semibold">
 								{(desk.user.name || "U").slice(0, 1).toUpperCase()}
-								<span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[#F2F2F2] bg-emerald-500" />
+								<span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
 							</span>
 							{collapsed ? null : (
 								<span className="min-w-0 flex-1">
@@ -330,6 +349,18 @@ export function HelpdeskShell({
 									<span className="block text-[11px] text-[#6B7280]">{desk.user.role}</span>
 								</span>
 							)}
+						</button>
+						{userMenuOpen ? (
+							<UserMenu
+								name={desk.user.name}
+								email={desk.user.email}
+								accountId={desk.accountId}
+								accountName={desk.accountName}
+								workspaces={desk.workspaces}
+								onClose={() => setUserMenuOpen(false)}
+							/>
+						) : null}
+						<div className={`flex shrink-0 items-center ${collapsed ? "flex-col" : ""} gap-0.5`}>
 							<button type="button" aria-label="Notifications" className="rounded-md p-1 hover:bg-black/5" onClick={() => setNotice(notice === "bell" ? null : "bell")}>
 								<Bell className="h-4 w-4" />
 							</button>
@@ -344,6 +375,7 @@ export function HelpdeskShell({
 							<button type="button" aria-label="Help" className="rounded-md p-1 hover:bg-black/5" onClick={() => setNotice(notice === "help" ? null : "help")}>
 								<CircleHelp className="h-4 w-4" />
 							</button>
+						</div>
 						</div>
 						{notice ? (
 							<p className="mt-2 rounded-lg bg-white px-2 py-1.5 text-[12px] text-[#52525B]">
@@ -369,43 +401,6 @@ export function HelpdeskShell({
 					</div>
 				</header>
 				<div className={fill ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-auto"}>{children}</div>
-			</div>
-		</div>
-	);
-}
-
-function AppearanceToggle({ collapsed }: { collapsed: boolean }) {
-	const { theme, setTheme } = useTheme();
-	const dark = theme === "dark";
-	if (collapsed) {
-		return (
-			<button
-				type="button"
-				aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-				onClick={() => setTheme(dark ? "light" : "dark")}
-				className="mb-2 flex w-full justify-center rounded-md py-1 text-[11px] font-medium text-zinc-500 hover:bg-black/5">
-				{dark ? "Light" : "Dark"}
-			</button>
-		);
-	}
-	return (
-		<div className="mb-3 flex items-center justify-between gap-2 text-[12px]">
-			<span className="text-[#6B7280]">Appearance</span>
-			<div className="flex rounded-full bg-[#E5E7EB] p-0.5">
-				<button
-					type="button"
-					aria-pressed={!dark}
-					onClick={() => setTheme("light")}
-					className={`rounded-full px-2 py-0.5 ${dark ? "text-[#6B7280]" : "bg-white font-medium"}`}>
-					Light
-				</button>
-				<button
-					type="button"
-					aria-pressed={dark}
-					onClick={() => setTheme("dark")}
-					className={`rounded-full px-2 py-0.5 ${dark ? "bg-white font-medium" : "text-[#6B7280]"}`}>
-					Dark
-				</button>
 			</div>
 		</div>
 	);

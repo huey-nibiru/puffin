@@ -3,7 +3,6 @@ import { db } from "@/db";
 import { emails } from "@/db/schema";
 import { isDamagedOrderAlertEmail } from "@/lib/triage/damaged-order-alert";
 import { classifyEmail } from "@/lib/triage/classify-email";
-import { attachInboundEmailToExistingTicket } from "./attach-to-ticket";
 import { getGmailClient } from "./client";
 import { ingestGmailMessage } from "./ingest-message";
 
@@ -118,9 +117,7 @@ async function ingestGmailQuery(
 
 		const existingRows = await db
 			.select({
-				id: emails.id,
 				gmailMessageId: emails.gmailMessageId,
-				ticketId: emails.ticketId,
 			})
 			.from(emails)
 			.where(
@@ -129,24 +126,14 @@ async function ingestGmailQuery(
 					messageRefs.map((message) => message.id),
 				),
 			);
-		const existingByGmailId = new Map(
-			existingRows.map((row) => [row.gmailMessageId, row]),
+		const existingIds = new Set(
+			existingRows.map((row) => row.gmailMessageId),
 		);
 
-		const known = messageRefs.filter((message) =>
-			existingByGmailId.has(message.id),
-		);
 		const unknown = messageRefs.filter(
-			(message) => !existingByGmailId.has(message.id),
+			(message) => !existingIds.has(message.id),
 		);
-
-		for (const message of known) {
-			const existing = existingByGmailId.get(message.id);
-			if (existing && !existing.ticketId) {
-				await attachInboundEmailToExistingTicket(existing.id);
-			}
-			result.skipped += 1;
-		}
+		result.skipped += messageRefs.length - unknown.length;
 
 		await mapPool(unknown, INGEST_CONCURRENCY, async (messageRef) => {
 			try {
@@ -169,7 +156,13 @@ async function ingestGmailQuery(
 			} catch (error) {
 				const message =
 					error instanceof Error ? error.message : "Unknown ingestion error";
-				result.errors.push(`${messageRef.id}: ${message}`);
+				const cause =
+					error instanceof Error && error.cause instanceof Error
+						? error.cause.message
+						: "";
+				result.errors.push(
+					cause ? `${messageRef.id}: ${message} (${cause})` : `${messageRef.id}: ${message}`,
+				);
 			}
 		});
 	} while (pageToken && pages < maxPages);

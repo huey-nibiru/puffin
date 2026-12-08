@@ -34,7 +34,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 	const session = await auth();
 	const colorTheme = session?.user?.id
 		? await colorThemeForUser(session.user.id)
-		: "puffin";
+		: "earth";
 
 	return (
 		<html
