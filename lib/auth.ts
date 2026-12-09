@@ -47,6 +47,8 @@ const nextAuth = NextAuth({
 					googleId: profile?.sub ?? undefined,
 					avatarUrl: profile?.picture ?? user.image ?? undefined,
 					status: row.status === "invited" ? "active" : row.status,
+					presence: "online",
+					presenceSeenAt: new Date(),
 					lastLoginAt: new Date(),
 					updatedAt: new Date(),
 				})
