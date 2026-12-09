@@ -1,12 +1,17 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import {
-	PRESENCE_FRESH_MS,
 	isPresence,
+	type AgentPresence,
 	type Presence,
-	type PresentAgent,
 } from "@/lib/presence";
+
+const PRESENCE_RANK: Record<Presence, number> = {
+	online: 0,
+	busy: 1,
+	offline: 2,
+};
 
 export async function setAgentPresence(userId: string, status: Presence) {
 	await db
@@ -14,7 +19,16 @@ export async function setAgentPresence(userId: string, status: Presence) {
 		.set({
 			presence: status,
 			presenceSeenAt: new Date(),
+			updatedAt: new Date(),
 		})
+		.where(eq(users.id, userId));
+}
+
+/** Keeps the open desk fresh without changing the status saved on the user. */
+export async function touchAgentPresence(userId: string) {
+	await db
+		.update(users)
+		.set({ presenceSeenAt: new Date() })
 		.where(eq(users.id, userId));
 }
 
@@ -27,9 +41,8 @@ export async function readAgentPresence(userId: string): Promise<Presence> {
 	return isPresence(row?.presence) ? row.presence : "offline";
 }
 
-/** Agents whose chosen status is online or busy and who checked in recently. */
-export async function listPresentAgents(): Promise<PresentAgent[]> {
-	const cutoff = new Date(Date.now() - PRESENCE_FRESH_MS);
+/** Every agent's saved desk status. */
+export async function listAgentPresence(): Promise<AgentPresence[]> {
 	const rows = await db
 		.select({
 			id: users.id,
@@ -38,27 +51,18 @@ export async function listPresentAgents(): Promise<PresentAgent[]> {
 			presence: users.presence,
 		})
 		.from(users)
-		.where(
-			and(
-				inArray(users.status, ["active", "invited"]),
-				inArray(users.presence, ["online", "busy"]),
-				gt(users.presenceSeenAt, cutoff),
-			),
-		)
+		.where(inArray(users.status, ["active", "invited"]))
 		.orderBy(asc(users.email));
 
-	const agents: PresentAgent[] = [];
-	for (const row of rows) {
-		if (row.presence !== "online" && row.presence !== "busy") continue;
-		agents.push({
-			id: row.id,
-			name: row.name,
-			email: row.email,
-			status: row.presence,
-		});
-	}
+	const agents: AgentPresence[] = rows.map((row) => ({
+		id: row.id,
+		name: row.name,
+		email: row.email,
+		status: isPresence(row.presence) ? row.presence : "offline",
+	}));
 	agents.sort((a, b) => {
-		if (a.status !== b.status) return a.status === "online" ? -1 : 1;
+		const rank = PRESENCE_RANK[a.status] - PRESENCE_RANK[b.status];
+		if (rank !== 0) return rank;
 		const nameA = (a.name || a.email).toLowerCase();
 		const nameB = (b.name || b.email).toLowerCase();
 		return nameA.localeCompare(nameB);

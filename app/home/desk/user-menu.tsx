@@ -3,13 +3,10 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import {
-	Check,
 	ChevronRight,
-	Keyboard,
 	LogOut,
 	Monitor,
 	Moon,
-	Store,
 	Sun,
 	Users,
 } from "lucide-react";
@@ -17,9 +14,7 @@ import { formatAssigneeName } from "@/app/ticket-queue/_shared/format";
 import { signOutAction } from "@/app/main/sign-out-action";
 import { useTheme } from "@/app/theme-provider";
 import { COLOR_THEMES, type ColorTheme } from "@/lib/color-theme";
-import type { Presence, PresentAgent } from "@/lib/presence";
-
-type Workspace = { id: string; name: string; role: string };
+import type { AgentPresence, Presence } from "@/lib/presence";
 
 const card =
 	"rounded-[18px] bg-white text-black shadow-[0_1px_2px_rgba(24,24,27,0.06),0_6px_16px_rgba(24,24,27,0.05)] dark:bg-neutral-950 dark:text-white";
@@ -33,29 +28,19 @@ const PRESENCE: { id: Presence; label: string; dot: string }[] = [
 export function UserMenu({
 	name,
 	email,
-	accountId,
-	accountName,
-	workspaces,
 	presence,
 	agents,
 	onPresence,
 	onClose,
-	onSwitch,
 }: {
 	name: string;
 	email: string;
-	accountId: string;
-	accountName: string;
-	workspaces: Workspace[];
 	presence: Presence;
-	agents: PresentAgent[];
+	agents: AgentPresence[];
 	onPresence: (next: Presence) => void;
 	onClose: () => void;
-	onSwitch?: (workspaceId: string) => void;
 }) {
 	const { theme, setTheme, colorTheme, setColorTheme } = useTheme();
-	const [switching, setSwitching] = useState(false);
-	const [shortcuts, setShortcuts] = useState(false);
 	const [rosterOpen, setRosterOpen] = useState(false);
 
 	function chooseTheme(next: ColorTheme) {
@@ -209,53 +194,6 @@ export function UserMenu({
 				</div>
 			</div>
 
-			<div className={`${card} px-1.5 py-1.5`}>
-				<button
-					type="button"
-					className="flex w-full items-center gap-2 rounded-xl px-2 py-2 hover:bg-neutral-100 dark:hover:bg-neutral-900"
-					onClick={() => setSwitching((open) => !open)}>
-					<Store className="h-4 w-4 shrink-0 text-neutral-700" />
-					<span className="min-w-0 flex-1 text-left">Switch account</span>
-					<span className="flex min-w-0 items-center gap-1 text-neutral-500">
-						<span className="max-w-[7.5rem] truncate">{accountName}</span>
-						<ChevronRight className="h-4 w-4 shrink-0" />
-					</span>
-				</button>
-				{switching ? (
-					<ul className="max-h-36 overflow-auto px-1 pb-1">
-						{workspaces.map((workspace) => (
-							<li key={workspace.id}>
-								<button
-									type="button"
-									className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
-									onClick={() => {
-										if (!onSwitch || workspace.id === accountId) return;
-										onSwitch(workspace.id);
-										onClose();
-									}}>
-									<span className="w-4">
-										{workspace.id === accountId ? <Check className="h-4 w-4" /> : null}
-									</span>
-									<span className="min-w-0 flex-1 truncate">{workspace.name}</span>
-								</button>
-							</li>
-						))}
-					</ul>
-				) : null}
-				<button
-					type="button"
-					className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-900"
-					onClick={() => setShortcuts((open) => !open)}>
-					<Keyboard className="h-4 w-4 shrink-0 text-neutral-700" />
-					<span>Keyboard shortcuts</span>
-				</button>
-				{shortcuts ? (
-					<p className="px-2 pb-2 text-[12px] text-neutral-500">
-						Shortcut list is kept on this menu. No extra keys are assigned.
-					</p>
-				) : null}
-			</div>
-
 			<form action={signOutAction} className={`${card} px-1.5 py-1.5`}>
 				<button
 					type="submit"
@@ -268,7 +206,7 @@ export function UserMenu({
 	);
 }
 
-function rosterLabel(agents: PresentAgent[]) {
+function rosterLabel(agents: AgentPresence[]) {
 	const online = agents.filter((agent) => agent.status === "online").length;
 	const busy = agents.filter((agent) => agent.status === "busy").length;
 	if (online === 0 && busy === 0) return "No agents online";

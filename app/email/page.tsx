@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { importNewMailOnRefresh } from "@/lib/gmail/scan-on-load";
 import { DeskFrame } from "@/app/home/desk/frame";
 import { EmailInbox } from "./inbox";
 import { parseInboxSearchParams } from "./params";
@@ -26,6 +27,7 @@ export default async function EmailPage({ searchParams }: EmailPageProps) {
 	}
 
 	const params = parseInboxSearchParams(await searchParams);
+	await importNewMailOnRefresh();
 	const [inbox, thread] = await Promise.all([
 		loadInbox(params),
 		params.thread ? loadThread(params.thread) : Promise.resolve(null),

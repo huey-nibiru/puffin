@@ -97,7 +97,7 @@ export default async function IntegrationsPage({
 	const notice =
 		gmailNotice(params.gmail, params.reason) ?? slackNotice(params.slack, params.reason);
 
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.hasAccess || !session.user?.id || session.role !== "admin") {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-surface">
 				<p className="text-sm font-medium tracking-wide text-foreground">

@@ -27,10 +27,9 @@ import {
 	VIEW_CATEGORIES,
 } from "@/app/ticket-queue/queue/ticket-view-filters";
 import {
-	PRESENCE_STORAGE_KEY,
 	isPresence,
+	type AgentPresence,
 	type Presence,
-	type PresentAgent,
 } from "@/lib/presence";
 import { UserMenu } from "./user-menu";
 
@@ -42,17 +41,9 @@ export type DeskUser = {
 	role: string;
 };
 
-export type DeskWorkspace = {
-	id: string;
-	name: string;
-	role: string;
-};
-
 type ShellProps = {
 	user: DeskUser;
 	storeName: string;
-	storeId: string;
-	workspaces: DeskWorkspace[];
 	assignees?: TicketAssignee[];
 	assigneeCounts?: Record<string, number>;
 	viewCounts?: { open: number; snoozed: number; closed: number };
@@ -85,8 +76,6 @@ export function MobileMenuButton({ className }: { className?: string }) {
 export function HelpdeskShell({
 	user,
 	storeName,
-	storeId,
-	workspaces,
 	assignees = [],
 	assigneeCounts = {},
 	viewCounts = { open: 0, snoozed: 0, closed: 0 },
@@ -112,9 +101,10 @@ export function HelpdeskShell({
 	const [accountOpen, setAccountOpen] = useState(false);
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
 	const [notice, setNotice] = useState<"bell" | "help" | null>(null);
-	const [presence, setPresence] = useState<Presence>("online");
-	const [presentAgents, setPresentAgents] = useState<PresentAgent[]>([]);
-	const presenceRef = useRef<Presence>("online");
+	const [presence, setPresence] = useState<Presence | null>(null);
+	const [presentAgents, setPresentAgents] = useState<AgentPresence[]>([]);
+	const presenceRef = useRef<Presence | null>(null);
+	const presenceGeneration = useRef(0);
 	const [groups, setGroups] = useState({
 		views: true,
 		team: true,
@@ -154,21 +144,19 @@ export function HelpdeskShell({
 	useEffect(() => {
 		let stopped = false;
 
-		async function publish(status: Presence) {
+		async function load(init?: RequestInit) {
+			const seen = presenceGeneration.current;
 			try {
-				const response = await fetch("/api/presence", {
-					method: "POST",
-					headers: { "content-type": "application/json" },
-					body: JSON.stringify({ status }),
-				});
-				if (!response.ok || stopped) return;
+				const response = await fetch("/api/presence", init);
+				if (!response.ok || stopped || seen !== presenceGeneration.current) return;
 				const data = (await response.json()) as {
 					status?: unknown;
-					agents?: PresentAgent[];
+					agents?: AgentPresence[];
 				};
-				if (stopped) return;
+				if (stopped || seen !== presenceGeneration.current) return;
 				if (Array.isArray(data.agents)) setPresentAgents(data.agents);
-				if (isPresence(data.status) && data.status === presenceRef.current) {
+				if (isPresence(data.status)) {
+					presenceRef.current = data.status;
 					setPresence(data.status);
 				}
 			} catch {
@@ -176,19 +164,13 @@ export function HelpdeskShell({
 			}
 		}
 
-		try {
-			const stored = localStorage.getItem(PRESENCE_STORAGE_KEY);
-			if (isPresence(stored)) {
-				presenceRef.current = stored;
-				setPresence(stored);
-			}
-		} catch {
-			// Ignore storage access errors.
-		}
-
-		void publish(presenceRef.current);
+		void load({ cache: "no-store" });
 		const timer = window.setInterval(() => {
-			void publish(presenceRef.current);
+			void load({
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ ping: true }),
+			});
 		}, 20_000);
 		return () => {
 			stopped = true;
@@ -197,25 +179,30 @@ export function HelpdeskShell({
 	}, []);
 
 	function choosePresence(next: Presence) {
+		presenceGeneration.current += 1;
+		const seen = presenceGeneration.current;
 		presenceRef.current = next;
 		setPresence(next);
-		try {
-			localStorage.setItem(PRESENCE_STORAGE_KEY, next);
-		} catch {
-			// Ignore storage access errors.
-		}
 		void fetch("/api/presence", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({ status: next }),
 		})
 			.then(async (response) => {
-				if (!response.ok) return;
-				const data = (await response.json()) as { agents?: PresentAgent[] };
+				if (!response.ok || seen !== presenceGeneration.current) return;
+				const data = (await response.json()) as {
+					status?: unknown;
+					agents?: AgentPresence[];
+				};
+				if (seen !== presenceGeneration.current) return;
 				if (Array.isArray(data.agents)) setPresentAgents(data.agents);
+				if (isPresence(data.status)) {
+					presenceRef.current = data.status;
+					setPresence(data.status);
+				}
 			})
 			.catch(() => {
-				// The next heartbeat retries the same status.
+				// The next check reads the status saved on the user.
 			});
 	}
 
@@ -398,25 +385,31 @@ export function HelpdeskShell({
 									open={groups.team}
 									collapsed={collapsed}
 									onToggle={() => setGroups((g) => ({ ...g, team: !g.team }))}>
-									{assignees.map((user) => {
-											const label = formatAssigneeName(user);
-											const count = assigneeCounts[user.id] ?? 0;
+									{assignees.map((member) => {
+											const label = formatAssigneeName(member);
+											const count = assigneeCounts[member.id] ?? 0;
+											const status = presentAgents.find(
+												(agent) => agent.id === member.id,
+											)?.status;
 											return (
 												<NavLink
-													key={user.id}
+													key={member.id}
 													href={hrefForSavedView({
-														id: user.id,
+														id: member.id,
 														label,
 														filter: {
-															assigned_to: user.id,
+															assigned_to: member.id,
 															priority: "any",
 															status: "any",
 															category: "any",
 														},
 													})}
+													icon={
+														<PresenceDot status={status ?? "offline"} known={status != null} />
+													}
 													label={collapsed ? label.slice(0, 1).toUpperCase() : label}
 													badge={collapsed ? undefined : count > 999 ? "999+" : String(count)}
-													active={activeSavedId === user.id}
+													active={activeSavedId === member.id}
 												/>
 											);
 										})}
@@ -437,6 +430,15 @@ export function HelpdeskShell({
 										/>
 									))}
 								</Folder>
+								{user.role === "Admin" ? (
+									<div className="pt-3">
+										<NavLink
+											href="/integrations"
+											label={collapsed ? "I" : "Integrations"}
+											active={active === "integrations"}
+										/>
+									</div>
+								) : null}
 					</nav>
 					<div className="border-t border-neutral-200 p-3 dark:border-neutral-800">
 						<div
@@ -453,13 +455,7 @@ export function HelpdeskShell({
 								<span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-sm font-semibold dark:bg-neutral-800">
 									{(user.name || user.email || "U").slice(0, 1).toUpperCase()}
 									<span
-										className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-neutral-200 dark:border-neutral-800 ${
-											presence === "busy"
-												? "bg-amber-500"
-												: presence === "offline"
-													? "bg-red-500"
-													: "bg-emerald-500"
-										}`}
+										className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-neutral-200 dark:border-neutral-800 ${presenceDotClass(presence)}`}
 									/>
 								</span>
 								{collapsed ? null : (
@@ -475,10 +471,7 @@ export function HelpdeskShell({
 								<UserMenu
 									name={user.name}
 									email={user.email}
-									accountId={storeId}
-									accountName={storeName}
-									workspaces={workspaces}
-									presence={presence}
+									presence={presence ?? "offline"}
 									agents={presentAgents}
 									onPresence={choosePresence}
 									onClose={() => setUserMenuOpen(false)}
@@ -591,6 +584,22 @@ const INBOX_ITEMS: {
 		isActive: (active) => active === "hidden",
 	},
 ];
+
+function presenceDotClass(status: Presence | null): string {
+	if (status === "busy") return "bg-amber-500";
+	if (status === "offline") return "bg-red-500";
+	if (status === "online") return "bg-emerald-500";
+	return "bg-neutral-300";
+}
+
+function PresenceDot({ status, known = true }: { status: Presence; known?: boolean }) {
+	return (
+		<span
+			className={`h-2 w-2 shrink-0 rounded-full ${known ? presenceDotClass(status) : "bg-neutral-300"}`}
+			aria-hidden
+		/>
+	);
+}
 
 function NavLink({
 	href,

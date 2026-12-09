@@ -140,7 +140,7 @@ export const users = pgTable(
 			.defaultNow(),
 		approvedAt: timestamp("approved_at", { withTimezone: true }),
 		lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
-		// Chosen desk status. A recent presenceSeenAt is what makes it "truly online".
+		// Chosen desk status: online, busy, or offline. This is what the desk shows.
 		presence: varchar("presence", { length: 16 }).notNull().default("offline"),
 		presenceSeenAt: timestamp("presence_seen_at", { withTimezone: true }),
 

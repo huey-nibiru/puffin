@@ -20,6 +20,7 @@ const INBOX_QUERY = "in:inbox -from:me after:2026/09/14";
 // Sent from hello@drinknooly.com, so `-from:me` never sees them.
 const FLOW_ALERT_QUERY = 'subject:"potential damaged order"';
 const INGEST_CONCURRENCY = 3;
+const RECENT_SCAN_LIMIT = 30;
 
 export async function pollGmailInbox(): Promise<PollInboxResult> {
 	// Flow alerts are sent from this mailbox, so the inbox query never sees
@@ -44,6 +45,25 @@ export async function syncShopifyFlowAlerts(): Promise<PollInboxResult> {
 		);
 	}
 	return result;
+}
+
+let recentScan: Promise<PollInboxResult> | null = null;
+
+/**
+ * Imports only the newest inbox messages. A full history scan is too slow
+ * to run while the page is loading; this covers mail that arrived since the
+ * last visit without walking every message after the cutoff.
+ */
+export function scanRecentInbox(): Promise<PollInboxResult> {
+	if (!recentScan) {
+		recentScan = ingestGmailQuery(INBOX_QUERY, {
+			maxPages: 1,
+			maxResults: RECENT_SCAN_LIMIT,
+		}).finally(() => {
+			recentScan = null;
+		});
+	}
+	return recentScan;
 }
 
 async function recordUnclassifiedFlowAlerts(): Promise<{
@@ -75,7 +95,10 @@ async function recordUnclassifiedFlowAlerts(): Promise<{
 	return { processed, failed };
 }
 
-async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
+async function ingestGmailQuery(
+	query: string,
+	options?: { maxPages?: number; maxResults?: number },
+): Promise<PollInboxResult> {
 	const gmail = await getGmailClient();
 	const result: PollInboxResult = {
 		scanned: 0,
@@ -85,20 +108,25 @@ async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
 	};
 
 	let pageToken: string | undefined;
+	let pages = 0;
 	do {
 		const listResponse = await gmail.users.messages.list({
 			userId: "me",
 			q: query,
-			maxResults: 50,
+			maxResults: options?.maxResults ?? 50,
 			pageToken,
 			fields: "nextPageToken,messages/id",
 		});
+		pages += 1;
 
 		const messageRefs = (listResponse.data.messages ?? []).filter(
 			(message): message is { id: string } => Boolean(message.id),
 		);
 		pageToken = listResponse.data.nextPageToken ?? undefined;
-		if (messageRefs.length === 0) continue;
+		if (messageRefs.length === 0) {
+			if (options?.maxPages && pages >= options.maxPages) break;
+			continue;
+		}
 
 		result.scanned += messageRefs.length;
 
@@ -154,6 +182,7 @@ async function ingestGmailQuery(query: string): Promise<PollInboxResult> {
 				result.errors.push(`${messageRef.id}: ${message}`);
 			}
 		});
+		if (options?.maxPages && pages >= options.maxPages) break;
 	} while (pageToken);
 
 	return result;

@@ -4,7 +4,7 @@ import {
 	getQueueStaff,
 	getSidebarViewCounts,
 } from "@/app/ticket-queue/queue/queries";
-import { HelpdeskShell, type DeskWorkspace } from "./shell";
+import { HelpdeskShell } from "./shell";
 import type { ReactNode } from "react";
 
 const ROLE_LABELS = {
@@ -43,16 +43,10 @@ export async function DeskFrame({
 		getSidebarViewCounts(),
 	]);
 
-	const workspaces: DeskWorkspace[] = [
-		{ id: storeId, name: storeName, role },
-	];
-
 	return (
 		<HelpdeskShell
 			user={{ name, email, role }}
 			storeName={storeName}
-			storeId={storeId}
-			workspaces={workspaces}
 			assignees={staff.assignableUsers}
 			assigneeCounts={assigneeCounts}
 			viewCounts={viewCounts}

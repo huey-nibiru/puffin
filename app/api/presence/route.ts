@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import {
-	listPresentAgents,
+	listAgentPresence,
 	readAgentPresence,
 	setAgentPresence,
+	touchAgentPresence,
 } from "@/lib/agent-presence";
 import { isPresence } from "@/lib/presence";
 
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 async function snapshot(userId: string) {
 	const [status, agents] = await Promise.all([
 		readAgentPresence(userId),
-		listPresentAgents(),
+		listAgentPresence(),
 	]);
 	return { status, agents };
 }
@@ -32,17 +33,18 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
-	let status: unknown;
+	let body: { status?: unknown; ping?: unknown };
 	try {
-		const body = (await request.json()) as { status?: unknown };
-		status = body.status;
+		body = (await request.json()) as { status?: unknown; ping?: unknown };
 	} catch {
-		status = undefined;
-	}
-	if (!isPresence(status)) {
 		return NextResponse.json({ error: "Invalid status" }, { status: 400 });
 	}
-
-	await setAgentPresence(session.user.id, status);
+	if (body.ping === true) {
+		await touchAgentPresence(session.user.id);
+	} else if (isPresence(body.status)) {
+		await setAgentPresence(session.user.id, body.status);
+	} else {
+		return NextResponse.json({ error: "Invalid status" }, { status: 400 });
+	}
 	return NextResponse.json(await snapshot(session.user.id));
 }

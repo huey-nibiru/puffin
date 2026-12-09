@@ -49,8 +49,7 @@ export function TicketDetailPanel({
 		<DetailPanelShell
 			activeApp={activeApp}
 			onSelectApp={setActiveApp}
-			rechargeConnected={ticket.customerProfile.rechargeConfigured}
-			showSlack>
+			rechargeConnected={ticket.customerProfile.rechargeConfigured}>
 			{activeApp === "customer" ? (
 				<>
 					<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">

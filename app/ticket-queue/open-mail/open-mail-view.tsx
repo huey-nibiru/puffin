@@ -10,6 +10,7 @@ import type { CustomerPanel, EmailThread, InboxParams } from "@/app/email/types"
 import { db } from "@/db";
 import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { importNewMailOnRefresh } from "@/lib/gmail/scan-on-load";
 import { isShopifyContactMailer } from "@/lib/triage/contact-form";
 import { canEditTicket, canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
 import { formatAssigneeName } from "../_shared/format";
@@ -72,8 +73,12 @@ export async function OpenMailView({
 }) {
 	const plainOpen =
 		location.queueView === "open" && !location.search && !location.filter;
-	const claim =
-		plainOpen && params.thread ? await openThreadClaim(params.thread) : "none";
+	const [, claim] = await Promise.all([
+		importNewMailOnRefresh(),
+		plainOpen && params.thread
+			? openThreadClaim(params.thread)
+			: Promise.resolve("none" as const),
+	]);
 	// Someone else's ticket leaves Open. A ticket you assign to yourself stays open.
 	if (claim === "other") {
 		redirect(mailListHref(location, params, { thread: "" }));
