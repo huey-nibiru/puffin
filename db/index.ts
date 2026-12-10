@@ -166,4 +166,35 @@ export async function unscopedQuery<T extends Record<string, unknown>>(
 	}
 }
 
+export type UnscopedQuery = <T extends Record<string, unknown>>(
+	text: string,
+	values?: unknown[],
+) => Promise<T[]>;
+
+/** One connection, BEGIN/COMMIT, no workspace setting. Rolls back on throw. */
+export async function withUnscopedTransaction<T>(
+	fn: (query: UnscopedQuery) => Promise<T>,
+): Promise<T> {
+	const client = await rawConnect();
+	const query = (async <T extends Record<string, unknown>>(text: string, values: unknown[] = []) => {
+		const result = await runQuery(client, [text, values]);
+		return result.rows as T[];
+	}) as UnscopedQuery;
+	try {
+		await runQuery(client, ["BEGIN"]);
+		const value = await fn(query);
+		await runQuery(client, ["COMMIT"]);
+		return value;
+	} catch (error) {
+		try {
+			await runQuery(client, ["ROLLBACK"]);
+		} catch {
+			// The connection is released below.
+		}
+		throw error;
+	} finally {
+		client.release();
+	}
+}
+
 export const db = drizzle({ client: pool, schema });

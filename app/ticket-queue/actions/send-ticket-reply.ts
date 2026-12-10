@@ -9,6 +9,7 @@ import { auth } from "@/lib/auth";
 import {
 	supportFromAddress,
 	isSyntheticGmailThreadId,
+	OutgoingPausedError,
 	sendGmailThreadReply,
 } from "@/lib/gmail/send-reply";
 import { uploadObject } from "@/lib/s3/client";
@@ -241,12 +242,13 @@ export async function sendTicketReply(
 			});
 		}
 	} catch (error) {
+		const queued = error instanceof OutgoingPausedError;
 		const message =
 			error instanceof Error ? error.message : "Failed to send email";
 		await db
 			.update(replies)
 			.set({
-				status: "failed",
+				status: queued ? "draft" : "failed",
 				failureReason: message,
 				updatedAt: new Date(),
 			})
@@ -440,12 +442,13 @@ export async function sendThreadReply(
 			});
 		}
 	} catch (error) {
+		const queued = error instanceof OutgoingPausedError;
 		const message =
 			error instanceof Error ? error.message : "Failed to send email";
 		await db
 			.update(replies)
 			.set({
-				status: "failed",
+				status: queued ? "draft" : "failed",
 				failureReason: message,
 				updatedAt: new Date(),
 			})

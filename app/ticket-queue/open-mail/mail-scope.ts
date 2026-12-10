@@ -15,7 +15,9 @@ export type MailScopeInput = {
 	/** Status "All" lists every conversation, with no status restriction. */
 	unscoped?: boolean;
 	/** Limit the list to one inbox channel. */
-	channel?: "gmail" | "contact-form" | "";
+	channel?: "gmail" | "";
+	/** One sidebar inbox. Its address decides which threads belong here. */
+	inboxId?: string;
 };
 
 function escapeLike(value: string): string {
@@ -255,32 +257,64 @@ export function threadsInOpenSection(
  * Search matches any text in the thread's ticket, emails, or replies.
  * The fragment references the `e` emails alias.
  */
-const CONTACT_FORM_FROM = "mailer@shopify.com";
-
-/** Threads that belong to one inbox, referencing the `e` emails alias. */
-function channelScope(channel: MailScopeInput["channel"]): SQL | null {
-	if (channel === "contact-form") {
+/** Threads that belong to one mailbox, referencing the `e` emails alias. */
+async function mailboxScope(
+	input: MailScopeInput | null | undefined,
+): Promise<SQL | null> {
+	const inboxId = input?.inboxId?.trim() ?? "";
+	if (inboxId) {
+		const address = await addressForInbox(inboxId);
+		if (!address) return sql`false`;
 		return sql`EXISTS (
 			SELECT 1 FROM emails hit
 			WHERE hit.gmail_thread_id = e.gmail_thread_id
-				AND lower(hit.from_email) = ${CONTACT_FORM_FROM}
+				AND (
+					lower(hit.to_email) = ${address}
+					OR lower(hit.from_email) = ${address}
+				)
 		)`;
 	}
-	if (channel === "gmail") {
+	if (input?.channel === "gmail") {
 		return sql`EXISTS (
 			SELECT 1 FROM emails hit
 			WHERE hit.gmail_thread_id = e.gmail_thread_id
-				AND lower(hit.from_email) <> ${CONTACT_FORM_FROM}
 		)`;
 	}
 	return null;
 }
 
-function withChannel(scope: SQL | null, channel: MailScopeInput["channel"]): SQL | null {
-	const extra = channelScope(channel);
-	if (!extra) return scope;
-	if (!scope) return extra;
-	return sql`(${scope}) AND (${extra})`;
+function withMailbox(scope: SQL | null, mailbox: SQL | null): SQL | null {
+	if (!mailbox) return scope;
+	if (!scope) return mailbox;
+	return sql`(${scope}) AND (${mailbox})`;
+}
+
+async function addressForInbox(inboxId: string): Promise<string | null> {
+	const { unscopedQuery } = await import("@/db");
+	const { workspaceIdForQuery } = await import("@/lib/workspace");
+	const workspaceId = await workspaceIdForQuery();
+	if (!workspaceId) return null;
+	if (inboxId === "gmail") {
+		const [row] = await unscopedQuery<{ gmail_mailbox: string | null }>(
+			`SELECT gmail_mailbox FROM workspaces
+			 WHERE id = $1 AND gmail_connected = true`,
+			[workspaceId],
+		);
+		return row?.gmail_mailbox?.trim().toLowerCase() || null;
+	}
+	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(inboxId)) {
+		return null;
+	}
+	const [row] = await unscopedQuery<{ email_address: string | null }>(
+		`SELECT email_address FROM inboxes WHERE id = $1 AND account_id = $2`,
+		[inboxId, workspaceId],
+	);
+	return row?.email_address?.trim().toLowerCase() || null;
+}
+
+/** Address shown for the selected sidebar inbox. */
+export async function inboxMailboxLabel(inboxId: string): Promise<string | null> {
+	return addressForInbox(inboxId);
 }
 
 export async function mailThreadScope(
@@ -290,44 +324,41 @@ export async function mailThreadScope(
 	const search = input?.search?.trim() ?? "";
 	const view = input?.queueView ?? "open";
 	const filter = input?.filter ?? null;
-	const channel = input?.channel;
-	if (search) return withChannel(await threadContainsText(search), channel);
+	const mailbox = await mailboxScope(input);
+	const finish = (scope: SQL | null) => withMailbox(scope, mailbox);
+	if (search) return finish(await threadContainsText(search));
 
-	if (input?.unscoped) return withChannel(null, channel);
+	if (input?.unscoped) return finish(null);
 
 	if (filter) {
 		const userId =
 			filter.assigned_to === "me" ? ((await auth())?.user?.id ?? null) : null;
-		return withChannel(threadsFor(ticketViewWhere(filter, userId)), channel);
+		return finish(threadsFor(ticketViewWhere(filter, userId)));
 	}
 
 	if (view === "open") {
-		return withChannel(
-			threadsInOpenSection(sql`e.gmail_thread_id`, options?.keepThreadId),
-			channel,
-		);
+		return finish(threadsInOpenSection(sql`e.gmail_thread_id`, options?.keepThreadId));
 	}
 
 	if (view === "mine") {
 		const userId = (await auth())?.user?.id;
-		if (!userId) return withChannel(sql`false`, channel);
-		return withChannel(
+		if (!userId) return finish(sql`false`);
+		return finish(
 			threadsFor(
 				and(
 					eq(tickets.assignedTo, userId),
 					inArray(tickets.status, ["open", "snoozed"]),
 				) ?? sql`false`,
 			),
-			channel,
 		);
 	}
 
 	if (view === "order-updates") {
-		return withChannel(sql`false`, channel);
+		return finish(sql`false`);
 	}
 
-	if (!isTicketView(view)) return withChannel(sql`false`, channel);
-	return withChannel(
+	if (!isTicketView(view)) return finish(sql`false`);
+	return finish(
 		sql`(
 		EXISTS (
 			SELECT 1 FROM tickets
@@ -346,6 +377,5 @@ export async function mailThreadScope(
 			)
 		)
 	)`,
-		channel,
 	);
 }

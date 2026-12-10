@@ -166,7 +166,7 @@ export function ConnectDialog({
 							<p className="text-sm text-foreground">
 								{gmail.connected
 									? `${gmail.mailbox} is connected. New mail follows, and replies send from this mailbox.`
-									: "Authorize Gmail so Puffin can read this mailbox and send replies from it. No forwarding or DNS. Mail from the last two days comes in after you connect."}
+									: "Authorize Gmail so Puffin can read this mailbox and send replies from it. No forwarding or DNS. The mailbox loads in batches after you connect."}
 							</p>
 							{card.statusNote && (
 								<p className="text-sm text-zinc-500">{card.statusNote}</p>

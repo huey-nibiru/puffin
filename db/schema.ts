@@ -944,6 +944,24 @@ export const contactReasons = pgTable(
 	],
 );
 
+export const stores = pgTable(
+	"stores",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 255 }).notNull(),
+		domain: varchar("domain", { length: 255 }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("stores_account_domain_idx").on(table.accountId, table.domain),
+	],
+);
+
 export const inboxes = pgTable(
 	"inboxes",
 	{
@@ -952,12 +970,125 @@ export const inboxes = pgTable(
 			.notNull()
 			.references(() => workspaces.id, { onDelete: "cascade" }),
 		name: varchar("name", { length: 120 }).notNull(),
+		channelType: varchar("channel_type", { length: 32 }).notNull().default("email"),
+		emailAddress: varchar("email_address", { length: 320 }),
+		status: varchar("status", { length: 32 }).notNull().default("incomplete"),
+		storeId: uuid("store_id").references(() => stores.id, { onDelete: "set null" }),
+		outgoingPaused: boolean("outgoing_paused").notNull().default(false),
+		senderNameType: varchar("sender_name_type", { length: 32 })
+			.notNull()
+			.default("friendly"),
+		bccEmail: varchar("bcc_email", { length: 320 }),
+		addBusinessName: boolean("add_business_name").notNull().default(false),
+		agentSignaturesEnabled: boolean("agent_signatures_enabled")
+			.notNull()
+			.default(true),
+		aiSignatureEnabled: boolean("ai_signature_enabled").notNull().default(true),
+		aiSignature: text("ai_signature"),
+		autoAssignment: boolean("auto_assignment").notNull().default(false),
+		reassignReopenedOffline: boolean("reassign_reopened_offline")
+			.notNull()
+			.default(false),
+		mergeDuplicateEmails: boolean("merge_duplicate_emails").notNull().default(false),
 		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
 	},
 	(table) => [
 		uniqueIndex("inboxes_account_name_idx").on(table.accountId, table.name),
+		index("inboxes_account_status_idx").on(table.accountId, table.status),
+	],
+);
+
+export const inboxMembers = pgTable(
+	"inbox_members",
+	{
+		inboxId: uuid("inbox_id")
+			.notNull()
+			.references(() => inboxes.id, { onDelete: "cascade" }),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+	},
+	(table) => [primaryKey({ columns: [table.inboxId, table.userId] })],
+);
+
+export const inboxBusinessHours = pgTable("inbox_business_hours", {
+	inboxId: uuid("inbox_id")
+		.primaryKey()
+		.references(() => inboxes.id, { onDelete: "cascade" }),
+	enabled: boolean("enabled").notNull().default(false),
+	timezone: varchar("timezone", { length: 64 }).notNull().default("America/New_York"),
+	schedule: jsonb("schedule").notNull().default({}),
+	outOfHoursMessage: text("out_of_hours_message").notNull().default(""),
+});
+
+export const inboxCsatSettings = pgTable("inbox_csat_settings", {
+	inboxId: uuid("inbox_id")
+		.primaryKey()
+		.references(() => inboxes.id, { onDelete: "cascade" }),
+	enabled: boolean("enabled").notNull().default(false),
+	logoUrl: text("logo_url"),
+	brandColor: varchar("brand_color", { length: 7 }),
+	header: varchar("header", { length: 200 }),
+	messageHtml: text("message_html").notNull().default(""),
+	ratingWords: text("rating_words").array(),
+	sendingDelayMinutes: integer("sending_delay_minutes").notNull().default(0),
+	ratingChangeWindowMinutes: integer("rating_change_window_minutes")
+		.notNull()
+		.default(10),
+	reviewRoutingEnabled: boolean("review_routing_enabled").notNull().default(false),
+	positiveRedirectUrl: text("positive_redirect_url"),
+	positiveQueryParams: jsonb("positive_query_params").notNull().default([]),
+	negativeRedirectUrl: text("negative_redirect_url"),
+	negativeQueryParams: jsonb("negative_query_params").notNull().default([]),
+	allowedLabelIds: uuid("allowed_label_ids").array(),
+	excludedSenders: text("excluded_senders").array(),
+});
+
+export const outboundQueue = pgTable(
+	"outbound_queue",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		inboxId: uuid("inbox_id")
+			.notNull()
+			.references(() => inboxes.id, { onDelete: "cascade" }),
+		payload: jsonb("payload").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		flushedAt: timestamp("flushed_at", { withTimezone: true }),
+	},
+	(table) => [index("outbound_queue_inbox_idx").on(table.inboxId)],
+);
+
+export const csatSurveys = pgTable(
+	"csat_surveys",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		accountId: uuid("account_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		inboxId: uuid("inbox_id")
+			.notNull()
+			.references(() => inboxes.id, { onDelete: "cascade" }),
+		ticketId: uuid("ticket_id")
+			.notNull()
+			.references(() => tickets.id, { onDelete: "cascade" }),
+		sendAt: timestamp("send_at", { withTimezone: true }).notNull(),
+		status: varchar("status", { length: 16 }).notNull().default("scheduled"),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("csat_surveys_inbox_ticket_idx").on(table.inboxId, table.ticketId),
 	],
 );
 

@@ -23,4 +23,6 @@ export type DeskData = {
 	tasks: OnboardingItem[];
 	usagePct: number;
 	gmailMailbox: string | null;
+	/** Connected mailboxes shown under Inboxes in the sidebar. */
+	mailInboxes: { id: string; label: string }[];
 };

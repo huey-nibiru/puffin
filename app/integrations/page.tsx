@@ -69,8 +69,8 @@ function gmailNotice(
 		return {
 			tone: "ok",
 			text: mailbox
-				? `${mailbox} is connected. Mail from the last two days is being brought in, and new mail follows.`
-				: "Gmail is connected. Mail from the last two days is being brought in.",
+				? `${mailbox} is connected. The mailbox is loading in batches, and new mail follows.`
+				: "Gmail is connected. The mailbox is loading in batches.",
 		};
 	}
 	if (status !== "error") return null;

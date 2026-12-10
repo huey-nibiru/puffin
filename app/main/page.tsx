@@ -69,12 +69,8 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		filter: savedView?.filter ?? null,
 		board: one(params.board) === "comments" ? "comments" : null,
 		unscoped: one(params.istatus) === "all",
-		channel:
-			one(params.channel) === "contact-form"
-				? "contact-form"
-				: one(params.channel) === "gmail"
-					? "gmail"
-					: "",
+		channel: one(params.channel) === "gmail" ? "gmail" : "",
+		inboxId: one(params.inbox) ?? "",
 	};
 
 	const mailTitle =
@@ -106,6 +102,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 			title={mailTitle}
 			active={mailActive}
 			inboxChannel={location.channel || ""}
+			activeInboxId={one(params.inbox) ?? ""}
 			fill
 			showHeader={view === "order-updates"}>
 			{view === "order-updates" ? (

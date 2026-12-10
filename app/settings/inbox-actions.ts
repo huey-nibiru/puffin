@@ -38,7 +38,7 @@ export async function disconnectGmailInbox(): Promise<void> {
 	});
 
 	clearGmailClient();
-	forgetMailboxScan(workspaceId);
+	await forgetMailboxScan(workspaceId);
 	revalidatePath("/settings", "layout");
 	revalidatePath("/integrations");
 	revalidatePath("/main");

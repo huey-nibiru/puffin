@@ -50,11 +50,17 @@ function scopeInput(location: MailListLocation | null | undefined): MailScopeInp
 			: "";
 	const filter =
 		location && isTicketViewFilter(location.filter) ? location.filter : null;
-	const channel =
-		location?.channel === "gmail" || location?.channel === "contact-form"
-			? location.channel
-			: "";
-	return { queueView, search, filter, unscoped: location?.unscoped === true, channel };
+	const channel = location?.channel === "gmail" ? location.channel : "";
+	const inboxId =
+		location && typeof location.inboxId === "string" ? location.inboxId.slice(0, 64) : "";
+	return {
+		queueView,
+		search,
+		filter,
+		unscoped: location?.unscoped === true,
+		channel,
+		inboxId,
+	};
 }
 
 /** Next batch of threads for the current mail view. The first page is rendered by the page itself. */

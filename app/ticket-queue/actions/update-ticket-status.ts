@@ -10,6 +10,7 @@ import { markGmailThreadRead } from "@/lib/gmail/mark-read";
 import { canChangeTicketStatus } from "../_shared/can-edit-ticket";
 import { formatAssigneeName, formatRemarkTimestamp } from "../_shared/format";
 import { writeTicketRemark } from "./write-ticket-remark";
+import { reassignReopenedTicket, scheduleInboxCsat } from "@/lib/inboxes/runtime";
 
 const TICKET_STATUS_ACTIONS = [
 	"open",
@@ -64,6 +65,8 @@ export async function setTicketStatus(
 				openedAt: tickets.openedAt,
 				assignedTo: tickets.assignedTo,
 				gmailThreadId: tickets.gmailThreadId,
+				workspaceId: tickets.workspaceId,
+				customerEmail: tickets.customerEmail,
 			})
 			.from(tickets)
 			.where(eq(tickets.id, ticketId))
@@ -170,6 +173,21 @@ export async function setTicketStatus(
 			assignedTo: nextAssignee,
 		},
 	});
+
+	if (status === "closed") {
+		await scheduleInboxCsat({
+			ticketId,
+			workspaceId: ticket.workspaceId,
+			customerEmail: ticket.customerEmail,
+		});
+	}
+	if (status === "open" && ticket.status === "closed") {
+		await reassignReopenedTicket({
+			ticketId,
+			workspaceId: ticket.workspaceId,
+			assigneeId: ticket.assignedTo,
+		});
+	}
 
 	revalidateTicketView(ticketId);
 	return { ok: true };

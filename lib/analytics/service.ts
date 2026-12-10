@@ -524,7 +524,7 @@ export async function loadDesk(accountId?: string): Promise<DeskData | null> {
 	if (!id) return null;
 	const access = await requireAccount(id);
 	if (!access.ok) return null;
-	const [hours, facets, onboarding, usagePct, mailbox] = await Promise.all([
+	const [hours, facets, onboarding, usagePct, mailbox, mailInboxes] = await Promise.all([
 		loadBusinessHours(id),
 		loadFacets(id),
 		loadOnboarding(id),
@@ -533,10 +533,18 @@ export async function loadDesk(accountId?: string): Promise<DeskData | null> {
 			`SELECT gmail_mailbox, gmail_connected FROM workspaces WHERE id = $1`,
 			[id],
 		),
+		loadMailInboxes(id),
 	]);
 	const connected = mailbox[0];
 	const gmailMailbox =
 		connected?.gmail_connected && connected.gmail_mailbox ? connected.gmail_mailbox : null;
+	const sidebarInboxes = mailInboxes.slice();
+	if (
+		gmailMailbox &&
+		!sidebarInboxes.some((item) => item.label.toLowerCase() === gmailMailbox.toLowerCase())
+	) {
+		sidebarInboxes.unshift({ id: "gmail", label: gmailMailbox });
+	}
 	return {
 		accountId: id,
 		accountName: access.membership.name,
@@ -558,5 +566,25 @@ export async function loadDesk(accountId?: string): Promise<DeskData | null> {
 		tasks: onboarding.tasks,
 		usagePct,
 		gmailMailbox,
+		mailInboxes: sidebarInboxes,
 	};
+}
+
+async function loadMailInboxes(accountId: string): Promise<DeskData["mailInboxes"]> {
+	await ensureAnalyticsSchema();
+	const rows = await unscopedQuery<{
+		id: string;
+		name: string;
+		email_address: string | null;
+	}>(
+		`SELECT id, name, email_address
+		 FROM inboxes
+		 WHERE account_id = $1
+		 ORDER BY lower(COALESCE(NULLIF(email_address, ''), name))`,
+		[accountId],
+	);
+	return rows.map((row) => ({
+		id: row.id,
+		label: row.email_address?.trim() || row.name,
+	}));
 }

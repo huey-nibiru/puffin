@@ -115,6 +115,8 @@ export async function completeGmailOAuth(options: {
 		 WHERE id = $1`,
 		[workspaceId, email],
 	);
+	const { attachConnectedMailbox } = await import("@/lib/inboxes/service");
+	await attachConnectedMailbox(workspaceId, email);
 	clearGmailClient();
 	return { next: statePayload.next, email, workspaceId };
 }

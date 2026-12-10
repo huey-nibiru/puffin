@@ -1,5 +1,8 @@
 import { currentBrand } from "@/lib/workspace";
+import { OutgoingPausedError, prepareOutbound } from "@/lib/inboxes/runtime";
 import { getGmailClient } from "./client";
+
+export { OutgoingPausedError };
 
 export function supportFromAddress(): { name: string; email: string } {
 	const brand = currentBrand();
@@ -122,7 +125,39 @@ export async function sendGmailThreadReply(options: {
 	bodyText: string;
 	bodyHtml?: string | null;
 	attachments?: OutboundAttachment[];
+	ignorePause?: boolean;
+	kind?: "agent" | "ai";
 }): Promise<{ gmailMessageId: string; gmailThreadId: string }> {
+	let bodyText = options.bodyText;
+	let bodyHtml = options.bodyHtml ?? null;
+	let bcc: string | null = null;
+	try {
+		const prepared = await prepareOutbound({
+			bodyText,
+			bodyHtml,
+			kind: options.kind ?? "agent",
+			ignorePause: options.ignorePause,
+			payload: {
+				threadId: options.threadId,
+				inReplyToGmailMessageId: options.inReplyToGmailMessageId,
+				toEmail: options.toEmail,
+				toName: options.toName ?? null,
+				ccEmail: options.ccEmail ?? null,
+				subject: options.subject,
+				bodyText,
+				bodyHtml,
+				kind: options.kind ?? "agent",
+			},
+		});
+		if (prepared.queued) throw new OutgoingPausedError();
+		bodyText = prepared.bodyText;
+		bodyHtml = prepared.bodyHtml;
+		bcc = prepared.bcc;
+	} catch (error) {
+		if (error instanceof OutgoingPausedError) throw error;
+		console.error("[send-reply] inbox policy skipped", error);
+	}
+
 	const gmail = await getGmailClient();
 
 	let inReplyTo: string | null = null;
@@ -163,8 +198,8 @@ export async function sendGmailThreadReply(options: {
 	const to = formatMailbox(options.toEmail, options.toName);
 
 	const mime = buildMimeBody({
-		bodyText: options.bodyText,
-		bodyHtml: options.bodyHtml,
+		bodyText,
+		bodyHtml,
 		attachments: options.attachments,
 	});
 
@@ -178,6 +213,7 @@ export async function sendGmailThreadReply(options: {
 	];
 	const cc = formatCcHeader(options.ccEmail);
 	if (cc) headerLines.splice(2, 0, `Cc: ${cc}`);
+	if (bcc) headerLines.splice(2, 0, `Bcc: ${bcc}`);
 	if (inReplyTo) headerLines.push(`In-Reply-To: ${inReplyTo}`);
 	if (references) headerLines.push(`References: ${references}`);
 

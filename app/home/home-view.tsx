@@ -50,10 +50,6 @@ const CHANNELS = [
 		body: "Connect the Gmail address customers already write to. Support mail becomes a ticket. Marketing and receipts stay out of the queue.",
 	},
 	{
-		title: "Contact form",
-		body: "Share a form in the store's colors. A submission lands in the same queue as the inbox.",
-	},
-	{
 		title: "Damaged-order alerts",
 		body: "Shopify Flow alerts for a damaged order stay in their own list, so they do not crowd the inbox.",
 	},
@@ -109,7 +105,7 @@ const QUESTIONS = [
 	},
 	{
 		q: "Where do customers write?",
-		a: "The Gmail address you connect, or the contact form you share on the shop. Damaged-order alerts from Shopify Flow stay in their own list.",
+		a: "The Gmail address you connect. Damaged-order alerts from Shopify Flow stay in their own list.",
 	},
 	{
 		q: "Where does the desk open?",

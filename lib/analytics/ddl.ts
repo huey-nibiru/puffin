@@ -112,6 +112,85 @@ const STATEMENTS = [
 		completed_at timestamptz,
 		PRIMARY KEY (account_id, task_key)
 	)`,
+	`CREATE TABLE IF NOT EXISTS stores (
+		id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+		account_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+		name varchar(255) NOT NULL,
+		domain varchar(255) NOT NULL,
+		created_at timestamptz NOT NULL DEFAULT now(),
+		UNIQUE (account_id, domain)
+	)`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS channel_type varchar(32) NOT NULL DEFAULT 'email'`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS email_address varchar(320)`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS status varchar(32) NOT NULL DEFAULT 'incomplete'`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS store_id uuid`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS outgoing_paused boolean NOT NULL DEFAULT false`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS sender_name_type varchar(32) NOT NULL DEFAULT 'friendly'`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS bcc_email varchar(320)`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS add_business_name boolean NOT NULL DEFAULT false`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS agent_signatures_enabled boolean NOT NULL DEFAULT true`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS ai_signature_enabled boolean NOT NULL DEFAULT true`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS ai_signature text`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS auto_assignment boolean NOT NULL DEFAULT false`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS reassign_reopened_offline boolean NOT NULL DEFAULT false`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS merge_duplicate_emails boolean NOT NULL DEFAULT false`,
+	`ALTER TABLE inboxes ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()`,
+	`CREATE INDEX IF NOT EXISTS inboxes_account_status_idx ON inboxes (account_id, status)`,
+	`DO $$ BEGIN
+		ALTER TABLE inboxes
+			ADD CONSTRAINT inboxes_store_id_fkey
+			FOREIGN KEY (store_id) REFERENCES stores(id) ON DELETE SET NULL;
+	EXCEPTION WHEN duplicate_object THEN NULL;
+	END $$`,
+	`CREATE TABLE IF NOT EXISTS inbox_members (
+		inbox_id uuid NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+		user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		PRIMARY KEY (inbox_id, user_id)
+	)`,
+	`CREATE TABLE IF NOT EXISTS inbox_business_hours (
+		inbox_id uuid PRIMARY KEY REFERENCES inboxes(id) ON DELETE CASCADE,
+		enabled boolean NOT NULL DEFAULT false,
+		timezone varchar(64) NOT NULL DEFAULT 'America/New_York',
+		schedule jsonb NOT NULL DEFAULT '{}'::jsonb,
+		out_of_hours_message text NOT NULL DEFAULT ''
+	)`,
+	`CREATE TABLE IF NOT EXISTS inbox_csat_settings (
+		inbox_id uuid PRIMARY KEY REFERENCES inboxes(id) ON DELETE CASCADE,
+		enabled boolean NOT NULL DEFAULT false,
+		logo_url text,
+		brand_color varchar(7),
+		header varchar(200),
+		message_html text NOT NULL DEFAULT '',
+		rating_words text[],
+		sending_delay_minutes integer NOT NULL DEFAULT 0,
+		rating_change_window_minutes integer NOT NULL DEFAULT 10,
+		review_routing_enabled boolean NOT NULL DEFAULT false,
+		positive_redirect_url text,
+		positive_query_params jsonb NOT NULL DEFAULT '[]'::jsonb,
+		negative_redirect_url text,
+		negative_query_params jsonb NOT NULL DEFAULT '[]'::jsonb,
+		allowed_label_ids uuid[],
+		excluded_senders text[]
+	)`,
+	`CREATE TABLE IF NOT EXISTS outbound_queue (
+		id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+		account_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+		inbox_id uuid NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+		payload jsonb NOT NULL,
+		created_at timestamptz NOT NULL DEFAULT now(),
+		flushed_at timestamptz
+	)`,
+	`CREATE INDEX IF NOT EXISTS outbound_queue_inbox_idx ON outbound_queue (inbox_id)`,
+	`CREATE TABLE IF NOT EXISTS csat_surveys (
+		id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+		account_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+		inbox_id uuid NOT NULL REFERENCES inboxes(id) ON DELETE CASCADE,
+		ticket_id uuid NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+		send_at timestamptz NOT NULL,
+		status varchar(16) NOT NULL DEFAULT 'scheduled',
+		created_at timestamptz NOT NULL DEFAULT now(),
+		UNIQUE (inbox_id, ticket_id)
+	)`,
 	`CREATE OR REPLACE FUNCTION refresh_conversation_denorm() RETURNS trigger AS $fn$
 	DECLARE
 		cid uuid;

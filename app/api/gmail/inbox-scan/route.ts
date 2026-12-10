@@ -42,6 +42,11 @@ async function scanWorkspace(workspaceId: string): Promise<ScanPayload> {
 	try {
 		const scan = await scanRecentMailbox(workspaceId);
 		ingested = scan.ingested;
+		if (scan.pending || scan.ingested > 0) {
+			console.log(
+				`[gmail inbox-scan] batch ingested ${scan.ingested} of ${scan.scanned}${scan.pending ? ", more remaining" : ""}`,
+			);
+		}
 		if (scan.errors.length > 0) {
 			console.error("[gmail inbox-scan]", scan.errors.slice(0, 3));
 		}

@@ -10,13 +10,15 @@ export async function DeskFrame({
 	fill = false,
 	showHeader = true,
 	inboxChannel = "",
+	activeInboxId = "",
 	children,
 }: {
 	title: string;
 	active: string;
 	fill?: boolean;
 	showHeader?: boolean;
-	inboxChannel?: "" | "gmail" | "contact-form";
+	inboxChannel?: "" | "gmail";
+	activeInboxId?: string;
 	children: ReactNode;
 }) {
 	const desk = await loadDesk();
@@ -29,7 +31,8 @@ export async function DeskFrame({
 			title={title}
 			fill={fill}
 			showHeader={showHeader}
-			inboxChannel={inboxChannel}>
+			inboxChannel={inboxChannel}
+			activeInboxId={activeInboxId}>
 			{children}
 		</HelpdeskShell>
 	);

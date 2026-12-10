@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { MobileMenuButton } from "@/app/ticket-queue/shell/sidebar";
 import { DeskFrame } from "@/app/home/desk/frame";
 import { auth } from "@/lib/auth";
-import { SettingsNav } from "./settings-nav";
+import { SettingsCanvas } from "./settings-canvas";
 
 export default async function SettingsLayout({
 	children,
@@ -22,24 +22,12 @@ export default async function SettingsLayout({
 	}
 
 	return (
-		<DeskFrame title="Settings" active="settings" fill>
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
-				<div className="border-b border-zinc-200 px-4 py-4 sm:px-6">
-					<div className="flex items-center gap-2">
-						<MobileMenuButton />
-						<h1 className="text-lg font-bold tracking-tight text-foreground">
-							Settings
-						</h1>
-					</div>
+		<DeskFrame title="Settings" active="settings" fill showHeader={false}>
+			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f6f6f7]">
+				<div className="flex items-center px-3 py-2 lg:hidden">
+					<MobileMenuButton />
 				</div>
-				<div className="flex min-h-0 flex-1 flex-col">
-					<div className="border-b border-zinc-200 lg:hidden">
-						<SettingsNav isAdmin={session.role === "admin"} />
-					</div>
-					<div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-10">
-						<div className="max-w-2xl">{children}</div>
-					</div>
-				</div>
+				<SettingsCanvas>{children}</SettingsCanvas>
 			</main>
 		</DeskFrame>
 	);

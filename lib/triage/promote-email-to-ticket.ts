@@ -15,6 +15,7 @@ import {
 	SHOPIFY_CONTACT_FROM,
 } from "./contact-form";
 import { emailBodyForTriage } from "./email-body";
+import { applyInboundInboxPolicy } from "@/lib/inboxes/runtime";
 
 interface PromoteOptions {
 	category?: string | null;
@@ -222,8 +223,15 @@ export async function promoteEmailToTicket(
 		};
 	});
 
+	const policy = await applyInboundInboxPolicy(promoted.ticket);
 	await markGmailMessageRead(promoted.gmailMessageId, promoted.gmailThreadId);
-	return promoted.ticket;
+	if (!policy.changed || policy.id === promoted.ticket.id) return promoted.ticket;
+	const [kept] = await db
+		.select()
+		.from(tickets)
+		.where(eq(tickets.id, policy.id))
+		.limit(1);
+	return kept ?? promoted.ticket;
 }
 
 /**

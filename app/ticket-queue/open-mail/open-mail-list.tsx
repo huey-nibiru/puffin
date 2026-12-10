@@ -21,6 +21,7 @@ function listKey(params: InboxParams, location: MailListLocation): string {
 	return [
 		location.queueView,
 		location.channel ?? "",
+		location.inboxId ?? "",
 		location.search,
 		location.saved?.saved ?? "",
 		location.saved?.assigned ?? "",
@@ -97,14 +98,14 @@ export function OpenMailList({
 	chatHref?: string | null;
 }) {
 	const filterKey = listKey(params, location);
-	const serverPageKey = [
-		filterKey,
+	const serverSignature = [
 		inbox.total,
 		inbox.threads
 			.map((thread) => `${thread.threadId}:${thread.ticketId ?? ""}`)
 			.join("\u0000"),
 	].join("\u0001");
-	const [seenKey, setSeenKey] = useState(serverPageKey);
+	const [seenFilter, setSeenFilter] = useState(filterKey);
+	const [seenServer, setSeenServer] = useState(serverSignature);
 	const [threads, setThreads] = useState(inbox.threads);
 	const [page, setPage] = useState(1);
 	const [done, setDone] = useState(inbox.threads.length >= inbox.total);
@@ -116,13 +117,21 @@ export function OpenMailList({
 	const loadingRef = useRef(false);
 	const ui = useInboxUi();
 
-	if (seenKey !== serverPageKey) {
-		setSeenKey(serverPageKey);
+	if (seenFilter !== filterKey) {
+		setSeenFilter(filterKey);
+		setSeenServer(serverSignature);
 		setThreads(inbox.threads);
 		setPage(1);
 		setDone(inbox.threads.length >= inbox.total);
 		setError(null);
 		setCheckedIds([]);
+	} else if (seenServer !== serverSignature) {
+		setSeenServer(serverSignature);
+		const fresh = new Map(inbox.threads.map((thread) => [thread.threadId, thread]));
+		const kept = threads.filter((thread) => !fresh.has(thread.threadId));
+		const next = [...inbox.threads, ...kept];
+		setThreads(next);
+		setDone(next.length >= inbox.total);
 	}
 
 	const threadSignature = threads.map((thread) => thread.threadId).join("\u0000");

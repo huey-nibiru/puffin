@@ -34,7 +34,9 @@ export type MailListLocation = {
 	/** Status "All" — no status restriction on the mail list. */
 	unscoped?: boolean;
 	/** One sidebar inbox. Empty shows every channel together. */
-	channel?: "gmail" | "contact-form" | "";
+	channel?: "gmail" | "";
+	/** Sidebar inbox whose mail this list is showing. */
+	inboxId?: string;
 };
 
 const PAGE_MAX = 500;
@@ -164,6 +166,7 @@ export function mailListHref(
 	}
 	if (location.unscoped) search.set("istatus", "all");
 	if (location.channel) search.set("channel", location.channel);
+	if (location.inboxId) search.set("inbox", location.inboxId);
 	if (next.view !== "all") search.set("box", next.view);
 	if (next.q) search.set("mailq", next.q);
 	if (next.from) search.set("from", next.from);

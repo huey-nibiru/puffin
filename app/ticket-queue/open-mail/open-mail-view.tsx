@@ -14,7 +14,7 @@ import { currentBrand } from "@/lib/workspace";
 import { isShopifyContactMailer } from "@/lib/triage/contact-form";
 import { canEditTicket, canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
 import { formatAssigneeName } from "../_shared/format";
-import { mailThreadScope, openThreadClaim } from "./mail-scope";
+import { inboxMailboxLabel, mailThreadScope, openThreadClaim } from "./mail-scope";
 import { OpenMailDetailsButton } from "./open-mail-details-button";
 import { ConnectChannelBoard } from "./connect-channel-board";
 import { OpenMailList } from "./open-mail-list";
@@ -71,11 +71,12 @@ export async function OpenMailView({
 	const scope = await mailThreadScope(location, {
 		keepThreadId: claim === "self" ? params.thread : null,
 	});
-	const [inbox, thread, staff, session] = await Promise.all([
+	const [inbox, thread, staff, session, selectedMailbox] = await Promise.all([
 		loadInbox({ ...params, page: 1 }, scope),
 		params.thread ? loadThread(params.thread) : Promise.resolve(null),
 		getQueueStaff(),
 		auth(),
+		location.inboxId ? inboxMailboxLabel(location.inboxId) : Promise.resolve(null),
 	]);
 	const customer = thread?.customerEmail
 		? await loadCustomerPanel(thread.customerEmail, thread.customerName)
@@ -98,24 +99,25 @@ export async function OpenMailView({
 	const chatHref = slug ? `/w/${slug}/support` : null;
 
 	const mailbox =
-		location.channel === "gmail" && session?.activeWorkspaceId
+		selectedMailbox ??
+		(location.channel === "gmail" && session?.activeWorkspaceId
 			? (
 					await unscopedQuery<{ gmail_mailbox: string | null }>(
 						`SELECT gmail_mailbox FROM workspaces WHERE id = $1`,
 						[session.activeWorkspaceId],
 					)
 				)[0]?.gmail_mailbox
-			: null;
+			: null);
 	const status = inboxStatus(location);
 	const tab = inboxTab(location);
 	const kept = { ...params, thread: "", page: 1 };
 	const statusHrefs = Object.fromEntries(
 		INBOX_STATUSES.map((item) => [
 			item,
-			mailListHref(statusLocation(item, location.channel), kept),
+			mailListHref(statusLocation(item, location), kept),
 		]),
 	) as Record<InboxStatusId, string>;
-	const statusBase = statusLocation(status, location.channel);
+	const statusBase = statusLocation(status, location);
 	const tabHrefs: Record<InboxTab, string> = {
 		mine: mailListHref({ ...statusBase, queueView: "mine", unscoped: false }, kept),
 		unassigned: mailListHref(
@@ -204,7 +206,7 @@ function inboxTab(location: MailListLocation): InboxTab {
 
 function statusLocation(
 	status: InboxStatusId,
-	channel: MailListLocation["channel"],
+	location: MailListLocation,
 ): MailListLocation {
 	const queueView =
 		status === "pending"
@@ -222,12 +224,12 @@ function statusLocation(
 		saved: null,
 		filter: null,
 		unscoped: status === "all",
-		channel,
+		channel: location.channel,
+		inboxId: location.inboxId,
 	};
 }
 
 function inboxTitle(location: MailListLocation, mailbox: string | null): string {
-	if (location.channel === "contact-form") return "Contact form";
 	if (location.channel === "gmail") return mailbox || "Gmail";
 	return "Conversations";
 }
