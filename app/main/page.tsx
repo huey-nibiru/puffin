@@ -1,5 +1,6 @@
 import { OpenMailView, threadIdForTicket } from "@/app/ticket-queue/open-mail/open-mail-view";
 import {
+	parseMailAssignee,
 	parseOpenMailSearchParams,
 	type MailListLocation,
 } from "@/app/ticket-queue/open-mail/open-mail-params";
@@ -57,6 +58,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		search,
 		saved: savedView?.query ?? null,
 		filter: savedView?.filter ?? null,
+		assignee: parseMailAssignee(one(params.who)),
 	};
 
 	const mailActive =

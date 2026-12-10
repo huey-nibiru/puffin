@@ -476,7 +476,7 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 	closed: number;
 	orderUpdates: number;
 }> => {
-	// Open matches the inbox: unfiled mail plus unassigned open tickets.
+	// Open matches All: unfiled mail plus every open ticket, assigned or not.
 	const [openRow, snoozedRow, closedRow, filedSnoozedRow, filedClosedRow, orderUpdates] =
 		await Promise.all([
 		db
@@ -484,7 +484,7 @@ export const getSidebarViewCounts = cache(async (): Promise<{
 				count: sql<number>`count(distinct ${emails.gmailThreadId})::int`,
 			})
 			.from(emails)
-			.where(threadsInOpenSection(sql`${emails.gmailThreadId}`)),
+			.where(threadsInOpenSection(sql`${emails.gmailThreadId}`, null, true)),
 		db
 			.select({ count: sql<number>`count(*)::int` })
 			.from(tickets)

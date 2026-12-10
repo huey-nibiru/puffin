@@ -36,6 +36,7 @@ function writeSeen(ids: Set<string>) {
 function listKey(params: InboxParams, location: MailListLocation): string {
 	return [
 		location.queueView,
+		location.assignee ?? "",
 		location.search,
 		location.saved?.saved ?? "",
 		location.saved?.assigned ?? "",

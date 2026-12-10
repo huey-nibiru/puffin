@@ -6,12 +6,14 @@ import { findOrderIdsByNumber } from "@/lib/shopify/orders";
 import { isTicketView, type QueueView } from "../_shared/queue-types";
 import type { TicketViewFilter } from "../queue/ticket-view-filters";
 import { ticketViewWhere } from "../queue/ticket-view-query";
+import type { MailAssignee } from "./open-mail-params";
 
 /** Which ticket threads a queue view, saved view, or search should list. */
 export type MailScopeInput = {
 	queueView: QueueView;
 	search: string;
 	filter: TicketViewFilter | null;
+	assignee?: MailAssignee;
 };
 
 function escapeLike(value: string): string {
@@ -178,7 +180,7 @@ function threadsFor(predicate: SQL): SQL {
  */
 export async function openThreadClaim(
 	threadId: string | null | undefined,
-): Promise<"self" | "other" | "none"> {
+): Promise<"self" | "other" | "none" | "filed"> {
 	const id = threadId?.trim();
 	if (!id) return "none";
 	const [row] = await db
@@ -186,33 +188,37 @@ export async function openThreadClaim(
 		.from(tickets)
 		.where(eq(tickets.gmailThreadId, id))
 		.limit(1);
-	if (!row?.assignedTo) return "none";
-	if (row.status !== "open") return "other";
+	if (!row) return "none";
+	if (row.status !== "open") return "filed";
+	if (!row.assignedTo) return "none";
 	const userId = (await auth())?.user?.id;
 	return row.assignedTo === userId ? "self" : "other";
 }
 
 /**
- * Open holds mail that has not been filed, plus open tickets with no assignee.
- * An assigned ticket leaves Open and is listed under that agent in Team,
- * except the open ticket the current user just claimed, which stays on screen.
+ * Open holds mail that has not been filed, plus open tickets.
+ * `includeAssigned` keeps tickets that already have an owner. Without it,
+ * an assigned ticket leaves Open, except `keepThreadId`.
  * Snoozed, closed, spam, and trash live only in those sections.
  * An email can be filed into a section without opening a ticket.
  */
 export function threadsInOpenSection(
 	gmailThreadId: SQL,
 	keepThreadId?: string | null,
+	includeAssigned = false,
 ): SQL {
 	const keep = keepThreadId?.trim() ?? "";
-	const leavesOpen = keep
-		? sql`(
+	const leavesOpen = includeAssigned
+		? sql`tickets.status <> 'open'`
+		: keep
+			? sql`(
 				tickets.status <> 'open'
 				OR (
 					tickets.assigned_to IS NOT NULL
 					AND tickets.gmail_thread_id <> ${keep}
 				)
 			)`
-		: sql`(
+			: sql`(
 				tickets.status <> 'open'
 				OR tickets.assigned_to IS NOT NULL
 			)`;
@@ -251,6 +257,28 @@ export function threadsInOpenSection(
  * Search matches any text in the thread's ticket, emails, or replies.
  * The fragment references the `e` emails alias.
  */
+/** Mine and Unassigned narrow a status section. All leaves assignment alone. */
+function withAssignee(
+	scope: SQL,
+	assignee: MailAssignee,
+	userId: string | null,
+): SQL {
+	if (assignee === "any") return scope;
+	if (assignee === "me") {
+		if (!userId) return sql`false`;
+		return sql`(${scope}) AND EXISTS (
+			SELECT 1 FROM tickets assignee_ticket
+			WHERE assignee_ticket.gmail_thread_id = e.gmail_thread_id
+				AND assignee_ticket.assigned_to = ${userId}
+		)`;
+	}
+	return sql`(${scope}) AND NOT EXISTS (
+		SELECT 1 FROM tickets assignee_ticket
+		WHERE assignee_ticket.gmail_thread_id = e.gmail_thread_id
+			AND assignee_ticket.assigned_to IS NOT NULL
+	)`;
+}
+
 export async function mailThreadScope(
 	input: MailScopeInput | null | undefined,
 	options?: { keepThreadId?: string | null },
@@ -258,55 +286,53 @@ export async function mailThreadScope(
 	const search = input?.search?.trim() ?? "";
 	const view = input?.queueView ?? "open";
 	const filter = input?.filter ?? null;
+	const assignee = input?.assignee ?? "any";
 	if (search) return threadContainsText(search);
 
-	if (filter) {
-		const userId =
-			filter.assigned_to === "me"
-				? ((await auth())?.user?.id ?? null)
-				: null;
-		return threadsFor(ticketViewWhere(filter, userId));
-	}
+	const userId =
+		assignee === "me" || filter?.assigned_to === "me" || view === "mine"
+			? ((await auth())?.user?.id ?? null)
+			: null;
 
-	if (view === "open") {
-		return threadsInOpenSection(
+	let scope: SQL;
+	if (filter) {
+		scope = threadsFor(ticketViewWhere(filter, userId));
+	} else if (view === "open") {
+		scope = threadsInOpenSection(
 			sql`e.gmail_thread_id`,
 			options?.keepThreadId,
+			assignee !== "unassigned",
 		);
-	}
-
-	if (view === "mine") {
-		const userId = (await auth())?.user?.id;
+	} else if (view === "mine") {
 		if (!userId) return sql`false`;
-		return threadsFor(
+		scope = threadsFor(
 			and(
 				eq(tickets.assignedTo, userId),
 				inArray(tickets.status, ["open", "snoozed"]),
 			) ?? sql`false`,
 		);
-	}
-
-	if (view === "order-updates") {
+	} else if (view === "order-updates" || !isTicketView(view)) {
 		return sql`false`;
-	}
-
-	if (!isTicketView(view)) return sql`false`;
-	return sql`(
-		EXISTS (
-			SELECT 1 FROM tickets
-			WHERE tickets.gmail_thread_id = e.gmail_thread_id
-				AND tickets.status = ${view}
-		)
-		OR (
-			NOT EXISTS (
+	} else {
+		scope = sql`(
+			EXISTS (
 				SELECT 1 FROM tickets
 				WHERE tickets.gmail_thread_id = e.gmail_thread_id
+					AND tickets.status = ${view}
 			)
-			AND EXISTS (
-				SELECT 1 FROM emails filed
-				WHERE filed.gmail_thread_id = e.gmail_thread_id
-					AND filed.queue_status = ${view}
+			OR (
+				NOT EXISTS (
+					SELECT 1 FROM tickets
+					WHERE tickets.gmail_thread_id = e.gmail_thread_id
+				)
+				AND EXISTS (
+					SELECT 1 FROM emails filed
+					WHERE filed.gmail_thread_id = e.gmail_thread_id
+						AND filed.queue_status = ${view}
+				)
 			)
-		)
-	)`;
+		)`;
+	}
+
+	return withAssignee(scope, assignee, userId);
 }

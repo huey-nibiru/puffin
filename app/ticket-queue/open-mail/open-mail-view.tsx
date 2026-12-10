@@ -59,7 +59,7 @@ function mailTitle(location: MailListLocation): string {
 	if (location.filter?.assigned_to === "unassigned") return "Conversations";
 	if (location.queueView === "open" || location.queueView === "mine") return "Conversations";
 	if (location.queueView === "snoozed") return "Pending";
-	if (location.queueView === "closed") return "Resolved tickets";
+	if (location.queueView === "closed") return "Closed";
 	if (location.queueView === "trash") return "Hidden";
 	return VIEW_TITLES[location.queueView];
 }
@@ -71,6 +71,7 @@ export async function OpenMailView({
 	params: InboxParams;
 	location: MailListLocation;
 }) {
+	const assignee = location.assignee ?? "any";
 	const plainOpen =
 		location.queueView === "open" && !location.search && !location.filter;
 	const [, claim] = await Promise.all([
@@ -79,14 +80,15 @@ export async function OpenMailView({
 			? openThreadClaim(params.thread)
 			: Promise.resolve("none" as const),
 	]);
-	// Someone else's ticket leaves Open. A ticket you assign to yourself stays open.
-	if (claim === "other") {
+	const outsideAssignee =
+		claim === "filed" ||
+		(assignee === "unassigned" && (claim === "self" || claim === "other")) ||
+		(assignee === "me" && claim === "other");
+	if (outsideAssignee) {
 		redirect(mailListHref(location, params, { thread: "" }));
 	}
 
-	const scope = await mailThreadScope(location, {
-		keepThreadId: claim === "self" ? params.thread : null,
-	});
+	const scope = await mailThreadScope(location);
 	const [inbox, thread, staff, session] = await Promise.all([
 		loadInbox({ ...params, page: 1 }, scope),
 		params.thread ? loadThread(params.thread) : Promise.resolve(null),

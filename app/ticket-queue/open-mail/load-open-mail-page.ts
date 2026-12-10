@@ -11,7 +11,7 @@ import {
 	type InboxView,
 	type ThreadListItem,
 } from "@/app/email/types";
-import { mailThreadScope, openThreadClaim, type MailScopeInput } from "./mail-scope";
+import { mailThreadScope, type MailScopeInput } from "./mail-scope";
 import {
 	parseMailSortField,
 	sanitizeMailTicketFilter,
@@ -50,7 +50,14 @@ function scopeInput(location: MailListLocation | null | undefined): MailScopeInp
 			: "";
 	const filter =
 		location && isTicketViewFilter(location.filter) ? location.filter : null;
-	return { queueView, search, filter };
+	return {
+		queueView,
+		search,
+		filter,
+		assignee: location?.assignee === "me" || location?.assignee === "unassigned"
+			? location.assignee
+			: "any",
+	};
 }
 
 /** Next batch of threads for the current mail view. The first page is rendered by the page itself. */
@@ -62,15 +69,7 @@ export async function loadOpenMailPage(
 		? Math.min(PAGE_MAX, Math.max(1, Math.floor(input.page)))
 		: 1;
 	const locationInput = scopeInput(location);
-	const plainOpen =
-		locationInput.queueView === "open" &&
-		!locationInput.search &&
-		!locationInput.filter;
-	const claim =
-		plainOpen && input.thread ? await openThreadClaim(input.thread) : "none";
-	const scope = await mailThreadScope(locationInput, {
-		keepThreadId: claim === "self" ? input.thread : null,
-	});
+	const scope = await mailThreadScope(locationInput);
 	const inbox = await loadInbox(
 		{
 			view: isView(input.view) ? input.view : "all",

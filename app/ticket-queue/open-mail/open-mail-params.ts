@@ -14,6 +14,9 @@ import {
 	type MailTicketFilter,
 } from "@/app/email/types";
 import { isTicketView, type QueueView } from "../_shared/queue-types";
+
+/** Assignee tab layered on the status section and the filter button. */
+export type MailAssignee = "any" | "me" | "unassigned";
 import {
 	VIEW_CATEGORIES,
 	VIEW_PRIORITIES,
@@ -29,7 +32,14 @@ export type MailListLocation = {
 	search: string;
 	saved: TicketViewQuery | null;
 	filter: TicketViewFilter | null;
+	/** Mine, Unassigned, or All. Omitted means every assignee. */
+	assignee?: MailAssignee;
 };
+
+export function parseMailAssignee(value: string | undefined): MailAssignee {
+	if (value === "me" || value === "unassigned") return value;
+	return "any";
+}
 
 const PAGE_MAX = 500;
 
@@ -177,6 +187,9 @@ export function mailListHref(
 	if (filter?.order && filter.order !== "any") search.set("forder", filter.order);
 	if (next.page > 1) search.set("page", String(next.page));
 	if (next.thread) search.set("thread", next.thread);
+	if (location.assignee === "me" || location.assignee === "unassigned") {
+		search.set("who", location.assignee);
+	}
 	const qs = search.toString();
 	return qs ? `/main?${qs}` : "/main";
 }

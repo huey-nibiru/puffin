@@ -5,15 +5,18 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronDown, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { MobileMenuButton } from "@/app/home/desk/shell";
 import type { InboxParams } from "@/app/email/types";
-import { EMPTY_TICKET_VIEW_FILTER } from "../queue/ticket-view-filters";
-import { isTicketView, type QueueView } from "../_shared/queue-types";
+import type { QueueView } from "../_shared/queue-types";
 import { MailListControls } from "./mail-list-controls";
-import { mailListHref, type MailListLocation } from "./open-mail-params";
+import {
+	mailListHref,
+	type MailAssignee,
+	type MailListLocation,
+} from "./open-mail-params";
 
 const STATUSES: { id: string; label: string; view: QueueView | null }[] = [
 	{ id: "open", label: "Open", view: "open" },
 	{ id: "pending", label: "Pending", view: "snoozed" },
-	{ id: "resolved", label: "Resolved", view: "closed" },
+	{ id: "closed", label: "Closed", view: "closed" },
 	{ id: "hidden", label: "Hidden", view: "trash" },
 	{ id: "spam", label: "Spam", view: "spam" },
 	{ id: "all", label: "All", view: null },
@@ -30,7 +33,7 @@ function statusId(location: MailListLocation): string {
 		return "pending";
 	}
 	if (location.filter?.status === "closed" || location.queueView === "closed") {
-		return "resolved";
+		return "closed";
 	}
 	if (location.filter?.status === "trash" || location.queueView === "trash") {
 		return "hidden";
@@ -42,9 +45,20 @@ function statusId(location: MailListLocation): string {
 }
 
 function tabId(location: MailListLocation): "mine" | "unassigned" | "all" {
+	if (location.assignee === "me") return "mine";
+	if (location.assignee === "unassigned") return "unassigned";
+	if (location.assignee === "any") {
+		if (location.filter?.assigned_to === "unassigned") return "unassigned";
+		if (location.filter?.assigned_to === "me" || location.queueView === "mine") return "mine";
+		return "all";
+	}
 	if (location.filter?.assigned_to === "unassigned") return "unassigned";
-	if (location.queueView === "mine") return "mine";
+	if (location.filter?.assigned_to === "me" || location.queueView === "mine") return "mine";
 	return "all";
+}
+
+function statusView(location: MailListLocation): QueueView {
+	return location.queueView === "mine" ? "open" : location.queueView;
 }
 
 export function InboxToolbar({
@@ -78,26 +92,14 @@ export function InboxToolbar({
 		return () => document.removeEventListener("pointerdown", onPointer);
 	}, []);
 
-	function go(queueView: QueueView, assigned?: "unassigned") {
-		const status = isTicketView(queueView) ? queueView : "any";
+	function go(next: { queueView?: QueueView; assignee?: MailAssignee }) {
 		const href = mailListHref(
 			{
-				queueView: isTicketView(queueView) ? queueView : "open",
+				queueView: next.queueView ?? statusView(location),
 				search: location.search,
-				saved: assigned
-					? {
-							saved: "open",
-							assigned: "unassigned",
-							status: status === "any" ? undefined : status,
-						}
-					: null,
-				filter: assigned
-					? {
-							...EMPTY_TICKET_VIEW_FILTER,
-							assigned_to: "unassigned",
-							status,
-						}
-					: null,
+				saved: null,
+				filter: null,
+				assignee: next.assignee ?? location.assignee ?? "any",
 			},
 			params,
 			{ page: 1 },
@@ -180,7 +182,7 @@ export function InboxToolbar({
 									onClick={() => {
 										setStatusOpen(false);
 										if (!status.view) return;
-										go(status.view);
+										go({ queueView: status.view });
 									}}>
 									<span className="inline-flex h-3.5 w-3.5 items-center justify-center">
 										{current === status.id ? <Check className="h-3.5 w-3.5" /> : null}
@@ -236,9 +238,9 @@ export function InboxToolbar({
 							role="tab"
 							aria-selected={selected}
 							onClick={() => {
-								if (item.id === "mine") go("mine");
-								else if (item.id === "unassigned") go(location.queueView === "mine" ? "open" : location.queueView, "unassigned");
-								else go(location.queueView === "mine" ? "open" : location.queueView);
+								const assignee: MailAssignee =
+									item.id === "mine" ? "me" : item.id === "unassigned" ? "unassigned" : "any";
+								go({ assignee });
 							}}
 							className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${
 								selected
