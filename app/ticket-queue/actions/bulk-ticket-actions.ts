@@ -33,11 +33,17 @@ export type BulkTicketResult = {
 };
 
 function ticketIds(ids: string[]): string[] {
-	return [...new Set(ids.filter((id) => TICKET_UUID_RE.test(id)))].slice(0, MAX_BATCH);
+	return [...new Set(ids.filter((id) => TICKET_UUID_RE.test(id)))].slice(
+		0,
+		MAX_BATCH,
+	);
 }
 
 function threadIds(ids: string[]): string[] {
-	return [...new Set(ids.filter((id) => THREAD_ID_RE.test(id)))].slice(0, MAX_BATCH);
+	return [...new Set(ids.filter((id) => THREAD_ID_RE.test(id)))].slice(
+		0,
+		MAX_BATCH,
+	);
 }
 
 export async function bulkAssignTickets(
@@ -46,10 +52,20 @@ export async function bulkAssignTickets(
 ): Promise<BulkTicketResult> {
 	const tickets = ticketIds(ids);
 	if (tickets.length === 0) {
-		return { ok: false, updated: 0, failed: 0, error: "Select a ticket first." };
+		return {
+			ok: false,
+			updated: 0,
+			failed: 0,
+			error: "Select a ticket first.",
+		};
 	}
 	if (userId !== null && !TICKET_UUID_RE.test(userId)) {
-		return { ok: false, updated: 0, failed: 0, error: "That teammate can't be assigned." };
+		return {
+			ok: false,
+			updated: 0,
+			failed: 0,
+			error: "That teammate can't be assigned.",
+		};
 	}
 
 	let updated = 0;
@@ -88,7 +104,12 @@ export async function bulkSetTicketStatus(
 		};
 	}
 	if (!(STATUSES as readonly string[]).includes(status)) {
-		return { ok: false, updated: 0, failed: 0, error: "That status is not available." };
+		return {
+			ok: false,
+			updated: 0,
+			failed: 0,
+			error: "That status is not available.",
+		};
 	}
 
 	const session = await auth();
@@ -99,7 +120,10 @@ export async function bulkSetTicketStatus(
 	let updated = 0;
 	let error: string | null = null;
 	for (const ticketId of knownTickets) {
-		const result = await setTicketStatus(ticketId, status as TicketStatusAction);
+		const result = await setTicketStatus(
+			ticketId,
+			status as TicketStatusAction,
+		);
 		if (result.ok) updated += 1;
 		else if (!error) error = result.error;
 	}
@@ -126,7 +150,9 @@ export async function bulkSetTicketStatus(
 export async function applyConversationStatus(
 	status: string,
 	target: { ticketId?: string | null; gmailThreadId?: string | null },
-): Promise<{ ok: true; ticketId: string | null } | { ok: false; error: string }> {
+): Promise<
+	{ ok: true; ticketId: string | null } | { ok: false; error: string }
+> {
 	if (!(STATUSES as readonly string[]).includes(status)) {
 		return { ok: false, error: "That status is not available." };
 	}
@@ -137,9 +163,14 @@ export async function applyConversationStatus(
 	}
 
 	const ticketId =
-		target.ticketId && TICKET_UUID_RE.test(target.ticketId) ? target.ticketId : null;
+		target.ticketId && TICKET_UUID_RE.test(target.ticketId)
+			? target.ticketId
+			: null;
 	if (ticketId) {
-		const result = await setTicketStatus(ticketId, status as TicketStatusAction);
+		const result = await setTicketStatus(
+			ticketId,
+			status as TicketStatusAction,
+		);
 		if (!result.ok) return result;
 		revalidatePath("/main");
 		return { ok: true, ticketId };
@@ -205,7 +236,9 @@ async function assignEmailThreadStatus(
 	threadId: string,
 	status: TicketStatusAction,
 	actorId: string,
-): Promise<{ ok: true; ticketId: string | null } | { ok: false; error: string }> {
+): Promise<
+	{ ok: true; ticketId: string | null } | { ok: false; error: string }
+> {
 	const [existingTicket] = await db
 		.select({ id: tickets.id })
 		.from(tickets)
@@ -271,9 +304,7 @@ async function openTicketFromThread(
 	const [linkedEmail] = await db
 		.select({ ticketId: emails.ticketId })
 		.from(emails)
-		.where(
-			and(eq(emails.gmailThreadId, threadId), isNotNull(emails.ticketId)),
-		)
+		.where(and(eq(emails.gmailThreadId, threadId), isNotNull(emails.ticketId)))
 		.limit(1);
 
 	const existingId =
@@ -290,16 +321,10 @@ async function openTicketFromThread(
 	]);
 
 	const bestOrderId =
-		latest.candidateOrderId?.trim() ||
-		candidates[0]?.shopifyOrderId ||
-		null;
+		latest.candidateOrderId?.trim() || candidates[0]?.shopifyOrderId || null;
 	const orderMatchConfidence =
 		latest.orderMatchConfidence ??
-		(bestOrderId
-			? candidates.length === 1
-				? "0.900"
-				: "0.700"
-			: null);
+		(bestOrderId ? (candidates.length === 1 ? "0.900" : "0.700") : null);
 
 	if (
 		bestOrderId &&
@@ -331,16 +356,11 @@ async function openTicketFromThread(
 	const shopifyCustomerEmail = shopifyCustomer ? customer.email : null;
 	const nextOrderId = ticket.orderId ?? bestOrderId;
 
-	if (
-		shopifyCustomerEmail ||
-		(nextOrderId && nextOrderId !== ticket.orderId)
-	) {
+	if (shopifyCustomerEmail || (nextOrderId && nextOrderId !== ticket.orderId)) {
 		await db
 			.update(tickets)
 			.set({
-				...(shopifyCustomerEmail
-					? { shopifyCustomerEmail }
-					: {}),
+				...(shopifyCustomerEmail ? { shopifyCustomerEmail } : {}),
 				...(nextOrderId && !ticket.orderId
 					? {
 							orderId: nextOrderId,

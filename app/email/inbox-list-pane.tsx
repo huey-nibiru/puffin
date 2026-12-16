@@ -9,13 +9,14 @@ import {
 	type PointerEvent as ReactPointerEvent,
 	type ReactNode,
 } from "react";
+import { ChevronRight } from "lucide-react";
 import { useInboxUiOptional } from "@/app/ticket-queue/open-mail/inbox-ui-context";
 
 const WIDTH_KEY = "puffin-email-list-width";
 const COLLAPSED_KEY = "puffin-email-list-collapsed";
 
 /** Dragging narrower than the labeled minimum snaps to this rail. */
-const COLLAPSED_WIDTH = 16;
+const COLLAPSED_WIDTH = 40;
 /** Narrowest width that still shows the message list. */
 const MIN_WIDTH = 280;
 /** Widest the list can be dragged. */
@@ -170,9 +171,23 @@ export function InboxListPane({
 			} ${threadOpen ? "hidden lg:block" : "block"}`}>
 			<section
 				className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-r border-zinc-200 ${
-					showList ? "" : "invisible"
+					showList ? "" : "items-center"
 				}`}>
-				{children}
+				{showList ? (
+					children
+				) : (
+					<button
+						type="button"
+						aria-label="Show conversations"
+						title="Show conversations"
+						onClick={() => {
+							setCollapsed(false);
+							persistCollapsed(false);
+						}}
+						className="mt-3 inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200/70">
+						<ChevronRight className="h-4 w-4" />
+					</button>
+				)}
 			</section>
 			<div
 				role="separator"

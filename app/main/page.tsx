@@ -1,5 +1,6 @@
 import { OpenMailView, threadIdForTicket } from "@/app/ticket-queue/open-mail/open-mail-view";
 import {
+	isOpenTicketsLocation,
 	parseOpenMailSearchParams,
 	type MailListLocation,
 } from "@/app/ticket-queue/open-mail/open-mail-params";
@@ -86,8 +87,10 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 							? "Order updates"
 							: "Conversations";
 	// Which home-shell item this queue belongs to.
-	const mailActive =
-		location.board === "comments"
+	// Open tickets (Mine / Unassigned) must not share All conversations' key.
+	const mailActive = isOpenTicketsLocation(location)
+		? "open"
+		: location.board === "comments"
 			? "comments"
 			: view === "spam"
 				? "spam"

@@ -39,6 +39,25 @@ export type MailListLocation = {
 	inboxId?: string;
 };
 
+/** Open tickets: Mine, or the Unassigned queue. Channel inboxes stay separate. */
+export function isOpenTicketsLocation(location: MailListLocation): boolean {
+	if (location.channel || location.board) return false;
+	if (location.queueView === "mine") return true;
+	return (
+		location.filter?.assigned_to === "unassigned" ||
+		location.saved?.assigned === "unassigned"
+	);
+}
+
+/** All conversations: the full open list, with no assignment pills. */
+export function isAllConversationsLocation(location: MailListLocation): boolean {
+	if (location.channel || location.board || isOpenTicketsLocation(location)) {
+		return false;
+	}
+	if (location.saved || location.filter) return false;
+	return location.queueView === "open";
+}
+
 const PAGE_MAX = 500;
 
 function first(value: string | string[] | undefined): string {

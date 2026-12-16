@@ -8,7 +8,7 @@ import {
 export const authConfig = {
 	secret: process.env.AUTH_SECRET,
 	session: { strategy: "jwt" },
-	pages: { signIn: "/login" },
+	pages: { signIn: "/login", error: "/login" },
 	providers: [
 		Google({
 			clientId: process.env.GOOGLE_CLIENT_ID,

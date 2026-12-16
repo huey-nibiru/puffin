@@ -133,7 +133,8 @@ async function tokenRow(): Promise<TokenRow> {
 async function accessTokenFor(row: TokenRow, force = false): Promise<string> {
 	const cached = tokenCache.get(row.id);
 	const now = Date.now();
-	if (!force && cached && cached.expiresAt - now > 60_000) return cached.accessToken;
+	if (!force && cached && cached.expiresAt - now > 60_000)
+		return cached.accessToken;
 
 	const expiresAt = row.shopify_token_expires_at
 		? new Date(row.shopify_token_expires_at).getTime()

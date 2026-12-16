@@ -1,7 +1,4 @@
-import {
-	findOrdersByEmail,
-	type ShopifyOrder,
-} from "@/lib/shopify/orders";
+import { findOrdersByEmail, type ShopifyOrder } from "@/lib/shopify/orders";
 import { customerIdentityForEmail } from "./contact-form";
 import { emailBodyForTriage } from "./email-body";
 

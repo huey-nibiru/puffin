@@ -62,8 +62,10 @@ const fieldClass =
 
 export default function Login({
 	callbackUrl = "/main/",
+	localLoginUrl = null,
 }: {
 	callbackUrl?: string;
+	localLoginUrl?: string | null;
 }) {
 	const [pendingGoogle, startGoogle] = useTransition();
 	const [pendingPassword, setPendingPassword] = useState(false);
@@ -71,6 +73,10 @@ export default function Login({
 
 	const handleGoogle = () => {
 		setError(null);
+		if (localLoginUrl) {
+			window.location.assign(localLoginUrl);
+			return;
+		}
 		startGoogle(async () => {
 			await signIn("google", { callbackUrl });
 		});
@@ -107,7 +113,7 @@ export default function Login({
 
 	return (
 		<div className="space-y-4">
-			<form onSubmit={handlePassword} className="space-y-3">
+			<form method="post" onSubmit={handlePassword} className="space-y-3">
 				<label className="block">
 					<span className="sr-only">Email</span>
 					<input

@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+	// `next dev` only allows HMR from localhost. Opening the app on a hotspot
+	// or LAN address otherwise makes the reload socket fail.
+	allowedDevOrigins: ["10.*.*.*", "172.*.*.*", "192.168.*.*"],
 	turbopack: {
 		root: projectRoot,
 	},

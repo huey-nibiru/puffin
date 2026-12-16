@@ -66,9 +66,9 @@ async function TicketSideDetails({
 	});
 	const canEditContents = Boolean(
 		canEdit &&
-			ticketThread &&
-			!blocked &&
-			ticketThread.ticketStatus !== "closed",
+		ticketThread &&
+		!blocked &&
+		ticketThread.ticketStatus !== "closed",
 	);
 
 	return (
@@ -99,13 +99,15 @@ export function toEmailDetailCustomer(
 } {
 	const email = customer?.email ?? thread?.customerEmail ?? null;
 	const name = customer?.name ?? thread?.customerName ?? null;
-	const orders: ShopifyOrderListItem[] = (customer?.orders ?? []).map((order) => ({
-		id: order.id,
-		name: order.name,
-		createdAt: order.createdAt,
-		totalLabel: order.totalLabel,
-		fulfillmentStatus: order.fulfillment,
-		adminUrl: order.href,
-	}));
+	const orders: ShopifyOrderListItem[] = (customer?.orders ?? []).map(
+		(order) => ({
+			id: order.id,
+			name: order.name,
+			createdAt: order.createdAt,
+			totalLabel: order.totalLabel,
+			fulfillmentStatus: order.fulfillment,
+			adminUrl: order.href,
+		}),
+	);
 	return { name, email, orders };
 }

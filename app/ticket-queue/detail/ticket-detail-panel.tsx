@@ -96,9 +96,7 @@ export function TicketDetailPanel({
 								orderNumber={ticket.order?.orderNumber ?? null}
 								customerEmail={ticket.customerEmail}
 								shopifyCustomerEmail={ticket.shopifyCustomerEmail}
-								profileName={
-									ticket.customerProfile.name ?? ticket.customerName
-								}
+								profileName={ticket.customerProfile.name ?? ticket.customerName}
 								profileEmail={ticket.customerProfile.email}
 							/>
 
@@ -223,7 +221,9 @@ export function TicketDetailPanel({
 							className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:bg-surface/70">
 							<CloseIcon className="h-4 w-4" />
 						</button>
-						<span className="text-sm font-medium text-foreground">Recharge</span>
+						<span className="text-sm font-medium text-foreground">
+							Recharge
+						</span>
 					</div>
 					<RechargeSubscriptionsPanel
 						ticketId={ticket.id}

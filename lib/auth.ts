@@ -82,12 +82,12 @@ const nextAuth = NextAuth({
 
 		async signIn({ user, profile }) {
 			const email = (profile?.email ?? user.email ?? "").toLowerCase();
-			if (!email) return "/no-access";
-			if (profile && profile.email_verified === false) return "/no-access";
+			if (!email) return "/login?error=no-access";
+			if (profile && profile.email_verified === false) return "/login?error=no-access";
 
 			const rows = await loadMemberships(email);
 			const row = rows[0];
-			if (!row) return "/no-access";
+			if (!row) return "/login?error=no-access";
 
 			await unscopedQuery(
 				`UPDATE users

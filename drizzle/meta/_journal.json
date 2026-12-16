@@ -1,139 +1,139 @@
 {
-  "version": "7",
-  "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1787938896848,
-      "tag": "0000_superb_mojo",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1788098160000,
-      "tag": "0001_tickets_remarks",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1788120000000,
-      "tag": "0002_users_agent_kpis",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1789518000000,
-      "tag": "0003_cancel_order_action",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1789900000000,
-      "tag": "0004_ticket_query_indexes",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1790000000000,
-      "tag": "0005_shopify_customer_email",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1790500000000,
-      "tag": "0006_manage_subscription_action",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1791000000000,
-      "tag": "0007_ticket_open_indexes",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1792000000000,
-      "tag": "0008_reply_thread",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1792500000000,
-      "tag": "0009_order_updates",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1793000000000,
-      "tag": "0010_email_queue_status",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1793500000000,
-      "tag": "0011_slack_accounts",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1793600000000,
-      "tag": "0012_slack_disconnected",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1793700000000,
-      "tag": "0013_integration_env",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1793800000000,
-      "tag": "0014_shopify_selected_apps",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "7",
-      "when": 1794000000000,
-      "tag": "0015_ops_briefings",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "7",
-      "when": 1795000000000,
-      "tag": "0016_workspaces",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "7",
-      "when": 1796000000000,
-      "tag": "0017_user_password",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "7",
-      "when": 1797000000000,
-      "tag": "0018_admin_agent_grant",
-      "breakpoints": true
-    }
-  ]
+	"version": "7",
+	"dialect": "postgresql",
+	"entries": [
+		{
+			"idx": 0,
+			"version": "7",
+			"when": 1787938896848,
+			"tag": "0000_superb_mojo",
+			"breakpoints": true
+		},
+		{
+			"idx": 1,
+			"version": "7",
+			"when": 1788098160000,
+			"tag": "0001_tickets_remarks",
+			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "7",
+			"when": 1788120000000,
+			"tag": "0002_users_agent_kpis",
+			"breakpoints": true
+		},
+		{
+			"idx": 3,
+			"version": "7",
+			"when": 1789518000000,
+			"tag": "0003_cancel_order_action",
+			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "7",
+			"when": 1789900000000,
+			"tag": "0004_ticket_query_indexes",
+			"breakpoints": true
+		},
+		{
+			"idx": 5,
+			"version": "7",
+			"when": 1790000000000,
+			"tag": "0005_shopify_customer_email",
+			"breakpoints": true
+		},
+		{
+			"idx": 6,
+			"version": "7",
+			"when": 1790500000000,
+			"tag": "0006_manage_subscription_action",
+			"breakpoints": true
+		},
+		{
+			"idx": 7,
+			"version": "7",
+			"when": 1791000000000,
+			"tag": "0007_ticket_open_indexes",
+			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "7",
+			"when": 1792000000000,
+			"tag": "0008_reply_thread",
+			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "7",
+			"when": 1792500000000,
+			"tag": "0009_order_updates",
+			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1793000000000,
+			"tag": "0010_email_queue_status",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1793500000000,
+			"tag": "0011_slack_accounts",
+			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1793600000000,
+			"tag": "0012_slack_disconnected",
+			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1793700000000,
+			"tag": "0013_integration_env",
+			"breakpoints": true
+		},
+		{
+			"idx": 14,
+			"version": "7",
+			"when": 1793800000000,
+			"tag": "0014_shopify_selected_apps",
+			"breakpoints": true
+		},
+		{
+			"idx": 15,
+			"version": "7",
+			"when": 1794000000000,
+			"tag": "0015_ops_briefings",
+			"breakpoints": true
+		},
+		{
+			"idx": 16,
+			"version": "7",
+			"when": 1795000000000,
+			"tag": "0016_workspaces",
+			"breakpoints": true
+		},
+		{
+			"idx": 17,
+			"version": "7",
+			"when": 1796000000000,
+			"tag": "0017_user_password",
+			"breakpoints": true
+		},
+		{
+			"idx": 18,
+			"version": "7",
+			"when": 1797000000000,
+			"tag": "0018_admin_agent_grant",
+			"breakpoints": true
+		}
+	]
 }
