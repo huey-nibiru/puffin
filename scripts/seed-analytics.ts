@@ -44,6 +44,18 @@ async function main() {
 		process.exit(1);
 	}
 
+	const [admin] = await unscopedQuery<{ id: string }>(
+		`SELECT user_id AS id
+		 FROM memberships
+		 WHERE workspace_id = $1 AND role = 'admin' AND status = 'active'
+		 LIMIT 1`,
+		[accountId],
+	);
+	if (!admin) {
+		console.error("An active administrator is required before seeding agents.");
+		process.exit(1);
+	}
+
 	const rand = mulberry32(90);
 	const agents: string[] = [];
 	for (const [email, name] of AGENTS) {
@@ -61,13 +73,19 @@ async function main() {
 		}
 		if (!userId) continue;
 		agents.push(userId);
-		await unscopedQuery(
-			`INSERT INTO memberships (workspace_id, user_id, role, status, approved_at)
-			 VALUES ($1, $2, 'agent', 'active', now())
-			 ON CONFLICT (workspace_id, user_id) DO NOTHING`,
-			[accountId, userId],
-		);
 	}
+	const { withUnscopedTransaction } = await import("@/db");
+	await withUnscopedTransaction(async (query) => {
+		await query(`SELECT set_config('app.user_id', $1, true)`, [admin.id]);
+		for (const userId of agents) {
+			await query(
+				`INSERT INTO memberships (workspace_id, user_id, role, status, approved_at)
+				 VALUES ($1, $2, 'agent', 'active', now())
+				 ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+				[accountId, userId],
+			);
+		}
+	});
 
 	await unscopedQuery(`DELETE FROM csat_ratings WHERE account_id = $1`, [accountId]);
 	await unscopedQuery(`DELETE FROM messages WHERE account_id = $1`, [accountId]);

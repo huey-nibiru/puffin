@@ -92,6 +92,26 @@ async function activeWorkspaceId(): Promise<string | null> {
 	return workspaceIdForQuery();
 }
 
+async function activeUserId(): Promise<string | null> {
+	const { actorIdForQuery } = await import("@/lib/workspace");
+	return actorIdForQuery();
+}
+
+async function applyRequestScope(
+	query: (text: string, values?: unknown[]) => Promise<unknown>,
+): Promise<boolean> {
+	const workspaceId = await activeWorkspaceId();
+	const userId = await activeUserId();
+	if (!workspaceId && !userId) return false;
+	if (workspaceId) {
+		await query("SELECT set_config('app.workspace_id', $1, true)", [workspaceId]);
+	}
+	if (userId) {
+		await query("SELECT set_config('app.user_id', $1, true)", [userId]);
+	}
+	return true;
+}
+
 // Every statement on a checked-out client runs inside one transaction so
 // set_config(..., true) cannot leak to the next borrower of the connection.
 const scopedClients = new WeakSet<PoolClient>();
@@ -110,13 +130,7 @@ pool.connect = (async () => {
 		);
 		if (!open && /^\s*BEGIN\b/i.test(text)) {
 			open = true;
-			const workspaceId = await activeWorkspaceId();
-			if (workspaceId) {
-				await original(
-					"SELECT set_config('app.workspace_id', $1, true)",
-					[workspaceId],
-				);
-			}
+			await applyRequestScope((sql, values) => original(sql, values));
 		}
 		if (/^\s*(COMMIT|ROLLBACK)\b/i.test(text)) open = false;
 		return result;
@@ -125,21 +139,24 @@ pool.connect = (async () => {
 }) as Pool["connect"];
 
 pool.query = (async (...args: unknown[]) => {
-	const workspaceId = await activeWorkspaceId();
 	const client = await rawConnect();
+	let scoped = false;
 	try {
+		const workspaceId = await activeWorkspaceId();
+		const userId = await activeUserId();
+		scoped = Boolean(workspaceId || userId);
+		if (scoped) await client.query("BEGIN");
 		if (workspaceId) {
-			await client.query("BEGIN");
-			await client.query(
-				"SELECT set_config('app.workspace_id', $1, true)",
-				[workspaceId],
-			);
+			await client.query("SELECT set_config('app.workspace_id', $1, true)", [workspaceId]);
+		}
+		if (userId) {
+			await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
 		}
 		const result = await runQuery(client, args);
-		if (workspaceId) await client.query("COMMIT");
+		if (scoped) await client.query("COMMIT");
 		return result;
 	} catch (error) {
-		if (workspaceId) {
+		if (scoped) {
 			try {
 				await client.query("ROLLBACK");
 			} catch {

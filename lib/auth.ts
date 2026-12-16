@@ -187,7 +187,7 @@ export const signOut = nextAuth.signOut;
 export const auth = cache(async () => {
 	const session = await readAuth();
 	if (session?.hasAccess && session.activeWorkspaceId && session.user?.id) {
-		await bindRequestWorkspace(session.activeWorkspaceId);
+		await bindRequestWorkspace(session.activeWorkspaceId, session.user.id);
 		await issueWorkspaceCookie({
 			workspaceId: session.activeWorkspaceId,
 			userId: session.user.id,
@@ -201,7 +201,7 @@ export const auth = cache(async () => {
 	}
 	const shop = await signedWorkspaceFromCookies();
 	if (!shop) return session;
-	await bindRequestWorkspace(shop.workspaceId);
+	await bindRequestWorkspace(shop.workspaceId, shop.userId);
 	return {
 		user: {
 			id: shop.userId,

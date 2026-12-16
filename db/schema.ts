@@ -21,8 +21,9 @@ import type { BriefingItem } from "@/lib/briefing/types";
 /* -------------------------------------------------------------------------- */
 
 // Who's allowed to sign in and what they can do once they're in.
-// "admin" can invite/approve other users. "agent" can only approve/reject
-// AI-proposed actions on tickets.
+// "admin" can invite/approve other users. A membership trigger rejects a new
+// agent email unless app.user_id is an active admin of that workspace.
+// "agent" can only approve/reject AI-proposed actions on tickets.
 export const userRoleEnum = pgEnum("user_role", ["admin", "agent"]);
 
 // Lifecycle of an invited login. Invited and active people can sign in.
@@ -235,6 +236,7 @@ export const users = pgTable(
 
 /* -------------------------------------------------------------------------- */
 /*  MEMBERSHIPS  (which stores a person can open, and as whom)               */
+/*  Granting role "agent" is admin-only. See enforce_admin_agent_grant.      */
 /* -------------------------------------------------------------------------- */
 
 export const memberships = pgTable(

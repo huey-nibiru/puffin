@@ -37,6 +37,7 @@ export type WorkspaceBrand = {
 
 type WorkspaceStore = {
 	workspaceId: string;
+	userId?: string;
 	brand?: WorkspaceBrand;
 };
 
@@ -137,10 +138,27 @@ export async function runWithWorkspace<T>(
 
 export async function bindRequestWorkspace(
 	workspaceId: string,
+	userId?: string,
 ): Promise<WorkspaceBrand> {
 	const brand = await prepareWorkspace(workspaceId);
-	storage.enterWith({ workspaceId, brand });
+	const current = storage.getStore();
+	const actorId =
+		userId ?? (current?.workspaceId === workspaceId ? current.userId : undefined);
+	storage.enterWith({ workspaceId, userId: actorId, brand });
 	return brand;
+}
+
+/** Signed-in user for the pool. Background work has none, so it cannot grant agent access. */
+export async function actorIdForQuery(): Promise<string | null> {
+	const current = storage.getStore();
+	if (current?.userId) return current.userId;
+	if (resolving.getStore()) return null;
+	return resolving.run(true, async () => {
+		const signed = await signedWorkspaceFromCookies();
+		if (!signed) return null;
+		if (current?.workspaceId && signed.workspaceId !== current.workspaceId) return null;
+		return signed.userId;
+	});
 }
 
 export async function issueWorkspaceCookie(input: {

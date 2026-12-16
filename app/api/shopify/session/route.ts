@@ -15,6 +15,9 @@ export async function POST(request: Request) {
 		return NextResponse.json({ ok: true, slug: connected.slug });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "";
+		if (message.includes("Only an administrator can add an agent email")) {
+			return NextResponse.json({ error: message }, { status: 403 });
+		}
 		if (message === "invalid_id_token" || message.includes("400")) {
 			return NextResponse.json(
 				{ error: "Invalid session" },
