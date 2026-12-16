@@ -2,7 +2,7 @@
 
 client_id = "78908d449a27428894f57710342ce026"
 name = "Puffin"
-application_url = "https://shopify.dev/apps/default-app-home"
+application_url = "https://puffinhelp.com"
 embedded = true
 
 [build]
@@ -18,7 +18,7 @@ api_version = "2027-01"
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = ""
+scopes = "read_orders,write_orders,read_products,read_customers,read_draft_orders,write_draft_orders,read_fulfillments"
 
 [auth]
-redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+redirect_urls = [ "https://puffinhelp.com/api/shopify/callback" ]
