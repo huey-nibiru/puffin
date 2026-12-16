@@ -1,5 +1,5 @@
 import { createTtlCache } from "@/lib/ttl-cache";
-import { shopifyGraphQL } from "./client";
+import { isShopifyConnected, shopifyGraphQL } from "./client";
 import { orderDisplayTotal } from "./order-display-total";
 
 const ORDER_FIELDS = `#graphql
@@ -652,6 +652,7 @@ export async function findOrdersByEmail(
 ): Promise<ShopifyOrder[]> {
 	const trimmed = email.trim().toLowerCase();
 	if (!trimmed) return [];
+	if (!(await isShopifyConnected())) return [];
 
 	const first = options.first ?? 25;
 	const detail = options.detail ?? "full";
@@ -680,6 +681,7 @@ export async function findOrderIdsByNumber(
 ): Promise<string[]> {
 	const normalized = orderNumber.trim().replace(/^#/, "").replace(/\s+/g, "");
 	if (!/^\d+$/.test(normalized)) return [];
+	if (!(await isShopifyConnected())) return [];
 
 	const escaped = escapeSearchValue(normalized);
 	const data = await shopifyGraphQL<{
@@ -719,6 +721,7 @@ export async function getOrderById(
 ): Promise<ShopifyOrder | null> {
 	const trimmed = shopifyOrderId.trim();
 	if (!trimmed) return null;
+	if (!(await isShopifyConnected())) return null;
 
 	return orderByIdCache.get(
 		trimmed,
@@ -742,6 +745,8 @@ export async function getOrderById(
 export async function getOrderSummariesByIds(
 	shopifyOrderIds: string[],
 ): Promise<Map<string, OrderListSummary>> {
+	if (!(await isShopifyConnected())) return new Map();
+
 	const unique = [
 		...new Set(
 			shopifyOrderIds

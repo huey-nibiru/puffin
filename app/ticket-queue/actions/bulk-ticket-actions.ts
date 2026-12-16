@@ -10,6 +10,7 @@ import { customerIdentityForEmail } from "@/lib/triage/contact-form";
 import { findCandidateOrders } from "@/lib/triage/find-candidate-orders";
 import { markGmailThreadRead } from "@/lib/gmail/mark-read";
 import { promoteEmailToTicket } from "@/lib/triage/promote-email-to-ticket";
+import { recordRemainingTicketEmails } from "@/lib/customer-context/record";
 import { assignTicket } from "./assign-ticket";
 import { revalidateTicketView } from "../_shared/ticket-read-cache";
 import {
@@ -394,6 +395,13 @@ async function openTicketFromThread(
 			.set({ ticketId: ticket.id })
 			.where(inArray(attachments.emailId, emailIds));
 	}
+
+	await recordRemainingTicketEmails({
+		ticketId: ticket.id,
+		originEmailId: latest.id,
+		customerEmail: ticket.customerEmail,
+		category: ticket.category,
+	});
 
 	const orderLabel = candidates[0]?.orderName ?? nextOrderId;
 	const customerNote = shopifyCustomer

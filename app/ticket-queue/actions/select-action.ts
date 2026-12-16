@@ -626,15 +626,6 @@ async function writeConfirmedActionReply(options: {
 		);
 		if (existing?.trim()) return;
 	}
-	if (
-		options.actionType === "send_tracking_info" &&
-		(await briefingDraftStandsWithoutTracking(
-			options.ticketId,
-			options.actionId,
-		))
-	) {
-		return;
-	}
 
 	const body = await buildActionReplyDraft(
 		options.ticketId,
@@ -664,8 +655,7 @@ async function writeConfirmedActionReply(options: {
 		"system",
 		options.now,
 	);
-	// A template rewrite is no longer the untouched classifier draft. Stamp
-	// it so a later briefing refresh does not replace the action the agent confirmed.
+	// Stamp the template text on the confirmed reply.
 	await db
 		.update(replies)
 		.set({ originalBodyText: body })
@@ -677,26 +667,6 @@ async function writeConfirmedActionReply(options: {
 				isNull(replies.originalBodyText),
 			),
 		);
-}
-
-async function briefingDraftStandsWithoutTracking(
-	ticketId: string,
-	actionId: string,
-): Promise<boolean> {
-	const [existing] = await db
-		.select({ briefingId: replies.briefingId })
-		.from(replies)
-		.where(
-			and(
-				eq(replies.ticketId, ticketId),
-				eq(replies.actionId, actionId),
-				eq(replies.status, "draft"),
-			),
-		)
-		.limit(1);
-	if (!existing?.briefingId) return false;
-	const ctx = await loadReplyContext(ticketId);
-	return trackingPackages(ctx.order).length === 0;
 }
 
 async function existingDraftBody(

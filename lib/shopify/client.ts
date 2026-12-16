@@ -30,6 +30,12 @@ export async function getShopifyShopDomain(): Promise<string> {
 	return row.shopify_shop_domain;
 }
 
+/** False when this workspace has no shop. Reads can skip Shopify instead of failing. */
+export async function isShopifyConnected(): Promise<boolean> {
+	const row = await tokenRow();
+	return Boolean(row.shopify_shop_domain?.trim());
+}
+
 interface GraphQLResponse<T> {
 	data?: T;
 	errors?: Array<{ message: string }>;

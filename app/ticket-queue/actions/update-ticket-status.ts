@@ -82,12 +82,6 @@ export async function setTicketStatus(
 		return { ok: false, error: "Ticket not found." };
 	}
 	if (
-		status !== "open" &&
-		(ticket.status === "spam" || ticket.status === "trash")
-	) {
-		return { ok: false, error: "This ticket cannot be updated" };
-	}
-	if (
 		!canChangeTicketStatus({
 			assignedToId: ticket.assignedTo,
 			userId: actorId,

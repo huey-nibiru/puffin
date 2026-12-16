@@ -269,8 +269,6 @@ export type TicketDetail = {
 		} | null;
 	};
 	replyDraft: string | null;
-	/** Active ops-memo items that apply to this ticket's category and order. */
-	briefingNotes: TicketBriefingNote[];
 	selectedActionType: ActionType | null;
 	actionId: string | null;
 	/** Dollar amount. Set when the pending action is `issue_refund`. */
@@ -305,14 +303,6 @@ export type TicketDetail = {
 	orderResolutions: TicketOrderResolution[];
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */
 	slaLabel: string | null;
-};
-
-export type TicketBriefingNote = {
-	id: string;
-	summary: string;
-	customerMessage: string;
-	reviewBy: string;
-	matchedLineItems: string[];
 };
 
 export type TicketOrderResolution = {

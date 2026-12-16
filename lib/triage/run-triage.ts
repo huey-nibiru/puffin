@@ -1,6 +1,12 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emails } from "@/db/schema";
+import {
+	backfillCustomerContexts,
+	customersRecordedThisRun,
+	runWithCustomerContextRecording,
+} from "@/lib/customer-context/record";
+import { refreshCustomerPortraits } from "@/lib/customer-context/portrait";
 import { classifyEmail } from "./classify-email";
 
 /**
@@ -14,6 +20,14 @@ import { classifyEmail } from "./classify-email";
  * good candidate for the later optimization pass, not now).
  */
 export async function runTriage(): Promise<{
+	processed: number;
+	failed: number;
+	reclaimed: number;
+}> {
+	return runWithCustomerContextRecording(() => runTriageOnce());
+}
+
+async function runTriageOnce(): Promise<{
 	processed: number;
 	failed: number;
 	reclaimed: number;
@@ -47,6 +61,18 @@ export async function runTriage(): Promise<{
 				})
 				.where(eq(emails.id, id));
 		}
+	}
+
+	try {
+		await backfillCustomerContexts();
+	} catch (error) {
+		console.error("Customer context backfill failed:", error);
+	}
+
+	try {
+		await refreshCustomerPortraits(customersRecordedThisRun());
+	} catch (error) {
+		console.error("Customer portrait refresh failed:", error);
 	}
 
 	return { processed, failed, reclaimed };

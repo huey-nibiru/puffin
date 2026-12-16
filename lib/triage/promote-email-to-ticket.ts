@@ -16,6 +16,7 @@ import {
 } from "./contact-form";
 import { emailBodyForTriage } from "./email-body";
 import { applyInboundInboxPolicy } from "@/lib/inboxes/runtime";
+import { recordCustomerContextEmail } from "@/lib/customer-context/record";
 
 interface PromoteOptions {
 	category?: string | null;
@@ -59,6 +60,15 @@ export async function promoteEmailToTicket(
 
 		if (!email) throw new Error(`Email ${emailId} not found`);
 
+		const sourceEmail = {
+			emailId: email.id,
+			fromEmail: email.fromEmail,
+			fromName: email.fromName,
+			bodyText: email.bodyText,
+			bodyHtml: email.bodyHtml,
+			subject: email.subject,
+			receivedAt: email.receivedAt,
+		};
 		const identity = customerIdentityForEmail(email);
 		const customer = {
 			email: options.customerEmail?.trim().toLowerCase() || identity.email,
@@ -101,6 +111,8 @@ export async function promoteEmailToTicket(
 					ticket,
 					gmailMessageId: email.gmailMessageId,
 					gmailThreadId: email.gmailThreadId,
+					followUp: true,
+					sourceEmail,
 				};
 			}
 		}
@@ -129,6 +141,8 @@ export async function promoteEmailToTicket(
 					ticket,
 					gmailMessageId: email.gmailMessageId,
 					gmailThreadId: email.gmailThreadId,
+					followUp: true,
+					sourceEmail,
 				};
 			}
 		}
@@ -156,6 +170,7 @@ export async function promoteEmailToTicket(
 					.limit(1);
 
 		let ticket: Ticket;
+		let followUp = true;
 
 		if (ticketByThread) {
 			ticket = await applyContactFormCustomer(tx, ticketByThread, customer);
@@ -173,6 +188,7 @@ export async function promoteEmailToTicket(
 			}
 			ticket = await applyContactFormCustomer(tx, existingTicket, customer);
 		} else {
+			followUp = false;
 			[ticket] = await tx
 				.insert(tickets)
 				.values({
@@ -220,18 +236,34 @@ export async function promoteEmailToTicket(
 			ticket,
 			gmailMessageId: email.gmailMessageId,
 			gmailThreadId: email.gmailThreadId,
+			followUp,
+			sourceEmail,
 		};
 	});
 
 	const policy = await applyInboundInboxPolicy(promoted.ticket);
 	await markGmailMessageRead(promoted.gmailMessageId, promoted.gmailThreadId);
-	if (!policy.changed || policy.id === promoted.ticket.id) return promoted.ticket;
-	const [kept] = await db
-		.select()
-		.from(tickets)
-		.where(eq(tickets.id, policy.id))
-		.limit(1);
-	return kept ?? promoted.ticket;
+	let ticket = promoted.ticket;
+	let followUp = promoted.followUp;
+	if (policy.changed && policy.id !== promoted.ticket.id) {
+		const [kept] = await db
+			.select()
+			.from(tickets)
+			.where(eq(tickets.id, policy.id))
+			.limit(1);
+		if (kept) {
+			ticket = kept;
+			followUp = true;
+		}
+	}
+
+	await recordCustomerContextEmail({
+		...promoted.sourceEmail,
+		emailType: ticket.category,
+		followUp,
+		ticketCustomerEmail: ticket.customerEmail,
+	});
+	return ticket;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { createTtlCache } from "@/lib/ttl-cache";
-import { shopifyGraphQL } from "./client";
+import { isShopifyConnected, shopifyGraphQL } from "./client";
 
 const CUSTOMER_BY_EMAIL = `#graphql
   query CustomerByEmail($identifier: CustomerIdentifierInput!) {
@@ -436,6 +436,7 @@ export async function findCustomerByEmail(
 ): Promise<ShopifyCustomer | null> {
 	const trimmed = email.trim().toLowerCase();
 	if (!trimmed) return null;
+	if (!(await isShopifyConnected())) return null;
 
 	return customerByEmailCache.get(trimmed, async () => {
 		const data = await shopifyGraphQL<{ customer: ShopifyCustomerNode | null }>(

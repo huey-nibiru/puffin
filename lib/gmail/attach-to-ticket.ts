@@ -4,6 +4,7 @@ import { attachments, emails, tickets, type Ticket } from "@/db/schema";
 import { incrementOpenClaimed } from "@/lib/agent-kpis";
 import { markGmailMessageRead } from "./mark-read";
 import { isSyntheticGmailThreadId } from "./send-reply";
+import { recordCustomerContextEmail } from "@/lib/customer-context/record";
 
 /**
  * Finds the ticket that already owns this Gmail thread, if any.
@@ -109,5 +110,17 @@ export async function attachInboundEmailToExistingTicket(
 	}
 
 	await markGmailMessageRead(email.gmailMessageId, email.gmailThreadId);
+	await recordCustomerContextEmail({
+		emailId: email.id,
+		fromEmail: email.fromEmail,
+		fromName: email.fromName,
+		bodyText: email.bodyText,
+		bodyHtml: email.bodyHtml,
+		subject: email.subject,
+		receivedAt: email.receivedAt,
+		emailType: ticket.category,
+		followUp: true,
+		ticketCustomerEmail: ticket.customerEmail,
+	});
 	return ticket;
 }

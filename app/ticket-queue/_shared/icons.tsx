@@ -207,6 +207,19 @@ export function MoonIcon({ className }: IconProps) {
 	);
 }
 
+export function CustomerContextIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<path
+				d="M3 3.5h10M3 8h10M3 12.5h6"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 export function CustomerIcon({ className }: IconProps) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>

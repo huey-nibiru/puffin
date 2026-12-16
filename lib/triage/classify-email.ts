@@ -16,11 +16,9 @@ import { customerIdentityForEmail } from "./contact-form";
 import { classifyDamagedOrderAlert } from "./damaged-order-alert";
 import { emailBodyForTriage } from "./email-body";
 import { findCandidateOrders } from "./find-candidate-orders";
-import { actionAcceptsBriefingDraft } from "@/lib/briefing/match";
+import { recordCustomerContextEmail } from "@/lib/customer-context/record";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
 import { createProposedAction } from "./create-proposed-action";
-import { draftReplyFromBriefing } from "./draft-from-briefing";
-import { refreshBriefingDraftForTicket } from "./refresh-briefing-draft";
 import { currentBrand } from "@/lib/workspace";
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
@@ -147,7 +145,6 @@ export async function classifyEmail(emailId: string): Promise<{
 		existingTicket.status !== "trash"
 	) {
 		await attachInboundEmailToExistingTicket(emailId);
-		await refreshBriefingDraftForTicket(existingTicket.id);
 		const [linked] = await db
 			.select()
 			.from(emails)
@@ -233,6 +230,20 @@ export async function classifyEmail(emailId: string): Promise<{
 		})
 		.where(eq(emails.id, emailId));
 
+	if (ignore) {
+		await recordCustomerContextEmail({
+			emailId: email.id,
+			fromEmail: email.fromEmail,
+			fromName: email.fromName,
+			bodyText: email.bodyText,
+			bodyHtml: email.bodyHtml,
+			subject: email.subject,
+			receivedAt: email.receivedAt,
+			emailType: result.ignoreReason,
+			followUp: false,
+		});
+	}
+
 	if (!ignore) {
 		try {
 			const ticket = await promoteEmailToTicket(emailId, {
@@ -242,23 +253,10 @@ export async function classifyEmail(emailId: string): Promise<{
 				aiSummary: result.reasoning,
 			});
 			if (result.proposedAction) {
-				const briefingDraft = await briefingDraftForClassification({
-					action: result.proposedAction,
-					category: result.category,
-					order:
-						candidates.find(
-							(order) => order.shopifyOrderId === result.matchedOrderId,
-						) ?? null,
-					customerName: customer.name,
-					customerEmail: customer.email,
-					subject: email.subject,
-					threadEmails,
-				});
 				await createProposedAction({
 					ticketId: ticket.id,
 					type: result.proposedAction,
-					replyDraft: briefingDraft?.body ?? result.replyDraft,
-					briefingId: briefingDraft?.briefingId ?? null,
+					replyDraft: result.replyDraft,
 					aiReasoning: result.reasoning,
 					aiConfidence: result.confidence,
 					customerEmail: customer.email,
@@ -287,52 +285,6 @@ export async function classifyEmail(emailId: string): Promise<{
 		throw new Error(`Email ${emailId} not found after classification`);
 
 	return { email: final, classification: result };
-}
-
-async function briefingDraftForClassification(input: {
-	action: ActionType;
-	category: string | null;
-	order: Awaited<ReturnType<typeof findCandidateOrders>>[number] | null;
-	customerName: string | null;
-	customerEmail: string;
-	subject: string | null;
-	threadEmails: {
-		fromEmail: string;
-		fromName: string | null;
-		subject: string | null;
-		bodyText: string | null;
-		bodyHtml: string | null;
-		receivedAt: Date;
-	}[];
-}) {
-	if (!actionAcceptsBriefingDraft(input.action)) return null;
-	try {
-		return await draftReplyFromBriefing({
-			category: input.category,
-			order: input.order,
-			customerName: input.customerName,
-			customerEmail: input.customerEmail,
-			subject: input.subject,
-			threadText: input.threadEmails
-				.slice(-8)
-				.map((message) => {
-					const who = `${message.fromEmail}${message.fromName ? ` (${message.fromName})` : ""}`;
-					const body = (
-						emailBodyForTriage(message.bodyText, message.bodyHtml) ||
-						"(no body text)"
-					).slice(0, 2500);
-					return [
-						`[${message.receivedAt.toISOString()}] From: ${who}`,
-						`Subject: ${message.subject ?? "(no subject)"}`,
-						body,
-					].join("\n");
-				})
-				.join("\n\n---\n\n"),
-		});
-	} catch (err) {
-		console.error("[briefing] draft failed, keeping classifier draft:", err);
-		return null;
-	}
 }
 
 async function runClassifier(

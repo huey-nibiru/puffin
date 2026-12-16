@@ -17,7 +17,7 @@ export const INBOX_STATUS_LABELS: Record<InboxStatusId, string> = {
 	open: "Open",
 	pending: "Pending",
 	resolved: "Resolved",
-	hidden: "Hidden",
+	hidden: "Trash",
 	spam: "Spam",
 	all: "All",
 };

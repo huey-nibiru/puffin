@@ -56,8 +56,7 @@ function railSectionFor(view: SidebarView | null): RailSection {
 	if (view === "customers" || view === "products" || view === "create-order") {
 		return "store";
 	}
-	if (view === "settings" || view === "docs" || view === "briefing")
-		return "more";
+	if (view === "settings" || view === "docs") return "more";
 	return "home";
 }
 
@@ -82,7 +81,6 @@ export type SidebarView =
 	| "settings"
 	| "create-order"
 	| "docs"
-	| "briefing"
 	| "metrics"
 	| "customers"
 	| "products"
@@ -208,19 +206,6 @@ function ProductsIcon({ className }: { className?: string }) {
 	);
 }
 
-function BriefingIcon({ className }: { className?: string }) {
-	return (
-		<svg viewBox="0 0 16 16" fill="none" className={className}>
-			<path
-				d="M3 3.5H13M3 6.5H10.5M3 9.5H13M3 12.5H8"
-				stroke="currentColor"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-			/>
-		</svg>
-	);
-}
-
 function DocsIcon({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 16 16" fill="none" className={className}>
@@ -307,12 +292,6 @@ const BOTTOM_NAV_ITEMS: NavItem[] = [
 		href: "/create-order",
 		icon: CreateOrderIcon,
 		view: "create-order",
-	},
-	{
-		label: "What's going on",
-		href: "/briefing",
-		icon: BriefingIcon,
-		view: "briefing",
 	},
 	{ label: "Documentation", href: "/docs", icon: DocsIcon, view: "docs" },
 	{

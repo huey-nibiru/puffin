@@ -178,13 +178,17 @@ export function readTicketViewQuery(input: {
 	category?: string;
 }): { filter: TicketViewFilter; query: TicketViewQuery } | null {
 	if (!input.saved || !isViewId(input.saved)) return null;
+	// Open tickets is the unassigned queue. With no status in the URL it
+	// stays on open tickets, so trash, spam, and resolved leave this list.
+	const defaultStatus: ViewStatus =
+		input.saved === "unassigned" && !input.status ? "open" : "any";
 	const filter: TicketViewFilter = {
 		assigned_to: input.assigned ?? "any",
 		priority: isOneOf(VIEW_PRIORITIES, input.priority ?? "any")
 			? (input.priority as ViewPriority) ?? "any"
 			: "any",
-		status: isOneOf(VIEW_STATUSES, input.status ?? "any")
-			? (input.status as ViewStatus) ?? "any"
+		status: isOneOf(VIEW_STATUSES, input.status ?? defaultStatus)
+			? ((input.status as ViewStatus | undefined) ?? defaultStatus)
 			: "any",
 		category: isOneOf(VIEW_CATEGORIES, input.category ?? "any")
 			? (input.category as ViewCategory) ?? "any"

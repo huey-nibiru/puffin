@@ -147,11 +147,12 @@ export async function OpenMailView({
 					saved: "unassigned",
 					assigned: "unassigned",
 					name: "Unassigned",
+					status: "open",
 				},
 				filter: {
 					assigned_to: "unassigned",
 					priority: "any",
-					status: "any",
+					status: "open",
 					category: "any",
 				},
 			},
@@ -261,6 +262,7 @@ function inboxTitle(
 	mailbox: string | null,
 ): string {
 	if (location.channel === "gmail") return mailbox || "Gmail";
+	if (location.queueView === "trash") return "Trash";
 	return "Conversations";
 }
 

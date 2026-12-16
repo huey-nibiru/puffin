@@ -32,7 +32,9 @@ import {
 	Plus,
 	Search,
 	Settings,
+	StickyNote,
 	Tag,
+	Trash2,
 	TriangleAlert,
 	TrendingUp,
 	Users,
@@ -522,6 +524,15 @@ export function HelpdeskShell({
 											active={active === "spam"}
 										/>
 									) : null}
+									{show("Trash") ? (
+										<NavLink
+											href="/main?view=trash"
+											label="Trash"
+											hideLabel={collapsed}
+											icon={navIcon(Trash2)}
+											active={active === "trash"}
+										/>
+									) : null}
 									<Folder
 										label="Tools"
 										open={groups.tools}
@@ -529,6 +540,16 @@ export function HelpdeskShell({
 										onToggle={() =>
 											setGroups((g) => ({ ...g, tools: !g.tools }))
 										}>
+										{show("Memos") ? (
+											<NavLink
+												href="/memos"
+												label="Memos"
+												hideLabel={collapsed}
+												collapsedLabel="M"
+												icon={navIcon(StickyNote)}
+												active={active === "memos"}
+											/>
+										) : null}
 										<NavLink
 											href="/settings/guidance"
 											label="AI agent"
@@ -884,6 +905,7 @@ function NavLink({
 	icon,
 	neutral,
 	hideLabel = false,
+	collapsedLabel,
 }: {
 	href: string;
 	label: string;
@@ -893,6 +915,7 @@ function NavLink({
 	icon?: ReactNode;
 	neutral?: boolean;
 	hideLabel?: boolean;
+	collapsedLabel?: string;
 }) {
 	const selected = neutral
 		? "bg-zinc-200/80 font-medium text-zinc-900"
@@ -904,6 +927,11 @@ function NavLink({
 			title={hideLabel ? label : undefined}
 			className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] ${hideLabel ? "justify-center" : ""} ${active ? selected : "hover:bg-black/5"}`}>
 			{icon}
+			{hideLabel && collapsedLabel ? (
+				<span aria-hidden className="text-[12px] font-semibold leading-none">
+					{collapsedLabel}
+				</span>
+			) : null}
 			{dot && !hideLabel ? (
 				<span className="h-2 w-2 rounded-full bg-emerald-500" />
 			) : null}

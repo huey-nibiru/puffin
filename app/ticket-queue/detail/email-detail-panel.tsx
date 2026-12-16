@@ -5,6 +5,7 @@ import { CloseIcon } from "../_shared/icons";
 import { DetailPanelShell } from "./detail-panel-shell";
 import type { TicketDetailApp } from "./ticket-integrations-sidebar";
 import { ShopifyOrdersPanel, type ShopifyOrderListItem } from "../action-cards/shopify-orders-panel";
+import { CustomerContextPanel } from "./customer-context-panel";
 import { useTicketMobile } from "../shell/ticket-mobile";
 
 export type EmailDetailCustomer = {
@@ -51,6 +52,12 @@ export function EmailDetailPanel({ customer }: EmailDetailPanelProps) {
 						</div>
 					</div>
 				</div>
+			) : activeApp === "customer-context" ? (
+				<CustomerContextPanel
+					key={customer.email ?? "unknown"}
+					email={customer.email}
+					name={customer.name}
+				/>
 			) : (
 				<>
 					<div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3 lg:hidden">
