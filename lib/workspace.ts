@@ -11,6 +11,10 @@ import {
 	workspaceCookieName,
 	type SignedWorkspace,
 } from "@/lib/shop-session";
+import {
+	parseAgentToolConfig,
+	type AgentToolConfig,
+} from "@/lib/triage/agent-tool";
 
 export type FormBrand = {
 	name: string;
@@ -28,6 +32,7 @@ export type WorkspaceBrand = {
 	ticketPrefix: string;
 	signature: string;
 	playbook: string;
+	agentTool: AgentToolConfig;
 	catalog: unknown;
 	formBrand: FormBrand;
 	shopifyShopDomain: string | null;
@@ -50,6 +55,7 @@ type WorkspaceRow = {
 	ticket_prefix: string;
 	signature: string;
 	playbook: string;
+	agent_config: unknown;
 	catalog: unknown;
 	form_brand: unknown;
 	shopify_shop_domain: string | null;
@@ -231,7 +237,7 @@ export async function membershipsForUser(userId: string): Promise<
 	);
 }
 
-const WORKSPACE_COLUMNS = `id, slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook, catalog, form_brand, shopify_shop_domain, gmail_mailbox, gmail_connected`;
+const WORKSPACE_COLUMNS = `id, slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook, agent_config, catalog, form_brand, shopify_shop_domain, gmail_mailbox, gmail_connected`;
 
 async function prepareWorkspace(workspaceId: string): Promise<WorkspaceBrand> {
 	const row = await fetchRow(workspaceId);
@@ -346,6 +352,7 @@ function toBrand(row: WorkspaceRow): WorkspaceBrand {
 		ticketPrefix: row.ticket_prefix,
 		signature: row.signature,
 		playbook: row.playbook,
+		agentTool: parseAgentToolConfig(row.agent_config),
 		catalog: row.catalog,
 		formBrand: formBrandOf(row),
 		shopifyShopDomain: row.shopify_shop_domain,

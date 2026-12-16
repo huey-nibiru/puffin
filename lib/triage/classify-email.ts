@@ -1,7 +1,7 @@
 import Anthropic, { APIError } from "@anthropic-ai/sdk";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { emails, type Email } from "@/db/schema";
+import { emails, tickets, type Email } from "@/db/schema";
 import {
 	ACTION_TYPES,
 	isActionType,
@@ -20,6 +20,10 @@ import { recordCustomerContextEmail } from "@/lib/customer-context/record";
 import { promoteEmailToTicket } from "./promote-email-to-ticket";
 import { createProposedAction } from "./create-proposed-action";
 import { currentBrand } from "@/lib/workspace";
+import {
+	decideAgentProposal,
+	DEFAULT_AGENT_TOOL,
+} from "./agent-tool";
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
 
@@ -252,7 +256,30 @@ export async function classifyEmail(emailId: string): Promise<{
 				aiCategoryConfidence: result.confidence,
 				aiSummary: result.reasoning,
 			});
-			if (result.proposedAction) {
+			const decision = decideAgentProposal({
+				config: currentBrand()?.agentTool ?? DEFAULT_AGENT_TOOL,
+				category: result.category,
+				proposedAction: result.proposedAction,
+				orders: candidates.map((order) => ({
+					shopifyOrderId: order.shopifyOrderId,
+					total: order.total,
+					refundedAmount: order.refundedAmount,
+				})),
+				matchedOrderId: result.matchedOrderId,
+			});
+			if (
+				decision.summaryNote &&
+				!ticket.aiSummary?.includes(decision.summaryNote)
+			) {
+				const summary = [ticket.aiSummary?.trim(), decision.summaryNote]
+					.filter(Boolean)
+					.join(" ");
+				await db
+					.update(tickets)
+					.set({ aiSummary: summary, updatedAt: new Date() })
+					.where(eq(tickets.id, ticket.id));
+			}
+			if (decision.propose && result.proposedAction) {
 				await createProposedAction({
 					ticketId: ticket.id,
 					type: result.proposedAction,

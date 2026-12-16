@@ -251,6 +251,43 @@ export async function saveGuidance(
 	return { success: "Guidance saved." };
 }
 
+export async function saveAgentTool(
+	_prev: DeskState,
+	formData: FormData,
+): Promise<DeskState> {
+	const admin = await requireAdmin();
+	const capRaw = String(formData.get("refundCap") ?? "").trim();
+	let refundCapCents: number | null = null;
+	if (capRaw) {
+		const normalized = capRaw.replace(/[$,\s]/g, "");
+		if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+			return { error: "Enter a refund cap in dollars, like 25.00." };
+		}
+		const dollars = Number(normalized);
+		if (dollars > 1_000_000) {
+			return { error: "The refund cap is too high." };
+		}
+		refundCapCents = Math.round(dollars * 100);
+	}
+
+	await db
+		.update(workspaces)
+		.set({
+			agentConfig: {
+				enabled: formData.get("enabled") === "on",
+				wismo: formData.get("wismo") === "on",
+				generalInquiry: formData.get("generalInquiry") === "on",
+				damagedItem: formData.get("damagedItem") === "on",
+				refundCapCents,
+			},
+			updatedAt: new Date(),
+		})
+		.where(eq(workspaces.id, admin.workspaceId));
+
+	revalidatePath("/settings", "layout");
+	return { success: "AI agent saved." };
+}
+
 export async function setPassword(
 	_prev: DeskState,
 	formData: FormData,

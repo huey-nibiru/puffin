@@ -79,7 +79,7 @@ export const SETTINGS_GROUPS: {
 			{ href: "/settings/labels", label: "Labels", admin: false, icon: Tag },
 			{ href: "/settings/reasons", label: "Contact reasons", admin: false, icon: MessageCircle },
 			{ href: "/settings/canned-responses", label: "Canned responses", admin: false, icon: MessageSquare },
-			{ href: "/settings/guidance", label: "Macros", admin: false, icon: Zap },
+			{ href: "/settings/guidance", label: "AI agent", admin: false, icon: Zap },
 			{ href: "/settings/automations", label: "Automations", admin: false, icon: Workflow },
 		],
 	},

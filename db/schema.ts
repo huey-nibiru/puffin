@@ -136,6 +136,13 @@ export const workspaces = pgTable(
 		ticketPrefix: varchar("ticket_prefix", { length: 32 }).notNull(),
 		signature: text("signature").notNull(),
 		playbook: text("playbook").notNull().default(""),
+		agentConfig: jsonb("agent_config").notNull().default({
+			enabled: true,
+			wismo: true,
+			generalInquiry: true,
+			damagedItem: true,
+			refundCapCents: null,
+		}),
 		catalog: jsonb("catalog"),
 		formBrand: jsonb("form_brand"),
 		shopifyShopDomain: varchar("shopify_shop_domain", { length: 255 }),
