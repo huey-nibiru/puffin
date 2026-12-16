@@ -9,7 +9,7 @@ import type { InboxPage, InboxParams, ThreadListItem } from "@/app/email/types";
 import { loadOpenMailPage } from "./load-open-mail-page";
 import { useInboxUi } from "./inbox-ui-context";
 import { mailListHref, type MailListLocation } from "./open-mail-params";
-import { avatarColor, emptyListTitle } from "@/lib/conversations/inbox-ui";
+import { emptyListTitle } from "@/lib/conversations/inbox-ui";
 import { STATUS_LABELS } from "@/app/email/params";
 import { applyConversationStatus } from "../actions/bulk-ticket-actions";
 import { assignTicketToSelf } from "../actions/assign-ticket";
@@ -455,15 +455,14 @@ function ThreadRow({
 	return (
 		<li data-thread-id={thread.threadId} className="group relative">
 			<div
-				className={`flex items-start gap-2.5 rounded-2xl bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgba(24,24,27,0.05),0_4px_12px_rgba(24,24,27,0.04)] ${
-					selected ? "ring-1 ring-accent/40" : ""
+				className={`bw flex items-start gap-2.5 rounded-2xl bg-surface px-3 py-2.5 text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.06),0_4px_12px_rgba(0,0,0,0.05)] ${
+					selected ? "ring-1 ring-foreground" : ""
 				}`}>
 				<span className="relative mt-0.5 h-8 w-8 shrink-0">
 					<span
-						className={`flex h-8 w-8 items-center justify-center rounded-full text-[12px] font-semibold text-white ${
+						className={`flex h-8 w-8 items-center justify-center rounded-full bg-foreground text-[12px] font-semibold text-background ${
 							checked ? "invisible" : "group-hover:invisible"
-						}`}
-						style={{ backgroundColor: avatarColor(sender) }}>
+						}`}>
 						{initial}
 					</span>
 					<span
@@ -484,7 +483,7 @@ function ThreadRow({
 						<span className="min-w-0 truncate text-[13px] font-semibold text-foreground">{sender}</span>
 						<Mail className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden />
 						<span className="ml-auto flex shrink-0 items-center gap-1 pl-2 group-hover:pr-4">
-							{unread ? <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-label="Unread" /> : null}
+							{unread ? <span className="h-1.5 w-1.5 rounded-full bg-foreground" aria-label="Unread" /> : null}
 							<time dateTime={thread.receivedAt} className="text-[12px] text-zinc-400" title={thread.receivedAt}>
 								{formatWaitingSince(thread.receivedAt)}
 							</time>

@@ -33,9 +33,9 @@ type SidebarMode = "attached" | "floating";
 const card = "rounded-[18px] bg-surface text-foreground shadow-[0_1px_2px_rgba(24,24,27,0.06),0_6px_16px_rgba(24,24,27,0.05)]";
 
 const PRESENCE: { id: Presence; label: string; dot: string }[] = [
-	{ id: "online", label: "Online", dot: "#22C55E" },
-	{ id: "busy", label: "Busy", dot: "#F59E0B" },
-	{ id: "offline", label: "Offline", dot: "#EF4444" },
+	{ id: "online", label: "Online", dot: "var(--foreground)" },
+	{ id: "busy", label: "Busy", dot: "var(--hd-muted)" },
+	{ id: "offline", label: "Offline", dot: "var(--hd-border)" },
 ];
 
 export function UserMenu({
@@ -271,7 +271,7 @@ export function UserMenu({
 			<form action={signOutAction} className={`${card} px-1.5 py-1.5`}>
 				<button
 					type="submit"
-					className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-[#E11D48] hover:bg-rose-50">
+					className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-foreground hover:bg-zinc-100">
 					<LogOut className="h-4 w-4" />
 					Log out
 				</button>

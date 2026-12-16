@@ -231,7 +231,7 @@ export function HelpdeskShell({
 			{hidden ? null : (
 				<div className="flex shrink-0 flex-col py-2 pl-2 max-lg:contents">
 					<aside
-						className={`${width} flex min-h-0 flex-1 flex-col rounded-2xl border border-zinc-200 bg-[#F2F2F2] text-[13px] shadow-[0_1px_2px_rgba(24,24,27,0.04)] max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-60 max-lg:rounded-none max-lg:rounded-r-2xl max-lg:shadow-xl ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
+						className={`bw ${width} flex min-h-0 flex-1 flex-col rounded-2xl border border-zinc-200 bg-[#F2F2F2] text-[13px] shadow-[0_1px_2px_rgba(24,24,27,0.04)] max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-60 max-lg:rounded-none max-lg:rounded-r-2xl max-lg:shadow-xl ${mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full"}`}>
 						<div
 							className={`flex items-center gap-1 px-2 py-2 ${collapsed ? "flex-col" : ""}`}>
 							<div ref={accountRef} className="relative min-w-0 flex-1">

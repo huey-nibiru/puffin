@@ -569,6 +569,85 @@ body {
   color: var(--foreground);
 }
 
+/* Sidebar and conversation cards stay achromatic so the themed canvas reads as color. */
+.bw {
+  --background: #f4f4f5;
+  --foreground: #111111;
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f4f4f5;
+  --selected: #f4f4f5;
+  --accent: #111111;
+  --accent-hover: #000000;
+  --accent-soft: #ffffff;
+  --accent-rail: #111111;
+  --accent-foreground: #ffffff;
+  --hd-page: #f4f4f5;
+  --hd-sidebar: #f4f4f5;
+  --hd-card: #ffffff;
+  --hd-text: #111111;
+  --hd-muted: #52525b;
+  --hd-secondary: #3f3f46;
+  --hd-accent: #111111;
+  --hd-border: #e4e4e7;
+  --color-zinc-50: #fafafa;
+  --color-zinc-100: #f4f4f5;
+  --color-zinc-200: #e4e4e7;
+  --color-zinc-300: #d4d4d8;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #52525b;
+  --color-zinc-700: #3f3f46;
+  --color-zinc-800: #27272a;
+  --color-zinc-900: #18181b;
+  --color-zinc-950: #09090b;
+  color: #111111;
+  color-scheme: light;
+}
+
+.dark .bw {
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --canvas: #111111;
+  --surface: #141414;
+  --surface-muted: #0a0a0a;
+  --selected: #262626;
+  --accent: #fafafa;
+  --accent-hover: #ffffff;
+  --accent-soft: #262626;
+  --accent-rail: #fafafa;
+  --accent-foreground: #111111;
+  --hd-page: #0a0a0a;
+  --hd-sidebar: #0a0a0a;
+  --hd-card: #141414;
+  --hd-text: #fafafa;
+  --hd-muted: #a1a1aa;
+  --hd-secondary: #d4d4d8;
+  --hd-accent: #fafafa;
+  --hd-border: #3f3f46;
+  --color-zinc-50: #141414;
+  --color-zinc-100: #1c1c1c;
+  --color-zinc-200: #2a2a2a;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-400: #a1a1aa;
+  --color-zinc-500: #d4d4d8;
+  --color-zinc-600: #e4e4e7;
+  --color-zinc-700: #f4f4f5;
+  --color-zinc-800: #fafafa;
+  --color-zinc-900: #ffffff;
+  --color-zinc-950: #ffffff;
+  color: #fafafa;
+  color-scheme: dark;
+}
+
+.bw .bg-emerald-500 {
+  background-color: var(--foreground);
+}
+
+.bw .border-white {
+  border-color: var(--surface);
+}
+
 @keyframes hd-shimmer {
   0% { background-position: 100% 0; }
   100% { background-position: -100% 0; }
