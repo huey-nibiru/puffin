@@ -102,6 +102,10 @@ export async function sendGmailMessage(options: {
 	subject: string;
 	bodyText: string;
 	bodyHtml?: string | null;
+	/** Send even when the inbox is set to hold outgoing mail. */
+	ignorePause?: boolean;
+	/** Used when the request has no in-memory store brand. */
+	from?: { name: string; email: string } | null;
 }): Promise<{ gmailMessageId: string; gmailThreadId: string }> {
 	return sendGmailThreadReply({
 		threadId: "",
@@ -112,6 +116,8 @@ export async function sendGmailMessage(options: {
 		subject: options.subject,
 		bodyText: options.bodyText,
 		bodyHtml: options.bodyHtml,
+		ignorePause: options.ignorePause,
+		from: options.from,
 	});
 }
 
@@ -127,6 +133,7 @@ export async function sendGmailThreadReply(options: {
 	attachments?: OutboundAttachment[];
 	ignorePause?: boolean;
 	kind?: "agent" | "ai";
+	from?: { name: string; email: string } | null;
 }): Promise<{ gmailMessageId: string; gmailThreadId: string }> {
 	let bodyText = options.bodyText;
 	let bodyHtml = options.bodyHtml ?? null;
@@ -203,7 +210,7 @@ export async function sendGmailThreadReply(options: {
 		attachments: options.attachments,
 	});
 
-	const from = supportFromAddress();
+	const from = options.from?.email ? options.from : supportFromAddress();
 	const headerLines = [
 		`From: ${from.name} <${from.email}>`,
 		`To: ${to}`,

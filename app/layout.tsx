@@ -8,6 +8,7 @@ import { ShopifyEmbeddedSession } from "@/app/shopify-embedded-session";
 import { TicketAlertsProvider } from "@/app/ticket-queue/shell/ticket-alerts";
 import { auth } from "@/lib/auth";
 import { colorThemeForUser } from "@/lib/color-theme-store";
+import { isSignedOut } from "@/lib/workspace";
 
 const inter = Inter({
 	subsets: ["latin"],
@@ -31,6 +32,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
+	const signedOut = await isSignedOut();
 	const session = await auth();
 	const colorTheme = session?.user?.id
 		? await colorThemeForUser(session.user.id)
@@ -58,7 +60,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 				) : null}
 			</head>
 			<body className="min-h-full flex flex-col bg-background text-foreground">
-				<ShopifyEmbeddedSession />
+				<ShopifyEmbeddedSession
+					needsShopSession={!signedOut && !session?.hasAccess}
+				/>
 				<ThemeProvider>
 					<TicketAlertsProvider>{children}</TicketAlertsProvider>
 				</ThemeProvider>

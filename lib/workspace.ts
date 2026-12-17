@@ -8,6 +8,7 @@ import {
 	readSignedWorkspace,
 	shopCookieName,
 	signWorkspace,
+	signedOutCookieName,
 	workspaceCookieName,
 	type SignedWorkspace,
 } from "@/lib/shop-session";
@@ -174,7 +175,7 @@ export async function issueWorkspaceCookie(input: {
 	name: string | null;
 	role: "admin" | "agent";
 	shop?: string | null;
-}): Promise<void> {
+}): Promise<string> {
 	const token = signWorkspace({
 		workspaceId: input.workspaceId,
 		userId: input.userId,
@@ -185,15 +186,54 @@ export async function issueWorkspaceCookie(input: {
 		exp: Math.floor(Date.now() / 1000) + 60 * 60 * 12,
 	});
 	const jar = await cookies();
-	const options = {
+	const options = workspaceCookieOptions();
+	jar.set(workspaceCookieName(), token, options);
+	if (input.shop) jar.set(shopCookieName(), token, options);
+	return token;
+}
+
+/** Sent from the Shopify admin iframe, so production cookies cannot stay SameSite=Lax. */
+function workspaceCookieOptions() {
+	const embedded = process.env.NODE_ENV === "production";
+	return {
 		httpOnly: true,
-		sameSite: "lax" as const,
-		secure: process.env.NODE_ENV === "production",
+		sameSite: embedded ? ("none" as const) : ("lax" as const),
+		secure: embedded,
 		path: "/",
 		maxAge: 60 * 60 * 12,
 	};
-	jar.set(workspaceCookieName(), token, options);
-	if (input.shop) jar.set(shopCookieName(), token, options);
+}
+
+/** Logout must stick. Shopify's session token would otherwise sign the browser back in. */
+export async function markSignedOut(): Promise<void> {
+	const jar = await cookies();
+	const options = workspaceCookieOptions();
+	jar.set(signedOutCookieName(), "1", options);
+	const expired = { ...options, maxAge: 0 };
+	for (const name of [workspaceCookieName(), shopCookieName()]) {
+		jar.set(name, "", expired);
+		if (process.env.NODE_ENV === "production") {
+			jar.set(name, "", { ...expired, partitioned: true });
+		}
+	}
+}
+
+export async function clearSignedOut(): Promise<void> {
+	const jar = await cookies();
+	const expired = { ...workspaceCookieOptions(), maxAge: 0 };
+	jar.set(signedOutCookieName(), "", expired);
+	if (process.env.NODE_ENV === "production") {
+		jar.set(signedOutCookieName(), "", { ...expired, partitioned: true });
+	}
+}
+
+export async function isSignedOut(): Promise<boolean> {
+	try {
+		const jar = await cookies();
+		return jar.get(signedOutCookieName())?.value === "1";
+	} catch {
+		return false;
+	}
 }
 
 export async function workspaceBySlug(slug: string): Promise<WorkspaceBrand | null> {

@@ -4,6 +4,7 @@ import { EmbeddedEntry } from "@/app/home/embedded-entry";
 import { HomeView } from "@/app/home/home-view";
 import { auth } from "@/lib/auth";
 import { isShopDomain } from "@/lib/shopify/install";
+import { isSignedOut } from "@/lib/workspace";
 
 export const metadata: Metadata = {
 	title: "Puffin",
@@ -26,6 +27,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 	const host = one(params.host);
 	const embedded = one(params.embedded);
 	const inShopify = Boolean(host) || embedded === "1" || isShopDomain(shop);
+	const signedOut = await isSignedOut();
 	const session = await auth();
 
 	if (session?.hasAccess) {
@@ -36,6 +38,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 		redirect(query ? `/main?${query}` : "/main/");
 	}
 
-	if (inShopify) return <EmbeddedEntry />;
+	if (inShopify && !signedOut) return <EmbeddedEntry />;
 	return <HomeView />;
 }

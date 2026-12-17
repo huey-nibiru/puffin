@@ -12,6 +12,7 @@ export type SignedWorkspace = {
 
 const WORKSPACE_COOKIE = "puffin_workspace";
 const SHOP_COOKIE = "puffin_shop";
+const SIGNED_OUT_COOKIE = "puffin_signed_out";
 
 function secret(): string {
 	const value = process.env.AUTH_SECRET?.trim();
@@ -54,6 +55,16 @@ export function workspaceCookieName(): string {
 
 export function shopCookieName(): string {
 	return SHOP_COOKIE;
+}
+
+export function signedOutCookieName(): string {
+	return SIGNED_OUT_COOKIE;
+}
+
+export function hasSignedOutCookie(cookieHeader: string | null): boolean {
+	if (!cookieHeader) return false;
+	const name = `${SIGNED_OUT_COOKIE}=`;
+	return cookieHeader.split(";").some((part) => part.trim().startsWith(name));
 }
 
 export function readWorkspaceTokenFromCookieHeader(

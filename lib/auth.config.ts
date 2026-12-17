@@ -1,6 +1,7 @@
 import Google from "next-auth/providers/google";
 import type { NextAuthConfig } from "next-auth";
 import {
+	hasSignedOutCookie,
 	readSignedWorkspace,
 	readWorkspaceTokenFromCookieHeader,
 } from "@/lib/shop-session";
@@ -38,6 +39,7 @@ export const authConfig = {
 				pathname.startsWith("/api/tickets") ||
 				pathname.startsWith("/api/shopify");
 			if (isPublic) return true;
+			if (hasSignedOutCookie(request.headers.get("cookie"))) return false;
 			if (auth?.user) return true;
 			const token = readWorkspaceTokenFromCookieHeader(
 				request.headers.get("cookie"),

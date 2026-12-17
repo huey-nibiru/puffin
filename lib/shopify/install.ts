@@ -1,7 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { unscopedQuery } from "@/db";
 import { auth } from "@/lib/auth";
-import { genericPlaybook, issueWorkspaceCookie } from "@/lib/workspace";
+import {
+	clearSignedOut,
+	genericPlaybook,
+	issueWorkspaceCookie,
+} from "@/lib/workspace";
 import { tokenRequest } from "./client";
 
 export const SHOPIFY_SCOPES = [
@@ -122,6 +126,7 @@ export function embeddedAppUrl(shop: string): string {
 export async function connectShopFromIdToken(idToken: string): Promise<{
 	slug: string;
 	shop: string;
+	sessionToken: string;
 }> {
 	const claims = verifyShopifyIdToken(idToken);
 	const shop = new URL(claims.dest).hostname;
@@ -152,7 +157,7 @@ export async function connectShopFromIdToken(idToken: string): Promise<{
 		name: staff?.name || profile.name,
 		role: staff?.accountOwner === false ? "agent" : "admin",
 	});
-	await issueWorkspaceCookie({
+	const sessionToken = await issueWorkspaceCookie({
 		workspaceId: workspace.id,
 		userId: person.id,
 		email: person.email,
@@ -160,7 +165,7 @@ export async function connectShopFromIdToken(idToken: string): Promise<{
 		role: person.role,
 		shop,
 	});
-	return { slug: workspace.slug, shop };
+	return { slug: workspace.slug, shop, sessionToken };
 }
 
 export async function connectShopFromCode(options: {
@@ -185,6 +190,7 @@ export async function connectShopFromCode(options: {
 		attachWorkspaceId: await shopLessWorkspaceId(),
 	});
 	if (profile.email) {
+		await clearSignedOut();
 		const person = await ensureMember({
 			workspaceId: workspace.id,
 			email: profile.email,
@@ -353,12 +359,13 @@ async function upsertShopWorkspace(input: {
 			slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook,
 			shopify_shop_domain, shopify_access_token, shopify_refresh_token, shopify_scope, shopify_token_expires_at
 		) VALUES (
-			$1, $2, $2, $3, $1, $2, $4, $5, $6, $7, $8, $9
+			$1, $2, $2, $3, $1, $4, $5, $6, $7, $8, $9, $10
 		) RETURNING id, slug`,
 		[
 			slug,
 			input.name,
 			fromEmail,
+			input.name,
 			genericPlaybook(input.name, input.name),
 			input.shop,
 			input.accessToken,

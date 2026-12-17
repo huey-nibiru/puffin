@@ -286,6 +286,33 @@ export const memberships = pgTable(
 	],
 );
 
+/** One-time code emailed to an admin before this account is deleted. */
+export const accountDeletionCodes = pgTable(
+	"account_deletion_codes",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: uuid("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		codeHash: text("code_hash").notNull(),
+		attempts: integer("attempts").notNull().default(0),
+		expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("account_deletion_codes_workspace_user_idx").on(
+			table.workspaceId,
+			table.userId,
+			table.createdAt,
+		),
+	],
+);
+
 /* -------------------------------------------------------------------------- */
 /*  SLACK  (one install per support workspace)                                */
 /* -------------------------------------------------------------------------- */

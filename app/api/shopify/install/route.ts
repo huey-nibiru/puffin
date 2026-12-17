@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { installUrl, isShopDomain } from "@/lib/shopify/install";
+import { clearSignedOut } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
 	const url = new URL(request.url);
 	const shop = url.searchParams.get("shop")?.trim().toLowerCase() ?? "";
+	await clearSignedOut();
 	if (!isShopDomain(shop)) {
 		return NextResponse.json(
 			{ error: "Pass ?shop=your-store.myshopify.com" },

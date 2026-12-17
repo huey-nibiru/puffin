@@ -3,13 +3,21 @@ import Credentials from "next-auth/providers/credentials";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { unscopedQuery } from "@/db";
-import { shopCookieName, workspaceCookieName } from "./shop-session";
+import {
+	readSignedWorkspace,
+	shopCookieName,
+	workspaceCookieName,
+} from "./shop-session";
 import { authConfig } from "./auth.config";
 import { verifyPassword } from "./password";
 import { createTtlCache } from "./ttl-cache";
 import {
 	bindRequestWorkspace,
+	clearSignedOut,
+	isSignedOut,
 	issueWorkspaceCookie,
+	markSignedOut,
+	membershipsForUser,
 	signedWorkspaceFromCookies,
 } from "./workspace";
 
@@ -88,6 +96,7 @@ const nextAuth = NextAuth({
 			const rows = await loadMemberships(email);
 			const row = rows[0];
 			if (!row) return "/login?error=no-access";
+			await clearSignedOut();
 
 			await unscopedQuery(
 				`UPDATE users
@@ -157,9 +166,7 @@ const nextAuth = NextAuth({
 	},
 	events: {
 		async signOut() {
-			const jar = await cookies();
-			jar.delete(workspaceCookieName());
-			jar.delete(shopCookieName());
+			await markSignedOut();
 		},
 	},
 });
@@ -184,10 +191,69 @@ const readAuth = cache(nextAuth.auth);
 export const handlers = nextAuth.handlers;
 export const signIn = nextAuth.signIn;
 export const signOut = nextAuth.signOut;
+function missingWorkspace(error: unknown): boolean {
+	return error instanceof Error && error.message === "Workspace not found";
+}
+
+/** The signed-in desk was deleted. Open another one, or drop access. */
+async function sessionAfterMissingWorkspace<T extends {
+	user?: { id?: string; email?: string | null; name?: string | null };
+	expires?: string;
+}>(session: T) {
+	const userId = session.user?.id;
+	if (session.user?.email) forgetMemberships(session.user.email);
+	const live = userId ? await membershipsForUser(userId) : [];
+	let deskId: string | null = null;
+	try {
+		const jar = await cookies();
+		const shop = readSignedWorkspace(jar.get(shopCookieName())?.value);
+		const desk = readSignedWorkspace(jar.get(workspaceCookieName())?.value);
+		if (shop && !live.some((item) => item.workspaceId === shop.workspaceId)) {
+			jar.delete(shopCookieName());
+		}
+		if (desk && live.some((item) => item.workspaceId === desk.workspaceId)) {
+			deskId = desk.workspaceId;
+		} else if (desk) {
+			jar.delete(workspaceCookieName());
+		}
+	} catch {
+		// Rendering can refuse cookie writes. The next desk is chosen from the database.
+	}
+	const next = live.find((item) => item.workspaceId === deskId) ?? live[0] ?? null;
+	if (!next || !userId) {
+		return {
+			...session,
+			role: null,
+			hasAccess: false,
+			activeWorkspaceId: null,
+		};
+	}
+	await bindRequestWorkspace(next.workspaceId, userId);
+	await issueWorkspaceCookie({
+		workspaceId: next.workspaceId,
+		userId,
+		email: session.user?.email ?? "",
+		name: session.user?.name ?? null,
+		role: next.role,
+	}).catch(() => {});
+	return {
+		...session,
+		role: next.role,
+		hasAccess: true,
+		activeWorkspaceId: next.workspaceId,
+	};
+}
+
 export const auth = cache(async () => {
+	if (await isSignedOut()) return null;
 	const session = await readAuth();
 	if (session?.hasAccess && session.activeWorkspaceId && session.user?.id) {
-		await bindRequestWorkspace(session.activeWorkspaceId, session.user.id);
+		try {
+			await bindRequestWorkspace(session.activeWorkspaceId, session.user.id);
+		} catch (error) {
+			if (!missingWorkspace(error)) throw error;
+			return sessionAfterMissingWorkspace(session);
+		}
 		await issueWorkspaceCookie({
 			workspaceId: session.activeWorkspaceId,
 			userId: session.user.id,
@@ -201,7 +267,13 @@ export const auth = cache(async () => {
 	}
 	const shop = await signedWorkspaceFromCookies();
 	if (!shop) return session;
-	await bindRequestWorkspace(shop.workspaceId, shop.userId);
+	try {
+		await bindRequestWorkspace(shop.workspaceId, shop.userId);
+	} catch (error) {
+		if (!missingWorkspace(error)) throw error;
+		if (session?.user?.id) return sessionAfterMissingWorkspace(session);
+		return session ?? null;
+	}
 	return {
 		user: {
 			id: shop.userId,

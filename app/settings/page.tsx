@@ -1,14 +1,25 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, desc, eq, gt, lt } from "drizzle-orm";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
-import { memberships } from "@/db/schema";
-import { currentBrand } from "@/lib/workspace";
+import { accountDeletionCodes, memberships } from "@/db/schema";
+import { DELETION_MAX_ATTEMPTS } from "@/lib/account-deletion";
+import { bindRequestWorkspace, currentBrand, membershipsForUser } from "@/lib/workspace";
+import { DeleteAccountForm } from "./delete-account-form";
 
 export default async function GettingStartedPage() {
 	const session = await auth();
+	const membershipList = session?.user?.id
+		? await membershipsForUser(session.user.id)
+		: [];
+	const account =
+		membershipList.find((item) => item.workspaceId === session?.activeWorkspaceId) ??
+		null;
+	if (account && session?.user?.id) {
+		await bindRequestWorkspace(account.workspaceId, session.user.id);
+	}
 	const brand = currentBrand();
-	const isAdmin = session?.role === "admin";
+	const isAdmin = account?.role === "admin";
 
 	const [members] = brand
 		? await db
@@ -57,6 +68,23 @@ export default async function GettingStartedPage() {
 		},
 	];
 	const ready = steps.filter((step) => step.done).length;
+	const adminEmail = session?.user?.email ?? "";
+	const [pendingCode] =
+		isAdmin && session?.user?.id && account
+			? await db
+					.select({ id: accountDeletionCodes.id })
+					.from(accountDeletionCodes)
+					.where(
+						and(
+							eq(accountDeletionCodes.workspaceId, account.workspaceId),
+							eq(accountDeletionCodes.userId, session.user.id),
+							gt(accountDeletionCodes.expiresAt, new Date()),
+							lt(accountDeletionCodes.attempts, DELETION_MAX_ATTEMPTS),
+						),
+					)
+					.orderBy(desc(accountDeletionCodes.createdAt))
+					.limit(1)
+			: [];
 
 	return (
 		<div>
@@ -96,6 +124,13 @@ export default async function GettingStartedPage() {
 					</li>
 				))}
 			</ol>
+			{isAdmin && account && adminEmail ? (
+				<DeleteAccountForm
+					accountName={account.name}
+					email={adminEmail}
+					codePending={Boolean(pendingCode)}
+				/>
+			) : null}
 		</div>
 	);
 }
