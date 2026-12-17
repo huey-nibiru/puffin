@@ -346,6 +346,17 @@ export const emails = pgTable(
 		fromEmail: varchar("from_email", { length: 320 }).notNull(),
 		fromName: varchar("from_name", { length: 255 }),
 		toEmail: varchar("to_email", { length: 320 }),
+		// Full To/Cc/Bcc from the message headers. Null until a sync has
+		// read them (older rows). An empty array means the header was absent.
+		toRecipients: jsonb("to_recipients").$type<
+			{ email: string; name: string | null }[]
+		>(),
+		ccRecipients: jsonb("cc_recipients").$type<
+			{ email: string; name: string | null }[]
+		>(),
+		bccRecipients: jsonb("bcc_recipients").$type<
+			{ email: string; name: string | null }[]
+		>(),
 		subject: text("subject"),
 
 		bodyText: text("body_text"),
@@ -686,6 +697,17 @@ export const replies = pgTable(
 
 		fromEmail: varchar("from_email", { length: 320 }).notNull(),
 		toEmail: varchar("to_email", { length: 320 }).notNull(),
+		// Full recipient lists. toEmail stays the primary To for older queries.
+		// Null until captured; an empty array means that header was absent.
+		toRecipients: jsonb("to_recipients").$type<
+			{ email: string; name: string | null }[]
+		>(),
+		ccRecipients: jsonb("cc_recipients").$type<
+			{ email: string; name: string | null }[]
+		>(),
+		bccRecipients: jsonb("bcc_recipients").$type<
+			{ email: string; name: string | null }[]
+		>(),
 		subject: text("subject"),
 		bodyText: text("body_text"),
 		bodyHtml: text("body_html"),

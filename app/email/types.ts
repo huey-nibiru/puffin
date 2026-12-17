@@ -137,7 +137,9 @@ export type ThreadMessage = {
 	fromSupport: boolean;
 	fromName: string | null;
 	fromEmail: string;
-	toEmail: string | null;
+	to: { email: string; name: string | null }[];
+	cc: { email: string; name: string | null }[];
+	bcc: { email: string; name: string | null }[];
 	subject: string | null;
 	sentAt: string;
 	text: string;

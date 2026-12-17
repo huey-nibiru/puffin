@@ -1,7 +1,10 @@
+import { SUPPORT_FROM_EMAIL } from "@/lib/mail/recipients";
 import { getGmailClient } from "./client";
 
+export { SUPPORT_FROM_EMAIL };
 export const SUPPORT_FROM_NAME = "Nooly Syrup";
-export const SUPPORT_FROM_EMAIL = "hello@drinknooly.com";
+
+export type OutboundAddress = string | { email: string; name?: string | null };
 
 export function isSupportFromEmail(fromEmail: string | null | undefined): boolean {
 	if (!fromEmail) return false;
@@ -82,7 +85,8 @@ function isInvalidThreadError(error: unknown): boolean {
 export async function sendGmailMessage(options: {
 	toEmail: string;
 	toName?: string | null;
-	ccEmail?: string | string[] | null;
+	ccEmail?: OutboundAddress | OutboundAddress[] | null;
+	bccEmail?: OutboundAddress | OutboundAddress[] | null;
 	subject: string;
 	bodyText: string;
 	bodyHtml?: string | null;
@@ -93,6 +97,7 @@ export async function sendGmailMessage(options: {
 		toEmail: options.toEmail,
 		toName: options.toName,
 		ccEmail: options.ccEmail,
+		bccEmail: options.bccEmail,
 		subject: options.subject,
 		bodyText: options.bodyText,
 		bodyHtml: options.bodyHtml,
@@ -104,7 +109,8 @@ export async function sendGmailThreadReply(options: {
 	inReplyToGmailMessageId: string | null;
 	toEmail: string;
 	toName?: string | null;
-	ccEmail?: string | string[] | null;
+	ccEmail?: OutboundAddress | OutboundAddress[] | null;
+	bccEmail?: OutboundAddress | OutboundAddress[] | null;
 	subject: string | null;
 	bodyText: string;
 	bodyHtml?: string | null;
@@ -158,12 +164,16 @@ export async function sendGmailThreadReply(options: {
 	const headerLines = [
 		`From: ${SUPPORT_FROM_NAME} <${SUPPORT_FROM_EMAIL}>`,
 		`To: ${to}`,
+	];
+	const cc = formatAddressHeader(options.ccEmail);
+	const bcc = formatAddressHeader(options.bccEmail);
+	if (cc) headerLines.push(`Cc: ${cc}`);
+	if (bcc) headerLines.push(`Bcc: ${bcc}`);
+	headerLines.push(
 		`Subject: ${encodeHeader(subject)}`,
 		`MIME-Version: 1.0`,
 		`Content-Type: ${mime.contentType}`,
-	];
-	const cc = formatCcHeader(options.ccEmail);
-	if (cc) headerLines.splice(2, 0, `Cc: ${cc}`);
+	);
 	if (inReplyTo) headerLines.push(`In-Reply-To: ${inReplyTo}`);
 	if (references) headerLines.push(`References: ${references}`);
 
@@ -198,13 +208,21 @@ export async function sendGmailThreadReply(options: {
 	};
 }
 
-function formatCcHeader(
-	value: string | string[] | null | undefined,
+function formatAddressHeader(
+	value: OutboundAddress | OutboundAddress[] | null | undefined,
 ): string | null {
-	const emails = (Array.isArray(value) ? value : [value])
-		.map((email) => email?.trim() ?? "")
+	const items = (Array.isArray(value) ? value : value ? [value] : [])
+		.map((item) => {
+			if (typeof item === "string") {
+				const email = item.trim();
+				return email ? formatMailbox(email) : "";
+			}
+			const email = item.email?.trim() ?? "";
+			if (!email) return "";
+			return formatMailbox(email, item.name);
+		})
 		.filter(Boolean);
-	return emails.length > 0 ? emails.join(", ") : null;
+	return items.length > 0 ? items.join(", ") : null;
 }
 
 function wrapBase64(value: string): string {

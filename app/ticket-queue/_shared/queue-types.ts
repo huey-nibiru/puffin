@@ -235,6 +235,11 @@ export type TicketThreadMessage = {
 	body: string;
 	html?: string | null;
 	sentAt: string;
+	fromEmail: string | null;
+	fromName: string | null;
+	to: { email: string; name: string | null }[];
+	cc: { email: string; name: string | null }[];
+	bcc: { email: string; name: string | null }[];
 	attachments?: TicketThreadAttachment[];
 };
 

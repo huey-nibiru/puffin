@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatReceivedAt } from "@/app/ticket-queue/_shared/format";
 import { MessageBody } from "./message-body";
+import { RecipientLines } from "./recipient-lines";
 import type { ThreadMessage } from "./types";
 
 function formatBytes(bytes: number | null): string | null {
@@ -48,9 +49,7 @@ function MessageCard({ message, showSubject }: { message: ThreadMessage; showSub
 						{formatReceivedAt(message.sentAt)}
 					</time>
 				</header>
-				{message.toEmail && (
-					<p className="truncate text-[12px] text-zinc-500">To: {message.toEmail}</p>
-				)}
+				<RecipientLines to={message.to} cc={message.cc} bcc={message.bcc} />
 				{showSubject && message.subject && (
 					<p className="truncate text-[13px] text-foreground">Subject: {message.subject}</p>
 				)}

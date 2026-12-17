@@ -11,6 +11,7 @@ import {
 	isSyntheticGmailThreadId,
 	sendGmailThreadReply,
 } from "@/lib/gmail/send-reply";
+import { isSupportMailbox, type MailboxAddress } from "@/lib/mail/recipients";
 import { uploadObject } from "@/lib/s3/client";
 import { findTicketForGmailThread } from "@/lib/gmail/attach-to-ticket";
 import { canReplyToAssignedTicket } from "../_shared/can-edit-ticket";
@@ -39,6 +40,10 @@ export async function sendTicketReply(
 	const ticketId = String(formData.get("ticketId") ?? "");
 	const requestedToEmail = String(formData.get("toEmail") ?? "").trim();
 	const requestedToName = String(formData.get("toName") ?? "").trim();
+	const ccList = readMailboxList(formData.get("cc"), "Cc");
+	if (!ccList.ok) return ccList;
+	const bccList = readMailboxList(formData.get("bcc"), "Bcc");
+	if (!bccList.ok) return bccList;
 	const text = String(formData.get("bodyText") ?? "").trim();
 	const html = sanitizeReplyHtml(String(formData.get("bodyHtml") ?? ""));
 	const close = formData.get("close") === "1";
@@ -109,6 +114,8 @@ export async function sendTicketReply(
 		requestedToName && requestedToName.toLowerCase() !== toEmail
 			? requestedToName
 			: ticket.customerName;
+	const cc = withoutAddresses(ccList.people, [toEmail]);
+	const bcc = withoutAddresses(bccList.people, [toEmail, ...cc.map((person) => person.email)]);
 
 	const [originatingEmail] = await db
 		.select({
@@ -162,6 +169,9 @@ export async function sendTicketReply(
 						bodyText,
 						bodyHtml,
 						toEmail,
+						toRecipients: [{ email: toEmail, name: toName }],
+						ccRecipients: cc,
+						bccRecipients: bcc,
 						subject: replySubject,
 						updatedAt: now,
 					})
@@ -177,6 +187,9 @@ export async function sendTicketReply(
 						status: "draft",
 						fromEmail: SUPPORT_FROM_EMAIL,
 						toEmail,
+						toRecipients: [{ email: toEmail, name: toName }],
+						ccRecipients: cc,
+						bccRecipients: bcc,
 						subject: replySubject,
 						bodyText,
 						bodyHtml,
@@ -191,6 +204,8 @@ export async function sendTicketReply(
 			inReplyToGmailMessageId,
 			toEmail,
 			toName,
+			ccEmail: cc,
+			bccEmail: bcc,
 			subject: replySubject,
 			bodyText,
 			bodyHtml,
@@ -287,6 +302,10 @@ export async function sendThreadReply(
 	const threadId = String(formData.get("threadId") ?? "").trim();
 	const requestedToEmail = String(formData.get("toEmail") ?? "").trim();
 	const requestedToName = String(formData.get("toName") ?? "").trim();
+	const ccList = readMailboxList(formData.get("cc"), "Cc");
+	if (!ccList.ok) return ccList;
+	const bccList = readMailboxList(formData.get("bcc"), "Bcc");
+	if (!bccList.ok) return bccList;
 	const text = String(formData.get("bodyText") ?? "").trim();
 	const html = sanitizeReplyHtml(String(formData.get("bodyHtml") ?? ""));
 	const close = formData.get("close") === "1";
@@ -345,6 +364,11 @@ export async function sendThreadReply(
 		requestedToName && requestedToName.toLowerCase() !== toEmail
 			? requestedToName
 			: (ticket?.customerName ?? null);
+	const cc = withoutAddresses(ccList.people, [toEmail]);
+	const bcc = withoutAddresses(bccList.people, [
+		toEmail,
+		...cc.map((person) => person.email),
+	]);
 
 	const [latestEmail] = await db
 		.select({
@@ -378,6 +402,9 @@ export async function sendThreadReply(
 			status: "draft",
 			fromEmail: SUPPORT_FROM_EMAIL,
 			toEmail,
+			toRecipients: [{ email: toEmail, name: toName }],
+			ccRecipients: cc,
+			bccRecipients: bcc,
 			subject: latestEmail?.subject ?? null,
 			bodyText,
 			bodyHtml,
@@ -391,6 +418,8 @@ export async function sendThreadReply(
 			inReplyToGmailMessageId: latestEmail?.gmailMessageId ?? null,
 			toEmail,
 			toName,
+			ccEmail: cc,
+			bccEmail: bcc,
 			subject: latestEmail?.subject ?? null,
 			bodyText,
 			bodyHtml,
@@ -462,6 +491,60 @@ export async function sendThreadReply(
 	revalidatePath("/main");
 	revalidatePath("/email");
 	return { ok: true };
+}
+
+function readMailboxList(
+	value: FormDataEntryValue | null,
+	label: string,
+): { ok: true; people: MailboxAddress[] } | { ok: false; error: string } {
+	const text = String(value ?? "").trim();
+	if (!text) return { ok: true, people: [] };
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return { ok: false, error: `Enter a valid ${label} email.` };
+	}
+	if (!Array.isArray(parsed)) {
+		return { ok: false, error: `Enter a valid ${label} email.` };
+	}
+	const people: MailboxAddress[] = [];
+	const seen = new Set<string>();
+	for (const item of parsed) {
+		const emailRaw =
+			typeof item === "string"
+				? item
+				: item && typeof item === "object" && "email" in item
+					? String((item as { email?: unknown }).email ?? "")
+					: "";
+		const nameRaw =
+			item && typeof item === "object" && "name" in item
+				? String((item as { name?: unknown }).name ?? "")
+				: "";
+		const email = normalizeEmail(emailRaw);
+		if (!email) {
+			if (emailRaw.trim()) {
+				return { ok: false, error: `${emailRaw.trim()} is not a valid ${label} email.` };
+			}
+			continue;
+		}
+		if (seen.has(email) || isSupportMailbox(email)) continue;
+		seen.add(email);
+		const name = nameRaw.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+		people.push({
+			email,
+			name: name && name.toLowerCase() !== email ? name.slice(0, 200) : null,
+		});
+	}
+	if (people.length > 50) {
+		return { ok: false, error: `Too many ${label} recipients.` };
+	}
+	return { ok: true, people };
+}
+
+function withoutAddresses(people: MailboxAddress[], skip: string[]): MailboxAddress[] {
+	const hidden = new Set(skip.map((email) => email.trim().toLowerCase()).filter(Boolean));
+	return people.filter((person) => !hidden.has(person.email));
 }
 
 function normalizeEmail(value: string): string | null {

@@ -1450,6 +1450,11 @@ const EMAIL_COLUMNS = {
 	id: true,
 	gmailMessageId: true,
 	fromEmail: true,
+	fromName: true,
+	toEmail: true,
+	toRecipients: true,
+	ccRecipients: true,
+	bccRecipients: true,
 	bodyText: true,
 	receivedAt: true,
 } as const;
@@ -1476,6 +1481,10 @@ const REPLY_COLUMNS = {
 	status: true,
 	gmailMessageId: true,
 	fromEmail: true,
+	toEmail: true,
+	toRecipients: true,
+	ccRecipients: true,
+	bccRecipients: true,
 	bodyText: true,
 	sentAt: true,
 	createdAt: true,
@@ -1674,7 +1683,7 @@ const loadTicketThreadData = cache(async (ticketId: string) => {
 		meta.status !== "trash"
 	) {
 		const sync = await syncGmailThread(meta.gmailThreadId, { force: true });
-		if (sync.ingested > 0) {
+		if (sync.ingested > 0 || sync.recipientsUpdated > 0) {
 			invalidateTicketReadCache(ticketId);
 		}
 	}
@@ -1973,11 +1982,27 @@ export const getTicketDetail = cache(async (
 	});
 });
 
+type StoredMailbox = { email: string; name: string | null };
+
+function mailboxList(
+	stored: StoredMailbox[] | null | undefined,
+	fallback?: string | null,
+): StoredMailbox[] {
+	if (stored) return stored;
+	const email = fallback?.trim().toLowerCase();
+	return email ? [{ email, name: null }] : [];
+}
+
 function toThreadMessages(
 	inboundEmails: {
 		id: string;
 		gmailMessageId?: string | null;
 		fromEmail?: string | null;
+		fromName?: string | null;
+		toEmail?: string | null;
+		toRecipients?: StoredMailbox[] | null;
+		ccRecipients?: StoredMailbox[] | null;
+		bccRecipients?: StoredMailbox[] | null;
 		bodyText: string | null;
 		hasHtml?: boolean | null;
 		receivedAt: Date;
@@ -1994,6 +2019,10 @@ function toThreadMessages(
 		status: string;
 		gmailMessageId?: string | null;
 		fromEmail?: string | null;
+		toEmail?: string | null;
+		toRecipients?: StoredMailbox[] | null;
+		ccRecipients?: StoredMailbox[] | null;
+		bccRecipients?: StoredMailbox[] | null;
 		bodyText: string | null;
 		hasHtml?: boolean | null;
 		sentAt: Date | null;
@@ -2048,6 +2077,11 @@ function toThreadMessages(
 			role: isSupportFromEmail(email.fromEmail) ? "support" : "customer",
 			body,
 			sentAt: email.receivedAt.toISOString(),
+			fromEmail: email.fromEmail ?? null,
+			fromName: email.fromName ?? null,
+			to: mailboxList(email.toRecipients, email.toEmail),
+			cc: mailboxList(email.ccRecipients),
+			bcc: mailboxList(email.bccRecipients),
 			attachments: fileAttachments,
 		});
 	}
@@ -2084,6 +2118,11 @@ function toThreadMessages(
 			role: "support",
 			body,
 			sentAt: sentAt.toISOString(),
+			fromEmail: reply.fromEmail ?? null,
+			fromName: null,
+			to: mailboxList(reply.toRecipients, reply.toEmail),
+			cc: mailboxList(reply.ccRecipients),
+			bcc: mailboxList(reply.bccRecipients),
 			attachments: fileAttachments,
 		});
 	}
@@ -2124,6 +2163,11 @@ function toThreadMessages(
 			role: isSupportFromEmail(source.fromEmail) ? "customer" : "support",
 			body: previous,
 			sentAt: new Date(source.sentAt.getTime() - 1000).toISOString(),
+			fromEmail: null,
+			fromName: null,
+			to: [],
+			cc: [],
+			bcc: [],
 		});
 	}
 
@@ -2135,6 +2179,11 @@ function toThreadMessages(
 			role: "customer",
 			body: fallbackBody,
 			sentAt: openedAt.toISOString(),
+			fromEmail: null,
+			fromName: null,
+			to: [],
+			cc: [],
+			bcc: [],
 		});
 	}
 

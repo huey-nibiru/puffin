@@ -1,5 +1,12 @@
 import type { gmail_v1 } from "googleapis";
+import {
+	parseAddressList,
+	parseFromHeader,
+	type MailboxAddress,
+} from "@/lib/mail/addresses";
 import { omitPreviousMessageTimestamp, stripQuotedHtml } from "./strip-quoted";
+
+export type { MailboxAddress };
 
 export type ParsedInboundEmail = {
 	gmailMessageId: string;
@@ -7,6 +14,9 @@ export type ParsedInboundEmail = {
 	fromEmail: string;
 	fromName: string | null;
 	toEmail: string | null;
+	toRecipients: MailboxAddress[];
+	ccRecipients: MailboxAddress[];
+	bccRecipients: MailboxAddress[];
 	subject: string | null;
 	bodyText: string | null;
 	bodyHtml: string | null;
@@ -23,19 +33,23 @@ function getHeader(
 	return value ?? undefined;
 }
 
-export function parseFromHeader(from: string): {
-	email: string;
-	name: string | null;
-} {
-	const angleMatch = from.match(/^(?:"?([^"]*)"?\s)?<?([^>]+@[^>]+)>?$/);
-	if (angleMatch) {
-		const name = angleMatch[1]?.trim() || null;
-		const email = angleMatch[2].trim().toLowerCase();
-		return { email, name };
-	}
-
-	return { email: from.trim().toLowerCase(), name: null };
+export function recipientsFromHeaders(
+	headers: gmail_v1.Schema$MessagePartHeader[] | null | undefined,
+): { to: MailboxAddress[]; cc: MailboxAddress[]; bcc: MailboxAddress[] } {
+	return {
+		to: parseAddressList(getHeader(headers ?? undefined, "To")),
+		cc: parseAddressList(getHeader(headers ?? undefined, "Cc")),
+		bcc: parseAddressList(getHeader(headers ?? undefined, "Bcc")),
+	};
 }
+
+export function recipientsFromGmailMessage(message: {
+	payload?: { headers?: gmail_v1.Schema$MessagePartHeader[] | null } | null;
+}): { to: MailboxAddress[]; cc: MailboxAddress[]; bcc: MailboxAddress[] } {
+	return recipientsFromHeaders(message.payload?.headers);
+}
+
+export { parseFromHeader };
 
 function decodeBase64Url(data: string): string {
 	const normalized = data.replace(/-/g, "+").replace(/_/g, "/");
@@ -102,10 +116,7 @@ export function parseGmailMessage(
 	}
 
 	const { email, name } = parseFromHeader(fromHeader);
-	const toHeader = getHeader(headers, "To");
-	const toEmail = toHeader
-		? parseFromHeader(toHeader.split(",")[0] ?? toHeader).email
-		: null;
+	const recipients = recipientsFromHeaders(headers);
 	const { text, html } = extractBodies(message.payload);
 
 	return {
@@ -113,7 +124,10 @@ export function parseGmailMessage(
 		gmailThreadId: message.threadId,
 		fromEmail: email,
 		fromName: name,
-		toEmail,
+		toEmail: recipients.to[0]?.email ?? null,
+		toRecipients: recipients.to,
+		ccRecipients: recipients.cc,
+		bccRecipients: recipients.bcc,
 		subject: getHeader(headers, "Subject") ?? null,
 		bodyText: text == null ? null : omitPreviousMessageTimestamp(text),
 		bodyHtml: html == null ? null : stripQuotedHtml(html),

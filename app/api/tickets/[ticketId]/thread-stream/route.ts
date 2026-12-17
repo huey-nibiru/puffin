@@ -121,7 +121,7 @@ export async function GET(
 						force: firstPoll,
 					});
 					firstPoll = false;
-					if (sync.ingested > 0) {
+					if (sync.ingested > 0 || sync.recipientsUpdated > 0) {
 						snapshot = await getTicketThreadSnapshot(
 							current.id,
 							current.gmailThreadId,
@@ -129,9 +129,13 @@ export async function GET(
 						if (snapshot.key !== lastKey) {
 							notifyThread(snapshot);
 						} else {
-							// Attach-only updates may keep the same snapshot key;
-							// still drop the warm read so the next paint is fresh.
+							// Attach-only updates and recipient backfill keep the
+							// same message count. Drop the warm read, and nudge
+							// the client when recipients arrived without a new message.
 							invalidateTicketReadCache(ticketId);
+							if (sync.recipientsUpdated > 0) {
+								send("thread", { ...snapshot, key: `${snapshot.key}:r` });
+							}
 						}
 					} else if (snapshot.key === lastKey) {
 						send("ping", { t: Date.now() });

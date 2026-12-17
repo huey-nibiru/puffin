@@ -26,6 +26,7 @@ import { CopyTicketLinkButton } from "../detail/copy-ticket-link-button";
 import { GmailThreadLink } from "../_shared/gmail-thread-link";
 import { TicketAssignment } from "../detail/ticket-assignment";
 import { TicketMobileProvider } from "../shell/ticket-mobile";
+import { replyAllCc } from "@/lib/mail/recipients";
 import { TicketReplyComposer } from "../detail/ticket-reply-composer";
 import { TicketLiveRefresh } from "./ticket-live-refresh";
 import { TicketStatusMenu } from "../detail/ticket-status-menu";
@@ -259,6 +260,7 @@ async function OpenThreadPane({
 						canClose={canEditContents}
 						customerName={recipientName}
 						customerEmail={recipient}
+						defaultCc={replyAllCc(recipient, thread.messages)}
 						replyDraft={ticket?.replyDraft ?? null}
 					/>
 				</ResizableReplyPane>

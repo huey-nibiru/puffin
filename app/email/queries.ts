@@ -8,6 +8,7 @@ import {
 	isShopifyContactMailer,
 } from "@/lib/triage/contact-form";
 import { htmlToPlainText } from "@/lib/triage/email-body";
+import { syncGmailThread } from "@/lib/gmail/sync-thread";
 import { isSupportFromEmail, SUPPORT_FROM_EMAIL } from "@/lib/gmail/send-reply";
 import { getObjectUrl } from "@/lib/s3/client";
 import { createTtlCache } from "@/lib/ttl-cache";
@@ -584,9 +585,26 @@ async function signAttachments(
 	);
 }
 
+type StoredMailbox = { email: string; name: string | null };
+
+function mailboxList(
+	stored: StoredMailbox[] | null | undefined,
+	fallback?: string | null,
+): StoredMailbox[] {
+	if (stored) return stored;
+	const email = fallback?.trim().toLowerCase();
+	return email ? [{ email, name: null }] : [];
+}
+
 export async function loadThread(threadId: string): Promise<EmailThread | null> {
 	await requireAgent();
 	if (!threadId) return null;
+
+	// Pull new mail and fill To/Cc/Bcc on messages ingested before those
+	// headers were stored. A failure still shows the thread we already have.
+	await syncGmailThread(threadId).catch((error) => {
+		console.error("[email] thread sync failed:", error);
+	});
 
 	const loaded = await readOnly(async (tx) => {
 		const inbound = await tx.query.emails.findMany({
@@ -598,6 +616,9 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 				fromEmail: true,
 				fromName: true,
 				toEmail: true,
+				toRecipients: true,
+				ccRecipients: true,
+				bccRecipients: true,
 				subject: true,
 				bodyText: true,
 				bodyHtml: true,
@@ -625,6 +646,9 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 				id: replies.id,
 				fromEmail: replies.fromEmail,
 				toEmail: replies.toEmail,
+				toRecipients: replies.toRecipients,
+				ccRecipients: replies.ccRecipients,
+				bccRecipients: replies.bccRecipients,
 				subject: replies.subject,
 				bodyText: replies.bodyText,
 				bodyHtml: replies.bodyHtml,
@@ -668,7 +692,9 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 					fromSupport: isSupportFromEmail(email.fromEmail),
 					fromName: email.fromName,
 					fromEmail: email.fromEmail,
-					toEmail: email.toEmail,
+					to: mailboxList(email.toRecipients, email.toEmail),
+					cc: mailboxList(email.ccRecipients),
+					bcc: mailboxList(email.bccRecipients),
 					subject: email.subject,
 					sentAt: email.receivedAt.toISOString(),
 					text: bodies.text,
@@ -689,7 +715,9 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 			fromSupport: isSupportFromEmail(reply.fromEmail),
 			fromName: null,
 			fromEmail: reply.fromEmail,
-			toEmail: reply.toEmail,
+			to: mailboxList(reply.toRecipients, reply.toEmail),
+			cc: mailboxList(reply.ccRecipients),
+			bcc: mailboxList(reply.bccRecipients),
 			subject: reply.subject,
 			sentAt: (reply.sentAt ?? reply.createdAt).toISOString(),
 			text: bodies.text,

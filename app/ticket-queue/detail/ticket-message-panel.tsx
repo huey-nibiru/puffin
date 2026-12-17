@@ -15,6 +15,8 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessageBody as IsolatedEmailBody } from "@/app/email/message-body";
+import { RecipientLines } from "@/app/email/recipient-lines";
+import { replyAllCc } from "@/lib/mail/recipients";
 import { sanitizeEmailHtml } from "@/app/email/sanitize-html";
 import { formatAssigneeName, formatInitials, formatReceivedAt } from "../_shared/format";
 import { ChevronLeftIcon } from "../_shared/icons";
@@ -433,6 +435,7 @@ export function TicketMessagePanel({
 								ticketId={ticketId}
 								customerName={customerName}
 								customerEmail={customerEmail}
+								defaultCc={replyAllCc(customerEmail, messages)}
 								replyDraft={replyDraft}
 								mode={pane === "remarks" ? "remark" : "reply"}
 							/>
@@ -549,6 +552,7 @@ const ThreadMessage = memo(function ThreadMessage({
 						</p>
 						<ReceivedAt value={message.sentAt} />
 					</div>
+					<RecipientLines to={message.to} cc={message.cc} bcc={message.bcc} />
 					<Suspense fallback={<MessageContent message={message} />}>
 						<RichMessageContent message={message} threadRich={threadRich} />
 					</Suspense>

@@ -26,6 +26,7 @@ import {
 	Zap,
 } from "lucide-react";
 import { loadActiveMemos } from "@/app/memos/actions";
+import { isSupportMailbox, type MailboxAddress } from "@/lib/mail/recipients";
 import { MEMO_KIND_LABELS, type ActiveMemoOption } from "@/lib/memos/types";
 import { addTicketRemark } from "../actions/add-ticket-remark";
 import { draftReplyFromMemo } from "../actions/draft-reply-from-memo";
@@ -44,6 +45,8 @@ type TicketReplyComposerProps = {
 	canClose?: boolean;
 	customerName: string | null;
 	customerEmail: string;
+	/** Reply-all Cc. The customer stays in To. */
+	defaultCc?: MailboxAddress[];
 	replyDraft: string | null;
 	mode?: ComposerMode;
 };
@@ -135,6 +138,74 @@ const EMOJIS = ["👍", "🙏", "😊", "❤️", "✅", "🎉", "😅", "📦"]
 const iconBtnClass =
 	"inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800";
 
+function AddressField({
+	label,
+	people,
+	exclude,
+	onChange,
+}: {
+	label: string;
+	people: MailboxAddress[];
+	exclude: string[];
+	onChange: (next: MailboxAddress[]) => void;
+}) {
+	const [draft, setDraft] = useState("");
+	const blocked = new Set(
+		exclude.map((email) => email.trim().toLowerCase()).filter(Boolean),
+	);
+
+	function add(raw: string) {
+		const email = raw.trim().replace(/,$/, "").toLowerCase();
+		if (!email.includes("@") || email.includes(" ")) return false;
+		if (isSupportMailbox(email) || blocked.has(email) || people.some((person) => person.email === email)) {
+			setDraft("");
+			return true;
+		}
+		onChange([...people, { email, name: null }]);
+		setDraft("");
+		return true;
+	}
+
+	return (
+		<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+			<span className="w-8 shrink-0 text-[13px] text-zinc-400">{label}</span>
+			{people.map((person) => (
+				<span
+					key={person.email}
+					className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-0.5 text-[13px] text-zinc-700">
+					<span className="truncate">
+						{person.name ? `${person.name} (${person.email})` : person.email}
+					</span>
+					<button
+						type="button"
+						aria-label={`Remove ${label} ${person.email}`}
+						onClick={() => onChange(people.filter((item) => item.email !== person.email))}
+						className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700">
+						<X className="h-3 w-3" strokeWidth={2} />
+					</button>
+				</span>
+			))}
+			<input
+				value={draft}
+				onChange={(event) => setDraft(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key === "Enter" || event.key === "," || event.key === "Tab") {
+						if (!draft.trim()) return;
+						event.preventDefault();
+						add(draft);
+					}
+				}}
+				onBlur={() => {
+					if (draft.trim()) add(draft);
+				}}
+				placeholder={people.length === 0 ? "Add email…" : ""}
+				aria-label={label}
+				className="min-w-[8rem] flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
+			/>
+		</div>
+	);
+}
+
 export function TicketReplyComposer({
 	ticketId,
 	threadId,
@@ -142,6 +213,7 @@ export function TicketReplyComposer({
 	canClose = true,
 	customerName,
 	customerEmail,
+	defaultCc = [],
 	replyDraft,
 	mode = "reply",
 }: TicketReplyComposerProps) {
@@ -168,6 +240,11 @@ export function TicketReplyComposer({
 		},
 	);
 	const [recipientDraft, setRecipientDraft] = useState("");
+	const [cc, setCc] = useState<MailboxAddress[]>(defaultCc);
+	const [bcc, setBcc] = useState<MailboxAddress[]>([]);
+	const defaultCcKey = defaultCc
+		.map((person) => `${person.email}\t${person.name ?? ""}`)
+		.join("\n");
 	const [macroQuery, setMacroQuery] = useState("");
 	const [macrosOpen, setMacrosOpen] = useState(false);
 	const [activeMemos, setActiveMemos] = useState<ActiveMemoOption[]>([]);
@@ -198,6 +275,7 @@ export function TicketReplyComposer({
 			name: customerName ?? customerEmail,
 			email: customerEmail,
 		});
+		setRecipientDraft("");
 		setMacroQuery("");
 		setMacrosOpen(false);
 		setMemosOpen(false);
@@ -209,7 +287,20 @@ export function TicketReplyComposer({
 			}
 			return [];
 		});
-	}, [ticketId, replyDraft, customerName, customerEmail]);
+	}, [ticketId, threadId, replyDraft, customerName, customerEmail]);
+
+	const audienceKey = `${ticketId ?? ""}\n${threadId ?? ""}\n${customerEmail}\n${defaultCcKey}`;
+	const [audienceScope, setAudienceScope] = useState(audienceKey);
+	if (audienceScope !== audienceKey) {
+		setAudienceScope(audienceKey);
+		setRecipient({
+			name: customerName ?? customerEmail,
+			email: customerEmail,
+		});
+		setCc(defaultCc);
+		setBcc([]);
+		setRecipientDraft("");
+	}
 
 	useEffect(() => {
 		const next = mode === "remark" ? remarkBodyRef.current : replyBodyRef.current;
@@ -485,6 +576,8 @@ export function TicketReplyComposer({
 		if (threadId) form.set("threadId", threadId);
 		form.set("toEmail", recipient.email);
 		form.set("toName", recipient.name);
+		form.set("cc", JSON.stringify(cc));
+		form.set("bcc", JSON.stringify(bcc));
 		form.set("bodyText", body);
 		form.set("bodyHtml", editorRef.current?.innerHTML ?? "");
 		form.set("close", closeAfter ? "1" : "0");
@@ -577,7 +670,7 @@ export function TicketReplyComposer({
 			{error && <p className="mb-2 px-0.5 text-[13px] text-red-600">{error}</p>}
 
 			<div className="flex min-h-0 flex-1 flex-col rounded-xl border border-zinc-200 bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-				<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-zinc-200 px-3.5 py-2">
+				<div className="flex shrink-0 flex-wrap items-start gap-2 rounded-t-xl border-b border-zinc-200 px-3.5 py-2">
 					{isRemark ? (
 						<p className="text-[13px] text-zinc-500">
 							Internal remark · not sent to the customer
@@ -626,38 +719,52 @@ export function TicketReplyComposer({
 								)}
 							</div>
 
-							<div className="flex min-w-0 items-center gap-2">
-								<span className="shrink-0 text-[13px] text-zinc-400">To</span>
-								{recipient ? (
-									<span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-0.5 text-[13px] text-zinc-700">
-										<span className="truncate">
-											{recipient.name === recipient.email
-												? recipient.email
-												: `${recipient.name} (${recipient.email})`}
+							<div className="flex min-w-0 flex-1 flex-col gap-1.5">
+								<div className="flex min-w-0 flex-wrap items-center gap-1.5">
+									<span className="w-8 shrink-0 text-[13px] text-zinc-400">To</span>
+									{recipient ? (
+										<span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-0.5 text-[13px] text-zinc-700">
+											<span className="truncate">
+												{recipient.name === recipient.email
+													? recipient.email
+													: `${recipient.name} (${recipient.email})`}
+											</span>
+											<button
+												type="button"
+												aria-label="Remove recipient"
+												onClick={() => setRecipient(null)}
+												className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700">
+												<X className="h-3 w-3" strokeWidth={2} />
+											</button>
 										</span>
-										<button
-											type="button"
-											aria-label="Remove recipient"
-											onClick={() => setRecipient(null)}
-											className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700">
-											<X className="h-3 w-3" strokeWidth={2} />
-										</button>
-									</span>
-								) : (
-									<input
-										value={recipientDraft}
-										onChange={(event) => setRecipientDraft(event.target.value)}
-										onKeyDown={(event) => {
-											if (event.key === "Enter") {
-												event.preventDefault();
-												addRecipient();
-											}
-										}}
-										onBlur={addRecipient}
-										placeholder="Add email…"
-										className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400 sm:min-w-[180px] sm:flex-none"
-									/>
-								)}
+									) : (
+										<input
+											value={recipientDraft}
+											onChange={(event) => setRecipientDraft(event.target.value)}
+											onKeyDown={(event) => {
+												if (event.key === "Enter") {
+													event.preventDefault();
+													addRecipient();
+												}
+											}}
+											onBlur={addRecipient}
+											placeholder="Add email…"
+											className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
+										/>
+									)}
+								</div>
+								<AddressField
+									label="Cc"
+									people={cc}
+									exclude={[recipient?.email ?? "", ...bcc.map((person) => person.email)]}
+									onChange={setCc}
+								/>
+								<AddressField
+									label="Bcc"
+									people={bcc}
+									exclude={[recipient?.email ?? "", ...cc.map((person) => person.email)]}
+									onChange={setBcc}
+								/>
 							</div>
 						</>
 					)}
