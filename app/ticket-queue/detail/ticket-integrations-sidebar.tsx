@@ -2,9 +2,14 @@
 
 import type { ComponentType } from "react";
 import { cn } from "../_shared/cn";
-import { ChevronLeftIcon, CustomerIcon, ShopifyLogoIcon } from "../_shared/icons";
+import { ChevronLeftIcon, ContextIcon, CustomerIcon, ShopifyLogoIcon } from "../_shared/icons";
 
-export type TicketDetailApp = "customer" | "shopify-orders" | "recharge" | "slack";
+export type TicketDetailApp =
+	| "customer"
+	| "context"
+	| "shopify-orders"
+	| "recharge"
+	| "slack";
 
 type TicketIntegrationsSidebarProps = {
 	activeApp: TicketDetailApp;
@@ -21,6 +26,7 @@ const APPS: {
 	imageSrc?: string;
 }[] = [
 	{ id: "customer", label: "Customer overview", icon: CustomerIcon },
+	{ id: "context", label: "Customer context", icon: ContextIcon },
 	{ id: "shopify-orders", label: "Shopify orders", icon: ShopifyLogoIcon },
 	{
 		id: "recharge",

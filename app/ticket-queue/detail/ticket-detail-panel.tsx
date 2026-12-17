@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { formatWaitingSince } from "../_shared/format";
 import { CloseIcon, ExternalLinkIcon } from "../_shared/icons";
 import { useTicketMobile } from "../shell/ticket-mobile";
@@ -13,6 +12,7 @@ import { RefundReplacementCard } from "../action-cards/refund-replacement-card";
 import { OrderStatusCard } from "../action-cards/order-status-card";
 import { TheirOrderCard } from "../action-cards/their-order-card";
 import { LinkTicketRecords } from "./link-ticket-records";
+import { CustomerContextPanel } from "./customer-context-panel";
 import { TicketDetailActions } from "./ticket-detail-actions";
 import { DetailPanelShell } from "./detail-panel-shell";
 import { TicketSlackPanel } from "./ticket-slack-panel";
@@ -101,36 +101,6 @@ export function TicketDetailPanel({
 								profileEmail={ticket.customerProfile.email}
 							/>
 
-							{ticket.briefingNotes.length > 0 && (
-								<div className="rounded-xl border border-zinc-200 bg-surface px-4 py-3">
-									<div className="flex items-center justify-between gap-2">
-										<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-											What's going on
-										</p>
-										<Link
-											href="/briefing"
-											className="text-[12px] font-medium text-zinc-500 underline-offset-2 hover:underline">
-											Edit
-										</Link>
-									</div>
-									<ul className="mt-2 flex flex-col gap-2">
-										{ticket.briefingNotes.map((note) => (
-											<li key={note.id}>
-												<p className="text-[13px] leading-snug text-foreground">
-													{note.customerMessage}
-												</p>
-												<p className="mt-0.5 text-[12px] leading-snug text-zinc-500">
-													{note.summary}
-													{note.matchedLineItems.length > 0
-														? ` · ${note.matchedLineItems.join(", ")}`
-														: ""}
-													{` · through ${note.reviewBy}`}
-												</p>
-											</li>
-										))}
-									</ul>
-								</div>
-							)}
 							<DetectedReasonCardClient
 								ticketId={ticket.id}
 								actionId={ticket.actionId}
@@ -197,6 +167,25 @@ export function TicketDetailPanel({
 							canEdit={canEdit}
 						/>
 					)}
+				</>
+			) : activeApp === "context" ? (
+				<>
+					<div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3 lg:hidden">
+						<button
+							type="button"
+							onClick={closeDetails}
+							aria-label="Close ticket details"
+							className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:bg-surface/70">
+							<CloseIcon className="h-4 w-4" />
+						</button>
+						<span className="text-sm font-medium text-foreground">
+							Customer context
+						</span>
+					</div>
+					<CustomerContextPanel
+						customerName={ticket.customerName ?? ticket.customerProfile.name}
+						customerEmail={ticket.customerEmail}
+					/>
 				</>
 			) : activeApp === "slack" ? (
 				<>

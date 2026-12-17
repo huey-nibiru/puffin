@@ -32,13 +32,33 @@ export type MailListLocation = {
 	search: string;
 	saved: TicketViewQuery | null;
 	filter: TicketViewFilter | null;
-	/** Mine, Unassigned, or All. Omitted means every assignee. */
+	/** Mine, Unassigned, or All. Omitted on Open means unassigned; elsewhere, everyone. */
 	assignee?: MailAssignee;
 };
 
 export function parseMailAssignee(value: string | undefined): MailAssignee {
-	if (value === "me" || value === "unassigned") return value;
-	return "any";
+	return explicitMailAssignee(value) ?? "any";
+}
+
+/** A `who` value the user chose. Missing and unknown values are not a choice. */
+export function explicitMailAssignee(value: string | undefined): MailAssignee | null {
+	if (value === "me" || value === "unassigned" || value === "any") return value;
+	return null;
+}
+
+/**
+ * Open inbox starts on Unassigned. Search, a saved view, and a ticket link
+ * stay on All so those results are not narrowed to unassigned mail.
+ */
+export function defaultOpenInboxAssignee(input: {
+	queueView: QueueView;
+	search: string;
+	hasSavedView: boolean;
+	hasTicket: boolean;
+}): MailAssignee {
+	if (input.queueView !== "open") return "any";
+	if (input.search.trim() || input.hasSavedView || input.hasTicket) return "any";
+	return "unassigned";
 }
 
 const PAGE_MAX = 500;
@@ -187,8 +207,13 @@ export function mailListHref(
 	if (filter?.order && filter.order !== "any") search.set("forder", filter.order);
 	if (next.page > 1) search.set("page", String(next.page));
 	if (next.thread) search.set("thread", next.thread);
-	if (location.assignee === "me" || location.assignee === "unassigned") {
-		search.set("who", location.assignee);
+	const assignee = location.assignee ?? "any";
+	const openDefaultsToUnassigned =
+		location.queueView === "open" && !location.search && !location.saved;
+	if (assignee === "me" || assignee === "unassigned") {
+		search.set("who", assignee);
+	} else if (assignee === "any" && openDefaultsToUnassigned) {
+		search.set("who", "any");
 	}
 	const qs = search.toString();
 	return qs ? `/main?${qs}` : "/main";

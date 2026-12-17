@@ -2,8 +2,13 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { attachments, emails, tickets, type Ticket } from "@/db/schema";
 import { incrementOpenClaimed } from "@/lib/agent-kpis";
+import { recordCustomerContextEmail } from "@/lib/customer-context/record";
+import {
+	SHOPIFY_CONTACT_FROM,
+	customerIdentityForEmail,
+} from "@/lib/triage/contact-form";
 import { markGmailMessageRead } from "./mark-read";
-import { isSyntheticGmailThreadId } from "./send-reply";
+import { isSupportFromEmail, isSyntheticGmailThreadId } from "./send-reply";
 
 /**
  * Finds the ticket that already owns this Gmail thread, if any.
@@ -109,5 +114,24 @@ export async function attachInboundEmailToExistingTicket(
 	}
 
 	await markGmailMessageRead(email.gmailMessageId, email.gmailThreadId);
+
+	const identity = customerIdentityForEmail(email);
+	const customerEmail =
+		isSupportFromEmail(identity.email) || identity.email === SHOPIFY_CONTACT_FROM
+			? ticket.customerEmail
+			: identity.email;
+	try {
+		await recordCustomerContextEmail({
+			emailId: email.id,
+			customerEmail,
+			emailType: ticket.category,
+			typeKind: "category",
+			followUp: true,
+			receivedAt: email.receivedAt,
+		});
+	} catch (error) {
+		console.error("[customer-context] failed to record attached email:", error);
+	}
+
 	return ticket;
 }

@@ -9,7 +9,6 @@ export async function createProposedAction(options: {
 	ticketId: string;
 	type: ActionType;
 	replyDraft: string | null;
-	briefingId?: string | null;
 	aiReasoning: string;
 	aiConfidence: number;
 	customerEmail: string;
@@ -69,10 +68,6 @@ export async function createProposedAction(options: {
 		)
 		.limit(1);
 
-	const briefingFields = options.briefingId
-		? { briefingId: options.briefingId, originalBodyText: draft }
-		: {};
-
 	if (existingReply) {
 		await db
 			.update(replies)
@@ -80,7 +75,6 @@ export async function createProposedAction(options: {
 				bodyText: draft,
 				toEmail: options.customerEmail,
 				updatedAt: now,
-				...briefingFields,
 			})
 			.where(eq(replies.id, existingReply.id));
 		return;
@@ -95,6 +89,5 @@ export async function createProposedAction(options: {
 		subject: options.subject,
 		bodyText: draft,
 		draftedBy: "system",
-		...briefingFields,
 	});
 }

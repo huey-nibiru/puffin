@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CloseIcon } from "../_shared/icons";
 import { DetailPanelShell } from "./detail-panel-shell";
+import { CustomerContextPanel } from "./customer-context-panel";
 import type { TicketDetailApp } from "./ticket-integrations-sidebar";
 import { ShopifyOrdersPanel, type ShopifyOrderListItem } from "../action-cards/shopify-orders-panel";
 import { useTicketMobile } from "../shell/ticket-mobile";
@@ -51,6 +52,25 @@ export function EmailDetailPanel({ customer }: EmailDetailPanelProps) {
 						</div>
 					</div>
 				</div>
+			) : activeApp === "context" ? (
+				<>
+					<div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3 lg:hidden">
+						<button
+							type="button"
+							onClick={closeDetails}
+							aria-label="Close customer details"
+							className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:bg-surface/70">
+							<CloseIcon className="h-4 w-4" />
+						</button>
+						<span className="text-sm font-medium text-foreground">
+							Customer context
+						</span>
+					</div>
+					<CustomerContextPanel
+						customerName={customer.name}
+						customerEmail={customer.email ?? ""}
+					/>
+				</>
 			) : (
 				<>
 					<div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3 lg:hidden">

@@ -238,6 +238,36 @@ export type TicketThreadMessage = {
 	attachments?: TicketThreadAttachment[];
 };
 
+export type CustomerContextCount = {
+	type: string;
+	label: string;
+	count: number;
+};
+
+export type CustomerContextShopifyFacts = {
+	orderCount: number;
+	lifetimeSpend: number;
+	currencyCode: string | null;
+	rfmGroup: string | null;
+	subscriberStatus: string | null;
+};
+
+/** Email counts and the stored portrait for one customer address. */
+export type CustomerContextView = {
+	emailCount: number;
+	countsByType: CustomerContextCount[];
+	followUpCount: number;
+	kind: string | null;
+	summary: string | null;
+	/** Shopify buying habits set next to email history. One sentence to a short paragraph. */
+	comparison: string | null;
+	habits: string[];
+	shopify: CustomerContextShopifyFacts | null;
+	/** True once a portrait run has stored a Shopify snapshot, including a miss. */
+	shopifyChecked: boolean;
+	stale: boolean;
+};
+
 export type TicketDetail = {
 	id: string;
 	ticketNumber: string;
@@ -269,8 +299,6 @@ export type TicketDetail = {
 		} | null;
 	};
 	replyDraft: string | null;
-	/** Active ops-memo items that apply to this ticket's category and order. */
-	briefingNotes: TicketBriefingNote[];
 	selectedActionType: ActionType | null;
 	actionId: string | null;
 	/** Dollar amount. Set when the pending action is `issue_refund`. */
@@ -305,14 +333,6 @@ export type TicketDetail = {
 	orderResolutions: TicketOrderResolution[];
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */
 	slaLabel: string | null;
-};
-
-export type TicketBriefingNote = {
-	id: string;
-	summary: string;
-	customerMessage: string;
-	reviewBy: string;
-	matchedLineItems: string[];
 };
 
 export type TicketOrderResolution = {

@@ -25,7 +25,10 @@ import {
 	X,
 	Zap,
 } from "lucide-react";
+import { loadActiveMemos } from "@/app/memos/actions";
+import { MEMO_KIND_LABELS, type ActiveMemoOption } from "@/lib/memos/types";
 import { addTicketRemark } from "../actions/add-ticket-remark";
+import { draftReplyFromMemo } from "../actions/draft-reply-from-memo";
 import { sendThreadReply, sendTicketReply } from "../actions/send-ticket-reply";
 import { cn } from "../_shared/cn";
 import { stayOnCurrentQueue } from "./ticket-status-menu";
@@ -155,6 +158,7 @@ export function TicketReplyComposer({
 	const [files, setFiles] = useState<ComposerFile[]>([]);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
+	const [isDrafting, startDraft] = useTransition();
 	const [channelOpen, setChannelOpen] = useState(false);
 	const [channel, setChannel] = useState<(typeof CHANNELS)[number]>("Email");
 	const [recipient, setRecipient] = useState<{ name: string; email: string } | null>(
@@ -166,6 +170,8 @@ export function TicketReplyComposer({
 	const [recipientDraft, setRecipientDraft] = useState("");
 	const [macroQuery, setMacroQuery] = useState("");
 	const [macrosOpen, setMacrosOpen] = useState(false);
+	const [activeMemos, setActiveMemos] = useState<ActiveMemoOption[]>([]);
+	const [memosOpen, setMemosOpen] = useState(false);
 	const [slashIndex, setSlashIndex] = useState(0);
 	const [slashDismissed, setSlashDismissed] = useState(false);
 	const [activePopover, setActivePopover] = useState<
@@ -194,6 +200,7 @@ export function TicketReplyComposer({
 		});
 		setMacroQuery("");
 		setMacrosOpen(false);
+		setMemosOpen(false);
 		setActivePopover(null);
 		setSlashDismissed(false);
 		setFiles((current) => {
@@ -212,9 +219,25 @@ export function TicketReplyComposer({
 		setDraft(next);
 		setError(null);
 		setMacrosOpen(false);
+		setMemosOpen(false);
 		setActivePopover(null);
 		setSlashDismissed(false);
 	}, [mode]);
+
+	useEffect(() => {
+		if (mode === "remark") return;
+		let cancelled = false;
+		loadActiveMemos()
+			.then((memos) => {
+				if (!cancelled) setActiveMemos(memos);
+			})
+			.catch(() => {
+				if (!cancelled) setActiveMemos([]);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [mode, ticketId]);
 
 	useEffect(() => {
 		return () => {
@@ -335,6 +358,42 @@ export function TicketReplyComposer({
 		setMacroQuery("");
 		setSlashDismissed(true);
 		syncFromEditor();
+	}
+
+	function replaceDraft(body: string) {
+		const editor = editorRef.current;
+		if (editor) {
+			editor.innerText = body;
+			editor.focus();
+			placeCaretAtEnd(editor);
+			const selection = window.getSelection();
+			savedRange.current =
+				selection && selection.rangeCount > 0
+					? selection.getRangeAt(0).cloneRange()
+					: null;
+		}
+		replyBodyRef.current = body;
+		setDraft(body);
+		setMemosOpen(false);
+		setMacrosOpen(false);
+		setSlashDismissed(true);
+	}
+
+	function chooseMemo(memoId: string) {
+		setMemosOpen(false);
+		setError(null);
+		startDraft(async () => {
+			const result = await draftReplyFromMemo({
+				memoId,
+				ticketId,
+				threadId,
+			});
+			if (!result.ok) {
+				setError(result.error);
+				return;
+			}
+			replaceDraft(result.body);
+		});
 	}
 
 	function applySlashCommand(body: string) {
@@ -620,13 +679,56 @@ export function TicketReplyComposer({
 								setMacroQuery(event.target.value);
 								setMacrosOpen(true);
 							}}
-							onFocus={() => setMacrosOpen(true)}
+							onFocus={() => {
+								setMemosOpen(false);
+								setMacrosOpen(true);
+							}}
 							onBlur={() => {
 								window.setTimeout(() => setMacrosOpen(false), 150);
 							}}
 							placeholder="Search macros by name, tags or body..."
-							className="w-full bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
+							className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
 						/>
+						<div className="relative shrink-0">
+							<button
+								type="button"
+								disabled={isDrafting}
+								aria-expanded={memosOpen}
+								aria-haspopup="listbox"
+								onClick={() => {
+									setMacrosOpen(false);
+									setMemosOpen((open) => !open);
+								}}
+								className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[13px] font-medium text-zinc-600 hover:bg-zinc-100 disabled:cursor-default disabled:opacity-60">
+								{isDrafting ? "Writing draft…" : "Memos"}
+								<ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+							</button>
+							{memosOpen && (
+								<div className="absolute right-0 bottom-full z-30 mb-1 max-h-56 w-72 overflow-y-auto rounded-lg border border-zinc-200 bg-surface shadow-lg">
+									{activeMemos.length === 0 ? (
+										<p className="px-3 py-3 text-[13px] text-zinc-400">
+											No active memos
+										</p>
+									) : (
+										activeMemos.map((memo) => (
+											<button
+												key={memo.id}
+												type="button"
+												onMouseDown={(event) => event.preventDefault()}
+												onClick={() => chooseMemo(memo.id)}
+												className="flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2.5 text-left hover:bg-zinc-50">
+												<span className="text-[13px] font-medium text-zinc-800">
+													{memo.title}
+												</span>
+												<span className="text-[12px] text-zinc-400">
+													{MEMO_KIND_LABELS[memo.kind]}
+												</span>
+											</button>
+										))
+									)}
+								</div>
+							)}
+						</div>
 					</div>
 					{macrosOpen && (
 						<div className="absolute inset-x-0 top-full z-20 max-h-56 overflow-y-auto border-b border-zinc-200 bg-surface shadow-lg">

@@ -1,6 +1,7 @@
 import { OpenMailView, threadIdForTicket } from "@/app/ticket-queue/open-mail/open-mail-view";
 import {
-	parseMailAssignee,
+	defaultOpenInboxAssignee,
+	explicitMailAssignee,
 	parseOpenMailSearchParams,
 	type MailListLocation,
 } from "@/app/ticket-queue/open-mail/open-mail-params";
@@ -53,12 +54,20 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		const threadId = await threadIdForTicket(ticketId);
 		if (threadId) mailParams = { ...mailParams, thread: threadId };
 	}
+	const queueView = view === "order-updates" ? "open" : view;
 	const location: MailListLocation = {
-		queueView: view === "order-updates" ? "open" : view,
+		queueView,
 		search,
 		saved: savedView?.query ?? null,
 		filter: savedView?.filter ?? null,
-		assignee: parseMailAssignee(one(params.who)),
+		assignee:
+			explicitMailAssignee(one(params.who)) ??
+			defaultOpenInboxAssignee({
+				queueView,
+				search,
+				hasSavedView: Boolean(savedView),
+				hasTicket: Boolean(ticketId),
+			}),
 	};
 
 	const mailActive =

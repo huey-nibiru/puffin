@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { emails } from "@/db/schema";
+import { refreshCustomerContextPortraits } from "@/lib/customer-context/refresh";
 import { classifyEmail } from "./classify-email";
 
 /**
@@ -17,6 +18,7 @@ export async function runTriage(): Promise<{
 	processed: number;
 	failed: number;
 	reclaimed: number;
+	portraits: { refreshed: number; failed: number };
 }> {
 	const reclaimed = await reclaimStuckProcessing();
 
@@ -49,7 +51,9 @@ export async function runTriage(): Promise<{
 		}
 	}
 
-	return { processed, failed, reclaimed };
+	const portraits = await refreshCustomerContextPortraits();
+
+	return { processed, failed, reclaimed, portraits };
 }
 
 async function reclaimStuckProcessing(): Promise<number> {

@@ -11,7 +11,7 @@ import type { ShopifyOrderListItem } from "@/app/ticket-queue/action-cards/shopi
 import { TicketDetailPanel } from "@/app/ticket-queue/detail/ticket-detail-panel";
 import type { CustomerPanel, EmailThread } from "./types";
 
-export function ThreadSideDetails({
+export async function ThreadSideDetails({
 	thread,
 	customer,
 }: {

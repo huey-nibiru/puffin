@@ -221,6 +221,26 @@ export function CustomerIcon({ className }: IconProps) {
 	);
 }
 
+export function ContextIcon({ className }: IconProps) {
+	return (
+		<svg viewBox="0 0 16 16" fill="none" className={className}>
+			<circle cx="5.75" cy="5.25" r="2" stroke="currentColor" strokeWidth="1.4" />
+			<path
+				d="M2.25 12.25c.3-1.7 1.6-2.7 3.5-2.7s3.2 1 3.5 2.7"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M11.25 4.75h2.75M11.25 7.25h2.75M11.25 9.75h1.75"
+				stroke="currentColor"
+				strokeWidth="1.4"
+				strokeLinecap="round"
+			/>
+		</svg>
+	);
+}
+
 export function ShopifyLogoIcon({ className }: IconProps) {
 	return (
 		<svg viewBox="0 0 16 18" fill="none" className={className} aria-hidden>

@@ -12,8 +12,10 @@ import {
 	CircleHelp,
 	Inbox,
 	LogOut,
+	Plug,
 	Search,
 	Settings,
+	StickyNote,
 	Trash2,
 	TriangleAlert,
 } from "lucide-react";
@@ -109,6 +111,7 @@ export function HelpdeskShell({
 		views: true,
 		team: true,
 		reasons: true,
+		tools: true,
 	});
 	const accountRef = useRef<HTMLDivElement>(null);
 	const userMenuRef = useRef<HTMLDivElement>(null);
@@ -430,15 +433,34 @@ export function HelpdeskShell({
 										/>
 									))}
 								</Folder>
-								{user.role === "Admin" ? (
-									<div className="pt-3">
+								<Folder
+									label="Tools"
+									open={groups.tools}
+									collapsed={collapsed}
+									onToggle={() => setGroups((g) => ({ ...g, tools: !g.tools }))}>
+									<NavLink
+										href="/memos"
+										icon={
+											collapsed ? undefined : (
+												<StickyNote className="h-4 w-4 shrink-0" />
+											)
+										}
+										label={collapsed ? "M" : "Memos"}
+										active={active === "memos"}
+									/>
+									{user.role === "Admin" ? (
 										<NavLink
 											href="/integrations"
+											icon={
+												collapsed ? undefined : (
+													<Plug className="h-4 w-4 shrink-0" />
+												)
+											}
 											label={collapsed ? "I" : "Integrations"}
 											active={active === "integrations"}
 										/>
-									</div>
-								) : null}
+									) : null}
+								</Folder>
 					</nav>
 					<div className="border-t border-neutral-200 p-3 dark:border-neutral-800">
 						<div

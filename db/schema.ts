@@ -13,7 +13,6 @@ import {
 	index,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
-import type { BriefingItem } from "@/lib/briefing/types";
 
 /* -------------------------------------------------------------------------- */
 /*  ENUMS                                                                      */
@@ -113,6 +112,12 @@ export const replyStatusEnum = pgEnum("reply_status", [
 
 // Who/what performed an audited event.
 export const actorTypeEnum = pgEnum("actor_type", ["user", "agent", "system"]);
+
+export const memoKindEnum = pgEnum("memo_kind", [
+	"product",
+	"operation",
+	"logistics",
+]);
 
 /* -------------------------------------------------------------------------- */
 /*  USERS  (admins + approved support agents)                                 */
@@ -568,23 +573,85 @@ export const actions = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/*  OPS_BRIEFINGS  (append-only versions of the "what's going on" memo.       */
-/*  Drafts read the latest row. Agents edit by writing the next version.)    */
+/*  MEMOS  (agent-written context for a product, operation, or logistics.     */
+/*  Active memos can be chosen in the reply box to draft a customer email.)  */
 /* -------------------------------------------------------------------------- */
 
-export const opsBriefings = pgTable(
-	"ops_briefings",
+export const memos = pgTable(
+	"memos",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
-		items: jsonb("items").$type<BriefingItem[]>().notNull(),
+		title: varchar("title", { length: 160 }).notNull(),
+		kind: memoKindEnum("kind").notNull(),
+		context: text("context").notNull(),
+		active: boolean("active").notNull().default(true),
 		createdBy: uuid("created_by").references(() => users.id, {
 			onDelete: "set null",
 		}),
 		createdAt: timestamp("created_at", { withTimezone: true })
 			.notNull()
 			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
 	},
-	(table) => [index("ops_briefings_created_at_idx").on(table.createdAt)],
+	(table) => [
+		index("memos_active_idx").on(table.active),
+		index("memos_updated_at_idx").on(table.updatedAt),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  CUSTOMER CONTEXT  (per-address email counts and a stored portrait.        */
+/*  One row per inbound email so the same message is never counted twice.)    */
+/* -------------------------------------------------------------------------- */
+
+export const customerContexts = pgTable(
+	"customer_contexts",
+	{
+		email: varchar("email", { length: 320 }).primaryKey(),
+		emailCount: integer("email_count").notNull().default(0),
+		countsByType: jsonb("counts_by_type")
+			.$type<Record<string, number>>()
+			.notNull()
+			.default({}),
+		kind: text("kind"),
+		summary: text("summary"),
+		comparison: text("comparison"),
+		habits: jsonb("habits").$type<string[]>().notNull().default([]),
+		shopifySnapshot: jsonb("shopify_snapshot").$type<Record<string, unknown> | null>(),
+		portraitUpdatedAt: timestamp("portrait_updated_at", { withTimezone: true }),
+		stale: boolean("stale").notNull().default(true),
+		firstEmailAt: timestamp("first_email_at", { withTimezone: true }),
+		lastEmailAt: timestamp("last_email_at", { withTimezone: true }),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("customer_contexts_stale_idx")
+			.on(table.updatedAt)
+			.where(sql`${table.stale} = true`),
+	],
+);
+
+export const customerContextEmails = pgTable(
+	"customer_context_emails",
+	{
+		emailId: uuid("email_id")
+			.primaryKey()
+			.references(() => emails.id, { onDelete: "cascade" }),
+		customerEmail: varchar("customer_email", { length: 320 }).notNull(),
+		emailType: varchar("email_type", { length: 64 }).notNull(),
+		followUp: boolean("follow_up").notNull().default(false),
+		receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		index("customer_context_emails_customer_email_idx").on(table.customerEmail),
+	],
 );
 
 /* -------------------------------------------------------------------------- */
@@ -623,11 +690,6 @@ export const replies = pgTable(
 		bodyText: text("body_text"),
 		bodyHtml: text("body_html"),
 
-		// Briefing version this draft was written from. Null for classifier
-		// drafts and for template replies.
-		briefingId: uuid("briefing_id").references(() => opsBriefings.id, {
-			onDelete: "set null",
-		}),
 		// System text before an agent edit. Send overwrites body_text, so this
 		// is what we compare against the message that actually went out.
 		originalBodyText: text("original_body_text"),
@@ -765,9 +827,9 @@ export const actionsRelations = relations(actions, ({ one, many }) => ({
 	replies: many(replies),
 }));
 
-export const opsBriefingsRelations = relations(opsBriefings, ({ one }) => ({
+export const memosRelations = relations(memos, ({ one }) => ({
 	author: one(users, {
-		fields: [opsBriefings.createdBy],
+		fields: [memos.createdBy],
 		references: [users.id],
 	}),
 }));
@@ -784,10 +846,6 @@ export const repliesRelations = relations(replies, ({ one }) => ({
 	approver: one(users, {
 		fields: [replies.approvedBy],
 		references: [users.id],
-	}),
-	briefing: one(opsBriefings, {
-		fields: [replies.briefingId],
-		references: [opsBriefings.id],
 	}),
 }));
 
@@ -820,8 +878,14 @@ export type NewAttachment = typeof attachments.$inferInsert;
 export type Action = typeof actions.$inferSelect;
 export type NewAction = typeof actions.$inferInsert;
 
-export type OpsBriefing = typeof opsBriefings.$inferSelect;
-export type NewOpsBriefing = typeof opsBriefings.$inferInsert;
+export type Memo = typeof memos.$inferSelect;
+export type NewMemo = typeof memos.$inferInsert;
+
+export type CustomerContext = typeof customerContexts.$inferSelect;
+export type NewCustomerContext = typeof customerContexts.$inferInsert;
+
+export type CustomerContextEmail = typeof customerContextEmails.$inferSelect;
+export type NewCustomerContextEmail = typeof customerContextEmails.$inferInsert;
 
 export type Reply = typeof replies.$inferSelect;
 export type NewReply = typeof replies.$inferInsert;

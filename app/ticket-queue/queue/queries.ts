@@ -38,8 +38,6 @@ import {
 	isSupportFromEmail,
 	isSyntheticGmailThreadId,
 } from "@/lib/gmail/send-reply";
-import { lineItemLabels, matchBriefingItems } from "@/lib/briefing/match";
-import { getLatestBriefing } from "@/lib/briefing/store";
 import { gmailThreadUrl } from "@/lib/gmail/thread-url";
 import { omitPreviousMessageTimestamp, stripQuotedHtml } from "@/lib/gmail/strip-quoted";
 import { syncGmailThread } from "@/lib/gmail/sync-thread";
@@ -1753,22 +1751,6 @@ async function assembleTicketDetail(
 		? parseSubscriptionSelection(pendingAction.payload)
 		: { subscriptionId: null, operation: null, pauseMonths: null };
 	const matchedOrder = shopify.order ? toOrder(shopify.order) : null;
-	const briefing = await getLatestBriefing().catch((err) => {
-		console.error("[briefing] load failed:", err);
-		return null;
-	});
-	const briefingNotes = briefing
-		? matchBriefingItems(briefing.items, {
-				category: ticket.category,
-				lineItemNames: lineItemLabels(shopify.order?.lineItems ?? []),
-			}).map((fact) => ({
-				id: fact.id,
-				summary: fact.summary,
-				customerMessage: fact.customerMessage,
-				reviewBy: fact.reviewBy,
-				matchedLineItems: fact.matchedLineItems,
-			}))
-		: [];
 
 	return {
 		id: ticket.id,
@@ -1799,7 +1781,6 @@ async function assembleTicketDetail(
 		),
 		replyDraft:
 			ticket.replies.find((reply) => reply.status === "draft")?.bodyText ?? null,
-		briefingNotes,
 		selectedActionType: asActionType(pendingAction?.type),
 		actionId: pendingAction?.id ?? null,
 		refundAmount,
