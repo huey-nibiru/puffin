@@ -17,7 +17,7 @@ export function GettingStartedChecklist({
 	const done = tasks.filter((task) => task.done).length;
 
 	async function toggle(task: OnboardingItem) {
-		if (task.derived) return;
+		if (task.derived || !accountId) return;
 		setPending(task.key);
 		await fetch(`/api/accounts/${accountId}/onboarding`, {
 			method: "POST",
@@ -30,7 +30,7 @@ export function GettingStartedChecklist({
 
 	return (
 		<div className="mx-auto max-w-2xl px-6 py-2">
-			<p className="text-sm text-[#6B7280]">{done}/11 tasks</p>
+			<p className="text-sm text-[#6B7280]">{done}/{tasks.length} tasks</p>
 			<ul className="mt-4 space-y-2">
 				{tasks.map((task) => (
 					<li key={task.key} className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-[var(--hd-shadow)]">

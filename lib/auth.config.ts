@@ -31,16 +31,23 @@ export const authConfig = {
 				isPublicFile ||
 				pathname === "/" ||
 				pathname === "/login" ||
+				pathname === "/signup" ||
+				pathname === "/reset" ||
+				pathname === "/auth/google" ||
+				pathname.startsWith("/auth/shopify-complete/") ||
+				pathname === "/auth/open-desk" ||
 				pathname === "/no-access" ||
 				pathname === "/support" ||
 				pathname.startsWith("/w/") ||
 				pathname.startsWith("/api/auth") ||
 				pathname.startsWith("/api/cron") ||
 				pathname.startsWith("/api/tickets") ||
-				pathname.startsWith("/api/shopify");
+				pathname.startsWith("/api/shopify") ||
+				pathname === "/api/gmail/callback";
 			if (isPublic) return true;
-			if (hasSignedOutCookie(request.headers.get("cookie"))) return false;
+			// A fresh Auth.js session wins over a leftover signed-out cookie.
 			if (auth?.user) return true;
+			if (hasSignedOutCookie(request.headers.get("cookie"))) return false;
 			const token = readWorkspaceTokenFromCookieHeader(
 				request.headers.get("cookie"),
 			);

@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { EmbeddedEntry } from "@/app/home/embedded-entry";
 import { HomeView } from "@/app/home/home-view";
 import { auth } from "@/lib/auth";
-import { isShopDomain } from "@/lib/shopify/install";
-import { isSignedOut } from "@/lib/workspace";
+import { shopifyLaunchShop } from "@/lib/shopify/install";
 
 export const metadata: Metadata = {
 	title: "Puffin",
@@ -16,28 +14,26 @@ type HomePageProps = {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-function one(value: string | string[] | undefined): string {
-	const raw = Array.isArray(value) ? value[0] : value;
-	return raw?.trim() ?? "";
+function queryFrom(
+	params: Record<string, string | string[] | undefined>,
+): URLSearchParams {
+	const next = new URLSearchParams();
+	for (const [key, value] of Object.entries(params)) {
+		const raw = Array.isArray(value) ? value[0] : value;
+		if (raw) next.set(key, raw);
+	}
+	return next;
 }
 
 export default async function HomePage({ searchParams }: HomePageProps) {
 	const params = await searchParams;
-	const shop = one(params.shop).toLowerCase();
-	const host = one(params.host);
-	const embedded = one(params.embedded);
-	const inShopify = Boolean(host) || embedded === "1" || isShopDomain(shop);
-	const signedOut = await isSignedOut();
-	const session = await auth();
-
-	if (session?.hasAccess) {
-		const next = new URLSearchParams();
-		if (host) next.set("host", host);
-		if (isShopDomain(shop)) next.set("shop", shop);
-		const query = next.toString();
-		redirect(query ? `/main?${query}` : "/main/");
+	const launchQuery = queryFrom(params);
+	const launchShop = shopifyLaunchShop(launchQuery);
+	if (launchShop) {
+		redirect(`/api/shopify/complete?${launchQuery.toString()}`);
 	}
 
-	if (inShopify && !signedOut) return <EmbeddedEntry />;
+	const session = await auth();
+	if (session?.user) redirect("/main/");
 	return <HomeView />;
 }

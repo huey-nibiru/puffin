@@ -9,7 +9,7 @@ export default async function GettingStartedPage() {
 	const desk = await loadDesk();
 	if (!desk) redirect("/login");
 	return (
-		<HelpdeskShell desk={desk} mode="helpdesk" active="getting-started" title="Getting started">
+		<HelpdeskShell desk={desk} active="getting-started" title="Getting started">
 			<GettingStartedChecklist accountId={desk.accountId} tasks={desk.tasks} />
 		</HelpdeskShell>
 	);

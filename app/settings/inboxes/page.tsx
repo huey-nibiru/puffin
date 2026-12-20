@@ -18,7 +18,7 @@ export default async function InboxesPage({ searchParams }: InboxesPageProps) {
 	const data = await listInboxes(accountId);
 	const mailbox = brand?.gmailMailbox ?? null;
 	const notice = gmailNotice(params.gmail, params.reason, mailbox);
-	const canEdit = session.role === "admin";
+	const canEdit = Boolean(session?.activeWorkspaceId);
 
 	return (
 		<div>

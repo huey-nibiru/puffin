@@ -64,7 +64,10 @@ export function signedOutCookieName(): string {
 export function hasSignedOutCookie(cookieHeader: string | null): boolean {
 	if (!cookieHeader) return false;
 	const name = `${SIGNED_OUT_COOKIE}=`;
-	return cookieHeader.split(";").some((part) => part.trim().startsWith(name));
+	return cookieHeader.split(";").some((part) => {
+		const trimmed = part.trim();
+		return trimmed.startsWith(name) && trimmed.slice(name.length) === "1";
+	});
 }
 
 export function readWorkspaceTokenFromCookieHeader(

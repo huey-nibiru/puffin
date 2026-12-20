@@ -114,7 +114,7 @@ export async function draftReplyFromMemo(input: {
 	threadId?: string;
 }): Promise<MemoDraftResult> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		return { ok: false, error: "You do not have access." };
 	}
 
@@ -139,8 +139,8 @@ export async function draftReplyFromMemo(input: {
 	let ticketId = requestedTicketId;
 
 	if (!ticketId && requestedThreadId) {
-		if (session.role !== "admin" && session.role !== "agent") {
-			return { ok: false, error: "You do not have access." };
+		if (!session.shopConnected) {
+			return { ok: false, error: "Connect a Shopify store in Settings before using this." };
 		}
 		ticketId = (await findTicketIdForThread(requestedThreadId)) ?? "";
 		if (!ticketId) {

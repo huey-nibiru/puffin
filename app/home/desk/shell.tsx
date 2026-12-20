@@ -15,20 +15,14 @@ import {
 	ChevronRight,
 	CircleCheck,
 	CircleHelp,
-	Filter,
 	Globe,
 	Home,
 	Inbox,
-	LayoutDashboard,
-	Library,
 	ListChecks,
 	LogOut,
 	Mail,
-	Megaphone,
 	MessageCircle,
-	MessageSquare,
 	MessagesSquare,
-	Package,
 	Plus,
 	Search,
 	Settings,
@@ -36,12 +30,10 @@ import {
 	Tag,
 	Trash2,
 	TriangleAlert,
-	TrendingUp,
 	Users,
-	Workflow,
 	type LucideIcon,
 } from "lucide-react";
-import { signOutAction } from "@/app/main/sign-out-action";
+import { SignOutButton } from "@/app/main/sign-out-button";
 import { UserMenu } from "./user-menu";
 import { switchWorkspace } from "@/app/ticket-queue/shell/switch-workspace";
 import { SETTINGS_GROUPS } from "@/app/settings/settings-nav";
@@ -51,7 +43,6 @@ const SETTINGS_RETURN_KEY = "puffin-settings-return";
 
 type ShellProps = {
 	desk: DeskData;
-	mode: "helpdesk" | "marketing";
 	active: string;
 	title: string;
 	actions?: ReactNode;
@@ -64,33 +55,8 @@ type ShellProps = {
 	showHeader?: boolean;
 	inboxChannel?: "" | "gmail";
 	activeInboxId?: string;
-};
-
-const MARKETING: NavItem[] = [
-	{
-		href: "/marketing/get-started",
-		label: "Get started",
-		badge: "0/5",
-		icon: ListChecks,
-	},
-	{ href: "/marketing/overview", label: "Overview", icon: LayoutDashboard },
-];
-const MESSAGING: NavItem[] = [
-	{ href: "/marketing/order-updates", label: "Order updates", icon: Package },
-	{ href: "/marketing/campaigns", label: "Campaigns", icon: Megaphone },
-	{ href: "/marketing/flows", label: "Flows", icon: Workflow },
-];
-const AUDIENCE: NavItem[] = [
-	{ href: "/marketing/contacts", label: "Contacts", icon: Users },
-	{ href: "/marketing/segments", label: "Segments", icon: Filter },
-	{ href: "/marketing/grow", label: "Grow", icon: TrendingUp },
-];
-
-type NavItem = {
-	href: string;
-	label: string;
-	icon: LucideIcon;
-	badge?: string;
+	/** Keep the helpdesk menu on a settings URL, such as the connect-store block. */
+	settings?: boolean;
 };
 
 function navIcon(Icon: LucideIcon) {
@@ -112,7 +78,6 @@ function inboxIsActive(
 
 export function HelpdeskShell({
 	desk,
-	mode,
 	active,
 	title,
 	actions,
@@ -123,14 +88,16 @@ export function HelpdeskShell({
 	showHeader = true,
 	inboxChannel = "",
 	activeInboxId = "",
+	settings,
 }: ShellProps) {
 	const router = useRouter();
 	const pathname = usePathname();
 	const settingsOpen =
-		pathname === "/settings" ||
-		pathname.startsWith("/settings/") ||
-		pathname === "/integrations" ||
-		pathname.startsWith("/integrations/");
+		settings ??
+		(pathname === "/settings" ||
+			pathname.startsWith("/settings/") ||
+			pathname === "/integrations" ||
+			pathname.startsWith("/integrations/"));
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -208,7 +175,8 @@ export function HelpdeskShell({
 				stored &&
 				stored.startsWith("/") &&
 				!stored.startsWith("/settings") &&
-				!stored.startsWith("/integrations")
+				!stored.startsWith("/integrations") &&
+				!stored.startsWith("/marketing")
 			) {
 				back = stored;
 			}
@@ -315,13 +283,9 @@ export function HelpdeskShell({
 											onClick={() => router.push("/settings")}>
 											Add new account
 										</button>
-										<form action={signOutAction}>
-											<button
-												type="submit"
-												className="flex w-full items-center gap-2 rounded-lg px-3 py-2 hover:bg-[#F3F4F6]">
-												<LogOut className="h-4 w-4" /> Log out
-											</button>
-										</form>
+										<SignOutButton className="flex w-full items-center gap-2 rounded-lg px-3 py-2 hover:bg-[#F3F4F6]">
+											<LogOut className="h-4 w-4" /> Log out
+										</SignOutButton>
 									</div>
 								) : null}
 							</div>
@@ -391,26 +355,6 @@ export function HelpdeskShell({
 								/>
 							</div>
 						) : null}
-						<div className={collapsed ? "px-2" : "px-3"}>
-							<div className="grid grid-cols-2 rounded-full bg-[#E5E7EB] p-0.5 text-[12px] font-medium">
-								<button
-									type="button"
-									aria-label="Helpdesk"
-									title={collapsed ? "Helpdesk" : undefined}
-									className={`rounded-full py-1 ${collapsed ? "px-0" : "px-2"} ${mode === "helpdesk" ? "bg-white" : "text-[#6B7280]"}`}
-									onClick={() => router.push("/home")}>
-									{collapsed ? "H" : "Helpdesk"}
-								</button>
-								<button
-									type="button"
-									aria-label="Marketing"
-									title={collapsed ? "Marketing" : undefined}
-									className={`rounded-full py-1 ${collapsed ? "px-0" : "px-2"} ${mode === "marketing" ? "bg-white" : "text-[#6B7280]"}`}
-									onClick={() => router.push("/marketing/get-started")}>
-									{collapsed ? "M" : "Marketing"}
-								</button>
-							</div>
-						</div>
 						<nav
 							className="mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3"
 							onClick={() => setMobileOpen(false)}>
@@ -422,60 +366,6 @@ export function HelpdeskShell({
 									show={show}
 									onBack={closeSettings}
 								/>
-							) : mode === "marketing" ? (
-								<>
-									{MARKETING.filter((item) => show(item.label)).map((item) => (
-										<NavLink
-											key={item.href}
-											href={item.href}
-											label={item.label}
-											hideLabel={collapsed}
-											icon={navIcon(item.icon)}
-											active={active === item.href}
-											badge={item.badge}
-										/>
-									))}
-									<Group label="Messaging" collapsed={collapsed}>
-										{MESSAGING.filter((item) => show(item.label)).map(
-											(item) => (
-												<NavLink
-													key={item.href}
-													href={item.href}
-													label={item.label}
-													hideLabel={collapsed}
-													icon={navIcon(item.icon)}
-													active={active === item.href}
-												/>
-											),
-										)}
-									</Group>
-									<Group label="Audience" collapsed={collapsed}>
-										{AUDIENCE.filter((item) => show(item.label)).map((item) => (
-											<NavLink
-												key={item.href}
-												href={item.href}
-												label={item.label}
-												hideLabel={collapsed}
-												icon={navIcon(item.icon)}
-												active={active === item.href}
-											/>
-										))}
-									</Group>
-									<NavLink
-										href="/marketing/library"
-										label="Library"
-										hideLabel={collapsed}
-										icon={navIcon(Library)}
-										active={active === "/marketing/library"}
-									/>
-									<NavLink
-										href="/marketing/settings"
-										label="Settings"
-										hideLabel={collapsed}
-										icon={navIcon(Settings)}
-										active={active === "/marketing/settings"}
-									/>
-								</>
 							) : (
 								<>
 									{show("Getting started") ? (
@@ -504,15 +394,6 @@ export function HelpdeskShell({
 											hideLabel={collapsed}
 											icon={navIcon(MessagesSquare)}
 											active={active === "conversations" && !inboxChannel}
-										/>
-									) : null}
-									{show("Comments") ? (
-										<NavLink
-											href="/main?board=comments"
-											label="Comments"
-											hideLabel={collapsed}
-											icon={navIcon(MessageSquare)}
-											active={active === "comments"}
 										/>
 									) : null}
 									{show("Spam") ? (
@@ -716,7 +597,7 @@ export function HelpdeskShell({
 									<span className="rounded-full bg-white px-2 py-0.5 font-medium">
 										Free
 									</span>
-									<span className="text-[#6B7280]">{desk.usagePct}% used</span>
+									<span className="text-[#6B7280]">No app charge</span>
 								</div>
 							)}
 							<div

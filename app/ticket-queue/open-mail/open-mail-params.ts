@@ -29,8 +29,6 @@ export type MailListLocation = {
 	search: string;
 	saved: TicketViewQuery | null;
 	filter: TicketViewFilter | null;
-	/** Comments has no importer, so the channel board stands in for the list. */
-	board?: "comments" | null;
 	/** Status "All" — no status restriction on the mail list. */
 	unscoped?: boolean;
 	/** One sidebar inbox. Empty shows every channel together. */
@@ -41,7 +39,7 @@ export type MailListLocation = {
 
 /** Open tickets: Mine, or the Unassigned queue. Channel inboxes stay separate. */
 export function isOpenTicketsLocation(location: MailListLocation): boolean {
-	if (location.channel || location.board) return false;
+	if (location.channel) return false;
 	if (location.queueView === "mine") return true;
 	return (
 		location.filter?.assigned_to === "unassigned" ||
@@ -51,7 +49,7 @@ export function isOpenTicketsLocation(location: MailListLocation): boolean {
 
 /** All conversations: the full open list, with no assignment pills. */
 export function isAllConversationsLocation(location: MailListLocation): boolean {
-	if (location.channel || location.board || isOpenTicketsLocation(location)) {
+	if (location.channel || isOpenTicketsLocation(location)) {
 		return false;
 	}
 	if (location.saved || location.filter) return false;

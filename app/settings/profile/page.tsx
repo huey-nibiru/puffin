@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { signOutAction } from "@/app/main/sign-out-action";
+import { SignOutButton } from "@/app/main/sign-out-button";
 import { PasswordForm } from "../password-form";
 
 const ROLE_LABELS = {
@@ -55,13 +55,9 @@ export default async function ProfilePage() {
 					<PasswordForm hasPassword={Boolean(currentUser.passwordHash)} />
 				</div>
 			</section>
-			<form action={signOutAction} className="mt-4">
-				<button
-					type="submit"
-					className="rounded-lg border border-zinc-200 bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-50">
-					Sign out
-				</button>
-			</form>
+			<SignOutButton className="mt-4 rounded-lg border border-zinc-200 bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-zinc-50">
+				Sign out
+			</SignOutButton>
 		</div>
 	);
 }

@@ -35,7 +35,7 @@ export async function GET(
 	context: { params: Promise<{ ticketId: string }> },
 ) {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		return new Response("Unauthorized", { status: 401 });
 	}
 

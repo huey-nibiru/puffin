@@ -2,11 +2,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { CreateDeskForm } from "@/app/auth/create-desk-form";
 import Login from "@/app/auth/login";
 import { PuffinGraphic } from "@/app/home/graphics";
 import { auth } from "@/lib/auth";
-import { deskCreationEnabled } from "@/lib/desks";
 
 type LoginPageProps = {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -28,58 +26,23 @@ function callbackFrom(value: string | string[] | undefined): string {
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
+	const params = await searchParams;
 	const session = await auth();
 
-	if (session?.hasAccess) {
+	if (session?.user) {
 		redirect("/main/");
 	}
 
-	if (session?.user && !session.hasAccess) {
-		return (
-			<LoginShell>
-				<main className="mx-auto flex max-w-lg flex-1 flex-col justify-center px-5 py-16">
-					<p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7D92A3]">
-						Sign in
-					</p>
-					<h1 className="mt-3 text-3xl font-semibold tracking-tight">
-						This account is not on a desk.
-					</h1>
-					<p className="mt-4 text-base leading-7 text-[#4E6272]">
-						Ask a store admin to invite this email from Settings. Store owners
-						open the desk by installing Puffin on their shop.
-					</p>
-					<Link
-						href="/"
-						className="mt-8 inline-flex h-12 w-fit items-center rounded-full bg-[#F15A22] px-6 text-sm font-semibold text-white hover:bg-[#D84315]">
-						Back to Puffin
-					</Link>
-					{deskCreationEnabled() && (
-						<div className="mt-10 border-t border-[#171513]/10 pt-8">
-							<p className="text-sm leading-6 text-[#4E6272]">
-								In development, you can open an empty desk for this email
-								without a Shopify shop.
-							</p>
-							<div className="mt-4">
-								<CreateDeskForm />
-							</div>
-						</div>
-					)}
-				</main>
-			</LoginShell>
-		);
-	}
-
-	const params = await searchParams;
 	const error = Array.isArray(params.error) ? params.error[0] : params.error;
 	const denied = error === "no-access";
 	const localLoginUrl = devLocalLoginUrl((await headers()).get("host"));
 	const intro = localLoginUrl
 		? "Google sign-in has to start on localhost. Continue with Google will open that address. Email and password still work here."
 		: denied
-			? "That Google account is not on a desk. Sign in with an invited email, or ask a store admin to invite it from Settings."
+			? "That Google account could not be confirmed. Create an account, or sign in with email and a password."
 			: error === "Configuration"
 				? "Google sign-in did not finish. Start it again from localhost so the sign-in cookie and the callback stay on the same address."
-				: "Access is by invitation. Sign in with the email and password your admin set, or with Google.";
+				: "Sign in with email and a password, or with Google. Connect a Shopify store from Settings when you want to work the desk.";
 
 	return (
 		<LoginShell>
@@ -101,25 +64,14 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 						/>
 					</div>
 					<p className="mt-6 text-sm leading-6 text-[#4E6272]">
-						Store owners install from the shop.{" "}
-						<Link href="/#start" className="font-semibold text-[#171513] underline decoration-[#F15A22] underline-offset-4">
-							Start on your store
-						</Link>
+						New desk?{" "}
+						<a
+							href="/signup"
+							target="_top"
+							className="font-semibold text-[#171513] underline decoration-[#F15A22] underline-offset-4">
+							Create an account
+						</a>
 					</p>
-					{deskCreationEnabled() && (
-						<div className="mt-8 border-t border-[#171513]/10 pt-8">
-							<p className="text-sm font-semibold text-[#171513]">
-								Create a desk
-							</p>
-							<p className="mt-2 text-sm leading-6 text-[#4E6272]">
-								Development only. This opens a store with no Shopify shop so
-								you can test more than one desk.
-							</p>
-							<div className="mt-4">
-								<CreateDeskForm />
-							</div>
-						</div>
-					)}
 				</div>
 			</main>
 		</LoginShell>
@@ -136,11 +88,12 @@ function LoginShell({ children }: { children: ReactNode }) {
 						<PuffinGraphic className="h-9 w-auto" />
 						<span className="text-base font-semibold tracking-tight">Puffin</span>
 					</Link>
-					<Link
-						href="/#start"
+					<a
+						href="/signup"
+						target="_top"
 						className="rounded-full bg-[#F15A22] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D84315]">
 						Start
-					</Link>
+					</a>
 				</div>
 			</header>
 			{children}

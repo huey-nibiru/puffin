@@ -18,7 +18,7 @@ export type IntegrationEnvState = {
 
 async function requireAdminId(): Promise<string> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id || session.role !== "admin") {
+	if (!session?.user?.id) {
 		throw new Error("Unauthorized");
 	}
 	return session.user.id;

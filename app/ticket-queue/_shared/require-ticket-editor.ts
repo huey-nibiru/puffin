@@ -24,8 +24,8 @@ export async function requireTicketEditor(
 	session: TicketEditorSession;
 }> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id || !session.activeWorkspaceId) {
-		throw new Error("Unauthorized");
+	if (!session?.shopConnected || !session.user?.id || !session.activeWorkspaceId) {
+		throw new Error("Connect a Shopify store in Settings before using this.");
 	}
 
 	const [ticket] = await db

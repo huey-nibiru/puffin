@@ -30,15 +30,17 @@ function isValidEmail(email: string): boolean {
 }
 
 async function requireAdmin(): Promise<{ id: string; workspaceId: string }> {
+	const desk = await requireDesk();
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (session?.role !== "admin") throw new Error("Unauthorized");
+	return desk;
+}
+
+async function requireDesk(): Promise<{ id: string; workspaceId: string }> {
+	const session = await auth();
+	if (!session?.user?.id || !session.activeWorkspaceId) {
 		throw new Error("Unauthorized");
 	}
-
-	if (session.role !== "admin" || !session.activeWorkspaceId) {
-		throw new Error("Unauthorized");
-	}
-
 	return { id: session.user.id, workspaceId: session.activeWorkspaceId };
 }
 
@@ -180,7 +182,7 @@ export async function saveStore(
 	_prev: DeskState,
 	formData: FormData,
 ): Promise<DeskState> {
-	const admin = await requireAdmin();
+	const admin = await requireDesk();
 	const name = String(formData.get("name") ?? "").trim();
 	const supportFromName = String(formData.get("supportFromName") ?? "").trim();
 	const supportFromEmail = normalizeEmail(
@@ -224,7 +226,7 @@ export async function saveGuidance(
 	_prev: DeskState,
 	formData: FormData,
 ): Promise<DeskState> {
-	const admin = await requireAdmin();
+	const admin = await requireDesk();
 	const signature = String(formData.get("signature") ?? "").trim();
 	const playbook = String(formData.get("playbook") ?? "").trim();
 
@@ -255,7 +257,7 @@ export async function saveAgentTool(
 	_prev: DeskState,
 	formData: FormData,
 ): Promise<DeskState> {
-	const admin = await requireAdmin();
+	const admin = await requireDesk();
 	const capRaw = String(formData.get("refundCap") ?? "").trim();
 	let refundCapCents: number | null = null;
 	if (capRaw) {

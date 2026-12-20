@@ -5,5 +5,5 @@ import { markSignedOut } from "@/lib/workspace";
 
 export async function signOutAction() {
 	await markSignedOut();
-	await signOut({ redirectTo: "/" });
+	await signOut({ redirect: false });
 }

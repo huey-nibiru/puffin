@@ -8,7 +8,7 @@ import { MarkdownDocument } from "./markdown";
 export default async function DocsPage() {
 	const session = await auth();
 
-	if (!session?.hasAccess) {
+	if (!session?.user) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-surface">
 				<p className="text-sm font-medium tracking-wide text-foreground">
@@ -24,7 +24,7 @@ export default async function DocsPage() {
 	);
 
 	return (
-		<DeskFrame title="Documentation" active="docs" fill>
+		<DeskFrame title="Documentation" active="docs" fill requiresStore={false}>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
 					<div className="flex items-center gap-2">

@@ -14,15 +14,13 @@ const CHIPS = [
 export function AssignmentChips({ location }: { location: MailListLocation }) {
 	const assigned = location.filter?.assigned_to;
 	const active =
-		location.board === "comments"
-			? null
-			: location.queueView === "mine"
-				? "mine"
-				: assigned === "unassigned"
-					? "unassigned"
-					: location.queueView === "open" && !location.search && !location.saved
-						? "all"
-						: null;
+		location.queueView === "mine"
+			? "mine"
+			: assigned === "unassigned"
+				? "unassigned"
+				: location.queueView === "open" && !location.search && !location.saved
+					? "all"
+					: null;
 
 	return (
 		<div className="flex items-center gap-1" role="group" aria-label="Assignment">

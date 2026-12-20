@@ -1,5 +1,10 @@
 export const ONBOARDING_TASKS = [
 	{
+		key: "connect_shopify",
+		label: "Connect your Shopify store",
+		href: "/settings/store",
+	},
+	{
 		key: "connect_ai",
 		label: "Connect Claude or ChatGPT",
 		href: "/settings/guidance",
@@ -10,14 +15,7 @@ export const ONBOARDING_TASKS = [
 		label: "Connect Meta (Facebook and Instagram)",
 		href: "/integrations",
 	},
-	{ key: "live_chat", label: "Set up live chat widget", href: "/settings" },
-	{
-		key: "comment_moderation",
-		label: "Enable comment auto-moderation",
-		href: "/main?board=comments",
-	},
 	{ key: "invite_team", label: "Invite your team", href: "/settings" },
-	{ key: "mobile_app", label: "Get the mobile app", href: "/onboarding/getting-started" },
 	{
 		key: "review_ai",
 		label: "Review AI agent settings",
@@ -28,13 +26,13 @@ export const ONBOARDING_TASKS = [
 		label: "Teach your AI agent about your store",
 		href: "/settings/guidance",
 	},
-	{ key: "ai_tone", label: "Set AI drafts tone", href: "/settings/guidance" },
 	{ key: "customer_portal", label: "Set up customer portal", href: "/support" },
 ] as const;
 
 export type OnboardingKey = (typeof ONBOARDING_TASKS)[number]["key"];
 
 export type OnboardingSignals = {
+	shopifyConnected: boolean;
 	gmailConnected: boolean;
 	inboxCount: number;
 	memberCount: number;
@@ -60,6 +58,7 @@ export function isOnboardingKey(value: string): value is OnboardingKey {
 export function buildChecklist(signals: OnboardingSignals): OnboardingItem[] {
 	const completed = new Set(signals.completedKeys);
 	const derived = new Set<OnboardingKey>();
+	if (signals.shopifyConnected) derived.add("connect_shopify");
 	if (signals.gmailConnected || signals.inboxCount > 0) derived.add("connect_email");
 	if (signals.memberCount > 1) derived.add("invite_team");
 	if (signals.hasCatalog || signals.playbookLength > 400) derived.add("teach_ai");

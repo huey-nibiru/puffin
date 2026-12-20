@@ -110,6 +110,8 @@ export default function Login({
 	}
 
 	const pending = pendingGoogle || pendingPassword;
+	const googleClass =
+		"flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#171513]/15 bg-white px-5 text-sm font-semibold text-[#171513] transition-colors hover:border-[#F15A22] disabled:cursor-default disabled:opacity-70";
 
 	return (
 		<div className="space-y-4">
@@ -136,6 +138,14 @@ export default function Login({
 						className={fieldClass}
 					/>
 				</label>
+				<div className="flex justify-end">
+					<a
+						href="/reset"
+						target="_top"
+						className="text-sm font-semibold text-[#171513] underline decoration-[#F15A22] underline-offset-4">
+						Forgot password?
+					</a>
+				</div>
 				{error && (
 					<p role="alert" className="text-sm text-[#E23D32]">
 						{error}
@@ -166,7 +176,7 @@ export default function Login({
 				type="button"
 				onClick={handleGoogle}
 				disabled={pending}
-				className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#171513]/15 bg-white px-5 text-sm font-semibold text-[#171513] transition-colors hover:border-[#F15A22] disabled:cursor-default disabled:opacity-70">
+				className={googleClass}>
 				{pendingGoogle ? (
 					<>
 						<Spinner />

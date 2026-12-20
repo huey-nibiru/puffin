@@ -1,4 +1,4 @@
-// One-time script: run the Gmail OAuth consent flow for hello@drinkpuffin.com
+// One-time script: run the Gmail OAuth consent flow for hello@drinknooly.com
 // and print a refresh token for GOOGLE_GMAIL_REFRESH_TOKEN.
 //
 //   node scripts/get-gmail-refresh-token.mjs
@@ -14,7 +14,7 @@ import http from "node:http";
 import { exec } from "node:child_process";
 import { google } from "googleapis";
 
-const MAILBOX = "hello@drinkpuffin.com";
+const MAILBOX = "hello@drinknooly.com";
 const REDIRECT_URI =
 	process.env.GMAIL_OAUTH_REDIRECT_URI ??
 	"http://localhost:3000/api/auth/callback/google";

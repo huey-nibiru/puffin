@@ -12,10 +12,7 @@ type EmailPageProps = {
 
 export default async function EmailPage({ searchParams }: EmailPageProps) {
 	const session = await auth();
-	if (
-		!session?.hasAccess ||
-		(session.role !== "admin" && session.role !== "agent")
-	) {
+	if (!session?.user) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-surface">
 				<p className="text-sm font-medium tracking-wide text-foreground">

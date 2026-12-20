@@ -39,8 +39,8 @@ export default async function AgentsPage() {
 				Agents
 			</h2>
 			<p className="mt-2 text-sm leading-6 text-zinc-600">
-				An agent works the tickets in this store. An administrator also invites
-				people and edits the store, the inboxes, and the playbook.
+				An administrator adds people to this store. Everyone on the store can
+				work the tickets once Shopify is connected.
 			</p>
 			<div className="mt-6 rounded-xl border border-zinc-200 bg-surface px-4">
 				<AgentsTable agents={agents} currentUserId={session.user.id} />

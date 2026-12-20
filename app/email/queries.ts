@@ -71,8 +71,8 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 async function requireAgent() {
 	const session = await auth();
 	if (
-		!session?.hasAccess ||
-		(session.role !== "admin" && session.role !== "agent")
+		!session?.shopConnected ||
+		!session.user?.id
 	) {
 		throw new Error("Unauthorized");
 	}

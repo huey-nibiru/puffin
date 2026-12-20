@@ -127,7 +127,6 @@ type SidebarViewsProps = {
 	collapsed: boolean;
 	activeView?: string | null;
 	activeSavedViewId?: string | null;
-	activeBoard?: "comments" | null;
 	counts: BuiltinViewCounts;
 	assignees: TicketAssignee[];
 	assigneeCounts?: Record<string, number>;
@@ -234,7 +233,6 @@ export function SidebarViews({
 	collapsed,
 	activeView = null,
 	activeSavedViewId = null,
-	activeBoard = null,
 	counts,
 	assignees,
 	assigneeCounts = {},
@@ -425,7 +423,7 @@ export function SidebarViews({
 						icon="open"
 						count={counts.open}
 						showCount
-						active={!activeBoard && !activeSavedViewId && activeView === "open"}
+						active={!activeSavedViewId && activeView === "open"}
 						onNavigate={onNavigate}
 					/>
 					<ViewLink

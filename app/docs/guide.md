@@ -4,7 +4,7 @@ This guide is for support agents working the Shopify store they are signed into.
 
 ## Signing in
 
-Access is by invitation. Sign in with the email and password your admin set, or with the Google account that was invited. If you can sign in but see **ACCESS DENIED**, ask an admin to invite that email in Settings.
+Store owners create an account with email and a password. Puffin emails a code, and that address becomes the admin after the code is confirmed, then the shop is connected. Agents sign in by invitation, with the email and password an admin set or with the Google account that was invited. If you can sign in but see **ACCESS DENIED**, ask an admin to invite that email in Settings.
 
 ---
 

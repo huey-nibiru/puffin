@@ -317,7 +317,6 @@ type SidebarProps = {
 	assigneeCounts?: Record<string, number>;
 	workspaces?: { id: string; name: string }[];
 	activeWorkspaceId?: string | null;
-	activeBoard?: "comments" | null;
 	account?: { name: string; role: string } | null;
 };
 
@@ -478,7 +477,6 @@ export function SidebarClient({
 	assigneeCounts = {},
 	workspaces = [],
 	activeWorkspaceId = null,
-	activeBoard = null,
 	account = null,
 }: SidebarProps) {
 	const router = useRouter();
@@ -499,7 +497,6 @@ export function SidebarClient({
 	const [appsOpen, setAppsOpen] = useState(true);
 	const [channelsOpen, setChannelsOpen] = useState(true);
 	const [orderUpdatesOpen, setOrderUpdatesOpen] = useState(true);
-	const [deskPane, setDeskPane] = useState<"helpdesk" | "marketing">("helpdesk");
 	const [labelsOpen, setLabelsOpen] = useState(false);
 	const [reasonsOpen, setReasonsOpen] = useState(true);
 	const orderUpdatesCount = viewCounts?.orderUpdates ?? 0;
@@ -791,44 +788,6 @@ export function SidebarClient({
 							section === "store" ||
 							section === "more") && (
 							<>
-								<div
-									className="mb-2 grid grid-cols-2 rounded-lg bg-zinc-200/70 p-0.5 text-[12px] font-medium"
-									role="tablist"
-									aria-label="Desk">
-									<button
-										type="button"
-										role="tab"
-										aria-selected={deskPane === "helpdesk"}
-										onClick={() => setDeskPane("helpdesk")}
-										className={`rounded-md px-2 py-1 ${
-											deskPane === "helpdesk"
-												? "bg-white text-foreground shadow-sm"
-												: "text-zinc-500"
-										}`}>
-										Helpdesk
-									</button>
-									<button
-										type="button"
-										role="tab"
-										aria-selected={deskPane === "marketing"}
-										onClick={() => setDeskPane("marketing")}
-										className={`rounded-md px-2 py-1 ${
-											deskPane === "marketing"
-												? "bg-white text-foreground shadow-sm"
-												: "text-zinc-500"
-										}`}>
-										Marketing
-									</button>
-								</div>
-								{deskPane === "marketing" ? (
-									<Link
-										href="/integrations?app=klaviyo"
-										onClick={closeMobile}
-										className="slack-row rounded-md px-2 py-1.5 text-[14px] font-medium">
-										Klaviyo
-									</Link>
-								) : (
-									<>
 								<Suspense fallback={<TicketSearchFallback collapsed={false} />}>
 									<TicketSearch
 										collapsed={false}
@@ -843,13 +802,7 @@ export function SidebarClient({
 								<DeskLink
 									href="/main?view=open"
 									label="All conversations"
-									active={!activeBoard && !activeSavedViewId && activeView === "open"}
-									onNavigate={closeMobile}
-								/>
-								<DeskLink
-									href="/main?board=comments"
-									label="Comments"
-									active={activeBoard === "comments"}
+									active={!activeSavedViewId && activeView === "open"}
 									onNavigate={closeMobile}
 								/>
 								<DeskLink
@@ -896,7 +849,6 @@ export function SidebarClient({
 									collapsed={false}
 									activeView={activeView}
 									activeSavedViewId={activeSavedViewId}
-									activeBoard={activeBoard}
 									counts={
 										viewCounts ?? {
 											open: openTicketCount,
@@ -938,8 +890,6 @@ export function SidebarClient({
 										),
 									)}
 								</PlainFolder>
-									</>
-								)}
 							</>
 						)}
 

@@ -26,7 +26,7 @@ const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 
 async function requireSession() {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 	return session;

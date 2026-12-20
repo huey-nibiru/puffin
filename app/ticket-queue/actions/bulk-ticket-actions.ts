@@ -114,7 +114,7 @@ export async function bulkSetTicketStatus(
 	}
 
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 
@@ -159,7 +159,7 @@ export async function applyConversationStatus(
 	}
 
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 
@@ -202,7 +202,7 @@ export async function bulkOpenNewTickets(
 	gmailThreadIds: string[],
 ): Promise<BulkTicketResult> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 

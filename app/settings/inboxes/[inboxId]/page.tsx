@@ -37,7 +37,7 @@ export default async function InboxSettingsPage({
 			emailAddress={inbox.emailAddress}
 			status={inbox.status}
 			agentName={user?.name || user?.email || "Agent"}
-			canEdit={session.role === "admin"}
+			canEdit={Boolean(session?.activeWorkspaceId)}
 			agents={agents}
 			labels={labels}
 			stores={stores}

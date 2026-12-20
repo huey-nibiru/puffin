@@ -52,7 +52,7 @@ export async function setTicketStatus(
 	}
 
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 	const actorId = session.user.id;

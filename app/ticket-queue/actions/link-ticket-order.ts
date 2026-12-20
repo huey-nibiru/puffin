@@ -69,7 +69,7 @@ export async function searchOrdersByEmail(
 	email: string,
 ): Promise<SearchOrdersByEmailResult> {
 	const session = await auth();
-	if (!session?.hasAccess) {
+	if (!session?.shopConnected) {
 		throw new Error("Unauthorized");
 	}
 
@@ -138,7 +138,7 @@ export async function searchOrdersForLink(
 	query: string,
 ): Promise<SearchOrdersByEmailResult> {
 	const session = await auth();
-	if (!session?.hasAccess) {
+	if (!session?.shopConnected) {
 		throw new Error("Unauthorized");
 	}
 

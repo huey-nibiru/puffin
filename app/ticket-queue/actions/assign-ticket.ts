@@ -16,7 +16,7 @@ export type AssignTicketResult =
 
 async function requireSession() {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 	return session;

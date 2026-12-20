@@ -20,7 +20,7 @@ import {
 	Volume2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { signOutAction } from "@/app/main/sign-out-action";
+import { SignOutButton } from "@/app/main/sign-out-button";
 import { setColorTheme } from "@/app/settings/actions";
 import { switchWorkspace } from "@/app/ticket-queue/shell/switch-workspace";
 import { useTheme } from "@/app/theme-provider";
@@ -268,14 +268,12 @@ export function UserMenu({
 				</div>
 			</div>
 
-			<form action={signOutAction} className={`${card} px-1.5 py-1.5`}>
-				<button
-					type="submit"
-					className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-foreground hover:bg-zinc-100">
+			<div className={`${card} px-1.5 py-1.5`}>
+				<SignOutButton className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-foreground hover:bg-zinc-100">
 					<LogOut className="h-4 w-4" />
 					Log out
-				</button>
-			</form>
+				</SignOutButton>
+			</div>
 		</div>
 	);
 }

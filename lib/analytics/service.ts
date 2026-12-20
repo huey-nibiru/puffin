@@ -443,13 +443,15 @@ export async function loadOnboarding(accountId: string): Promise<{
 }> {
 	await ensureAnalyticsSchema();
 	const [account] = await unscopedQuery<{
+		shopify_shop_domain: string | null;
 		gmail_connected: boolean;
 		playbook: string | null;
 		has_catalog: boolean;
 		members: number;
 		inboxes: number;
 	}>(
-		`SELECT w.gmail_connected,
+		`SELECT w.shopify_shop_domain,
+		        w.gmail_connected,
 		        w.playbook,
 		        (w.catalog IS NOT NULL) AS has_catalog,
 		        (SELECT count(*)::int FROM memberships m WHERE m.workspace_id = w.id AND m.status IN ('active', 'invited')) AS members,
@@ -462,6 +464,7 @@ export async function loadOnboarding(accountId: string): Promise<{
 		[accountId],
 	);
 	const tasks = buildChecklist({
+		shopifyConnected: Boolean(account?.shopify_shop_domain?.trim()),
 		gmailConnected: Boolean(account?.gmail_connected),
 		inboxCount: account?.inboxes ?? 0,
 		memberCount: account?.members ?? 0,
@@ -517,11 +520,47 @@ export async function usagePercent(accountId: string): Promise<number> {
 	return Math.min(100, tickets[0]?.count ?? 0);
 }
 
+function browseDesk(session: {
+	user?: { name?: string | null; email?: string | null };
+}): DeskData {
+	const email = session.user?.email ?? "";
+	const name = session.user?.name || email || "Signed in";
+	return {
+		accountId: "",
+		accountName: name,
+		workspaces: [],
+		user: { name, email, role: "Account" },
+		timezone: "America/New_York",
+		schedule: DEFAULT_SCHEDULE,
+		holidays: [],
+		facets: {
+			agents: [],
+			inboxes: [],
+			labels: [],
+			reasons: [],
+			statuses: STATUSES,
+		},
+		onboarding: { done: 0, total: 8 },
+		tasks: buildChecklist({
+			shopifyConnected: false,
+			gmailConnected: false,
+			inboxCount: 0,
+			memberCount: 0,
+			hasCatalog: false,
+			playbookLength: 0,
+			completedKeys: [],
+		}),
+		usagePct: 0,
+		gmailMailbox: null,
+		mailInboxes: [],
+	};
+}
+
 export async function loadDesk(accountId?: string): Promise<DeskData | null> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) return null;
+	if (!session?.user?.id) return null;
 	const id = accountId ?? session.activeWorkspaceId;
-	if (!id) return null;
+	if (!id) return browseDesk(session);
 	const access = await requireAccount(id);
 	if (!access.ok) return null;
 	const [hours, facets, onboarding, usagePct, mailbox, mailInboxes] = await Promise.all([

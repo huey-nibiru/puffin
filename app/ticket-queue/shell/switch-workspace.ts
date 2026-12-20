@@ -11,7 +11,7 @@ import { shopCookieName } from "@/lib/shop-session";
 
 export async function switchWorkspace(workspaceId: string): Promise<void> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) return;
+	if (!session?.user || !session.user?.id) return;
 	const [membership] = await db
 		.select({ role: memberships.role })
 		.from(memberships)

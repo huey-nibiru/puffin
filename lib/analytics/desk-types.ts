@@ -14,7 +14,7 @@ export type DeskData = {
 	accountId: string;
 	accountName: string;
 	workspaces: { id: string; name: string; role: string }[];
-	user: { name: string; email: string; role: "Administrator" | "Agent" };
+	user: { name: string; email: string; role: "Administrator" | "Agent" | "Account" };
 	timezone: string;
 	schedule: WeeklySchedule;
 	holidays: string[];

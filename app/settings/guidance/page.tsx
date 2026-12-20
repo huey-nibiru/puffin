@@ -16,7 +16,6 @@ export default async function GuidancePage() {
 	const brand = session?.activeWorkspaceId
 		? await bindRequestWorkspace(session.activeWorkspaceId)
 		: null;
-	const isAdmin = session?.role === "admin";
 	const agent = brand?.agentTool;
 
 	return (
@@ -30,18 +29,16 @@ export default async function GuidancePage() {
 				change the shop until an agent confirms.
 			</p>
 			{brand && agent ? (
-				isAdmin ? (
-					<div className="mt-6 rounded-xl border border-zinc-200 bg-surface p-4">
-						<DeskForm action={saveAgentTool} submitLabel="Save AI agent">
-							<AgentToolFields config={agent} />
-						</DeskForm>
-					</div>
-				) : (
-					<div className="mt-6 rounded-xl border border-zinc-200 px-4 py-3">
-						<AgentToolFields config={agent} disabled />
-					</div>
-				)
-			) : null}
+				<div className="mt-6 rounded-xl border border-zinc-200 bg-surface p-4">
+					<DeskForm action={saveAgentTool} submitLabel="Save AI agent">
+						<AgentToolFields config={agent} />
+					</DeskForm>
+				</div>
+			) : (
+				<p className="mt-6 text-sm leading-6 text-zinc-600">
+					Connect a Shopify store before the agent can draft for it.
+				</p>
+			)}
 			<h3 className="mt-8 text-sm font-semibold tracking-tight text-foreground">
 				Playbook
 			</h3>
@@ -49,7 +46,7 @@ export default async function GuidancePage() {
 				Guidance for drafts on this store. It sets the voice, what to say for
 				each kind of ticket, and how a reply is signed.
 			</p>
-			{brand && isAdmin ? (
+			{brand ? (
 				<div className="mt-6 rounded-xl border border-zinc-200 bg-surface p-4">
 					<DeskForm action={saveGuidance} submitLabel="Save playbook">
 						<DeskField label="Playbook">
@@ -71,28 +68,7 @@ export default async function GuidancePage() {
 						</DeskField>
 					</DeskForm>
 				</div>
-			) : (
-				brand && (
-					<div className="mt-6 space-y-4">
-						<section className="rounded-xl border border-zinc-200 px-4 py-3">
-							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-								Playbook
-							</p>
-							<p className="mt-1 whitespace-pre-wrap font-mono text-[13px] leading-5 text-zinc-700">
-								{brand.playbook.trim() || "No playbook yet."}
-							</p>
-						</section>
-						<section className="rounded-xl border border-zinc-200 px-4 py-3">
-							<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-								Signature
-							</p>
-							<p className="mt-1 whitespace-pre-wrap text-sm text-zinc-700">
-								{brand.signature.trim() || "No signature yet."}
-							</p>
-						</section>
-					</div>
-				)
-			)}
+			) : null}
 		</div>
 	);
 }

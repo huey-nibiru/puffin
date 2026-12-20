@@ -20,7 +20,7 @@ const inflight = new Map<string, Promise<ScanPayload>>();
 
 export async function GET() {
 	const session = await auth();
-	if (!session?.hasAccess || !session.activeWorkspaceId) {
+	if (!session?.shopConnected || !session.activeWorkspaceId) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 

@@ -1,27 +1,21 @@
 import Link from "next/link";
 import { DeskFrame, PuffinGraphic } from "@/app/home/graphics";
-import { StartForm } from "@/app/home/start-form";
 
 const STEPS = [
 	{
 		n: "1",
-		title: "Install on the shop",
-		body: "Installing the app creates the workspace and opens the desk inside Shopify.",
+		title: "Open Puffin from Shopify",
+		body: "Install and open the app in Shopify admin. Shopify connects the shop before the desk loads.",
 	},
 	{
 		n: "2",
 		title: "Invite the people who answer",
-		body: "Agents sign in with email and a password, or with Google. Someone who works more than one store switches workspace.",
+		body: "Agents sign in with email and a password, or with Google. Someone who works more than one desk switches workspace.",
 	},
 	{
 		n: "3",
 		title: "Connect the inbox",
-		body: "Use the Gmail address customers already write to. Those messages become tickets.",
-	},
-	{
-		n: "4",
-		title: "Write a short playbook",
-		body: "Drafts follow it, so replies sound like the brand before anyone hits send.",
+		body: "Use the Gmail address customers already write to, and write a short playbook so drafts sound like the brand.",
 	},
 ];
 
@@ -101,7 +95,7 @@ const QUESTIONS = [
 	},
 	{
 		q: "Can one person work more than one store?",
-		a: "Yes. Each Shopify store is its own desk. They switch workspace. Tickets, mail, and keys stay on that store.",
+		a: "Yes. Each desk is its own workspace. They switch workspace. Tickets, mail, and keys stay on that desk.",
 	},
 	{
 		q: "Where do customers write?",
@@ -109,7 +103,7 @@ const QUESTIONS = [
 	},
 	{
 		q: "Where does the desk open?",
-		a: "Inside the Shopify admin after you install it. Agents you invite sign in with email and a password, or with Google.",
+		a: "After you create an account. Connect the Shopify store from settings when you are ready. Agents you invite sign in with email and a password, or with Google.",
 	},
 ];
 
@@ -170,7 +164,8 @@ export function HomeView() {
 							Sign in
 						</Link>
 						<a
-							href="#start"
+							href="/signup"
+							target="_top"
 							className="rounded-full bg-[#F15A22] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D84315]">
 							Start
 						</a>
@@ -195,8 +190,16 @@ export function HomeView() {
 								Manage your store via the inbox. Match an email to an order, and
 								let Puffin propose the resolution.
 							</p>
-							<div className="mt-8 max-w-lg">
-								<StartForm id="start" />
+							<div id="start" className="mt-8 max-w-lg">
+								<a
+									href="/signup"
+									target="_top"
+									className="inline-flex h-12 items-center rounded-full bg-[#F15A22] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#D84315]">
+									Start
+								</a>
+								<p className="mt-2 text-xs text-[#4E6272]">
+									Create an account. A code confirms the email before it is the admin.
+								</p>
 							</div>
 						</div>
 						<div className="relative pt-44 sm:pt-60">
@@ -323,7 +326,7 @@ export function HomeView() {
 				<section id="how" className="scroll-mt-20">
 					<div className="mx-auto max-w-6xl px-5 py-16 lg:py-20">
 						<h2 className="text-3xl font-semibold tracking-tight">
-							How a store starts
+							How a desk starts
 						</h2>
 						<ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
 							{STEPS.map((step) => (
@@ -367,14 +370,21 @@ export function HomeView() {
 					<div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 lg:grid-cols-[minmax(0,1fr)_auto] lg:py-20">
 						<div>
 							<h2 className="text-3xl font-semibold tracking-tight">
-								Open the desk on your shop.
+								Open your desk.
 							</h2>
 							<p className="mt-3 max-w-lg text-sm leading-6 text-white/65">
-								Start installs Puffin through Shopify. Agents you invite sign in
-								with email and a password, or with Google.
+								Create an account with email and a password. A code confirms that
+								email before it is the admin. Connect your Shopify store after you
+								are in. Agents you invite sign in with email and a password, or
+								with Google.
 							</p>
-							<div className="mt-8 max-w-lg">
-								<StartForm id="start-close" variant="dark" />
+							<div id="start-close" className="mt-8">
+								<a
+									href="/signup"
+									target="_top"
+									className="inline-flex h-12 items-center rounded-full bg-[#F15A22] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#D84315]">
+									Start
+								</a>
 							</div>
 						</div>
 						<PuffinGraphic className="mx-auto h-auto w-40 lg:w-48" />

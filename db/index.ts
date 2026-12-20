@@ -64,6 +64,60 @@ if (process.env.NODE_ENV !== "production") {
 	globalForPg.pgRawConnect = rawConnect;
 }
 
+const TRANSIENT_DB_CODES = new Set([
+	"08P01",
+	"08000",
+	"08001",
+	"08003",
+	"08006",
+	"57P01",
+	"57P02",
+	"57P03",
+	"53300",
+]);
+
+/** Neon suspends idle compute and the pooler drops the socket mid-query. */
+function isTransientDbError(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false;
+	const code =
+		"code" in error && typeof error.code === "string" ? error.code : "";
+	if (TRANSIENT_DB_CODES.has(code)) return true;
+	const message = error instanceof Error ? error.message : "";
+	return /server shutting down|connection terminated|connection reset|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|Client has encountered a connection error|terminating connection/i.test(
+		message,
+	);
+}
+
+function releaseClient(client: PoolClient, error?: unknown) {
+	if (error && isTransientDbError(error)) {
+		client.release(error instanceof Error ? error : new Error(String(error)));
+		return;
+	}
+	client.release();
+}
+
+function sleep(ms: number) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function withConnectionRetry<T>(run: () => Promise<T>): Promise<T> {
+	let lastError: unknown;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try {
+			return await run();
+		} catch (error) {
+			lastError = error;
+			if (!isTransientDbError(error) || attempt === 2) throw error;
+			await sleep(attempt === 0 ? 300 : 800);
+		}
+	}
+	throw lastError;
+}
+
+async function checkout(): Promise<PoolClient> {
+	return withConnectionRetry(() => rawConnect());
+}
+
 type QueryableClient = PoolClient & {
 	__puffinQuery?: PoolClient["query"];
 };
@@ -117,7 +171,7 @@ async function applyRequestScope(
 const scopedClients = new WeakSet<PoolClient>();
 
 pool.connect = (async () => {
-	const client = await rawConnect();
+	const client = await checkout();
 	if (scopedClients.has(client)) return client;
 	scopedClients.add(client);
 	const original = client.query.bind(client) as PoolClient["query"];
@@ -139,34 +193,36 @@ pool.connect = (async () => {
 }) as Pool["connect"];
 
 pool.query = (async (...args: unknown[]) => {
-	const client = await rawConnect();
-	let scoped = false;
-	try {
-		const workspaceId = await activeWorkspaceId();
-		const userId = await activeUserId();
-		scoped = Boolean(workspaceId || userId);
-		if (scoped) await client.query("BEGIN");
-		if (workspaceId) {
-			await client.query("SELECT set_config('app.workspace_id', $1, true)", [workspaceId]);
-		}
-		if (userId) {
-			await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
-		}
-		const result = await runQuery(client, args);
-		if (scoped) await client.query("COMMIT");
-		return result;
-	} catch (error) {
-		if (scoped) {
-			try {
-				await client.query("ROLLBACK");
-			} catch {
-				// The connection is discarded by release after a failed rollback.
+	return withConnectionRetry(async () => {
+		const client = await checkout();
+		let scoped = false;
+		try {
+			const workspaceId = await activeWorkspaceId();
+			const userId = await activeUserId();
+			scoped = Boolean(workspaceId || userId);
+			if (scoped) await client.query("BEGIN");
+			if (workspaceId) {
+				await client.query("SELECT set_config('app.workspace_id', $1, true)", [workspaceId]);
 			}
+			if (userId) {
+				await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
+			}
+			const result = await runQuery(client, args);
+			if (scoped) await client.query("COMMIT");
+			client.release();
+			return result;
+		} catch (error) {
+			if (scoped) {
+				try {
+					await client.query("ROLLBACK");
+				} catch {
+					// The connection is discarded by release after a failed rollback.
+				}
+			}
+			releaseClient(client, error);
+			throw error;
 		}
-		throw error;
-	} finally {
-		client.release();
-	}
+	});
 }) as Pool["query"];
 
 /** Queries that must see every workspace: workspaces and memberships. */
@@ -174,13 +230,17 @@ export async function unscopedQuery<T extends Record<string, unknown>>(
 	text: string,
 	values: unknown[] = [],
 ): Promise<T[]> {
-	const client = await rawConnect();
-	try {
-		const result = await runQuery(client, [text, values]);
-		return result.rows as T[];
-	} finally {
-		client.release();
-	}
+	return withConnectionRetry(async () => {
+		const client = await checkout();
+		try {
+			const result = await runQuery(client, [text, values]);
+			client.release();
+			return result.rows as T[];
+		} catch (error) {
+			releaseClient(client, error);
+			throw error;
+		}
+	});
 }
 
 export type UnscopedQuery = <T extends Record<string, unknown>>(
@@ -192,26 +252,28 @@ export type UnscopedQuery = <T extends Record<string, unknown>>(
 export async function withUnscopedTransaction<T>(
 	fn: (query: UnscopedQuery) => Promise<T>,
 ): Promise<T> {
-	const client = await rawConnect();
-	const query = (async <T extends Record<string, unknown>>(text: string, values: unknown[] = []) => {
-		const result = await runQuery(client, [text, values]);
-		return result.rows as T[];
-	}) as UnscopedQuery;
-	try {
-		await runQuery(client, ["BEGIN"]);
-		const value = await fn(query);
-		await runQuery(client, ["COMMIT"]);
-		return value;
-	} catch (error) {
+	return withConnectionRetry(async () => {
+		const client = await checkout();
+		const query = (async <T extends Record<string, unknown>>(text: string, values: unknown[] = []) => {
+			const result = await runQuery(client, [text, values]);
+			return result.rows as T[];
+		}) as UnscopedQuery;
 		try {
-			await runQuery(client, ["ROLLBACK"]);
-		} catch {
-			// The connection is released below.
+			await runQuery(client, ["BEGIN"]);
+			const value = await fn(query);
+			await runQuery(client, ["COMMIT"]);
+			client.release();
+			return value;
+		} catch (error) {
+			try {
+				await runQuery(client, ["ROLLBACK"]);
+			} catch {
+				// The connection is released below.
+			}
+			releaseClient(client, error);
+			throw error;
 		}
-		throw error;
-	} finally {
-		client.release();
-	}
+	});
 }
 
 export const db = drizzle({ client: pool, schema });

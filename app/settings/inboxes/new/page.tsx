@@ -27,7 +27,9 @@ const STEPS = [
 
 export default async function AddInboxPage() {
 	const session = await auth();
-	if (!session?.hasAccess || session.role !== "admin") redirect("/settings/inboxes");
+	if (!session?.user?.id) redirect("/login");
+	if (!session.shopConnected) return null;
+	if (!session.activeWorkspaceId) redirect("/settings/store");
 
 	return (
 		<div>

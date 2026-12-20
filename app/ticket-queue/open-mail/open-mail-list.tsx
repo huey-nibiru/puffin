@@ -65,7 +65,7 @@ function PaperclipIcon({ className }: { className?: string }) {
 	);
 }
 
-function EmptyChannelColumn({ chatHref }: { chatHref: string | null }) {
+function EmptyChannelColumn() {
 	const ui = useInboxUi();
 	return (
 		<div className="flex h-full flex-col">
@@ -74,7 +74,7 @@ function EmptyChannelColumn({ chatHref }: { chatHref: string | null }) {
 				<p className="mt-4 text-[13px] text-zinc-500">{emptyListTitle(ui.status)}</p>
 			</div>
 			<div className="lg:hidden">
-				<ConnectChannelBoard chatHref={chatHref} />
+				<ConnectChannelBoard />
 			</div>
 		</div>
 	);
@@ -87,7 +87,6 @@ export function OpenMailList({
 	assignableUsers,
 	currentUserId,
 	emptyChannel = false,
-	chatHref = null,
 }: {
 	params: InboxParams;
 	inbox: InboxPage;
@@ -95,7 +94,6 @@ export function OpenMailList({
 	assignableUsers: TicketAssignee[];
 	currentUserId: string | null;
 	emptyChannel?: boolean;
-	chatHref?: string | null;
 }) {
 	const filterKey = listKey(params, location);
 	const serverSignature = [
@@ -307,7 +305,7 @@ export function OpenMailList({
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
 				{emptyChannel ? (
-					<EmptyChannelColumn chatHref={chatHref} />
+					<EmptyChannelColumn />
 				) : threads.length === 0 ? (
 					<div className="flex h-full flex-col items-center justify-center px-6 text-center">
 						<MailboxArt />

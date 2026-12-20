@@ -156,7 +156,6 @@ export function DashboardScreen({ desk }: { desk: DeskData }) {
 			<AnalyticsProvider value={{ accountId: desk.accountId, search: analyticsSearch }}>
 				<HelpdeskShell
 					desk={desk}
-					mode="helpdesk"
 					active="home"
 					title={dashboardName === "Home" ? "Home" : dashboardName}
 					fullScreen={full}

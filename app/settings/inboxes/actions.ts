@@ -8,8 +8,7 @@ import { createInbox, deleteInbox } from "@/lib/inboxes/service";
 
 async function adminAccount() {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id || !session.activeWorkspaceId) return null;
-	if (session.role !== "admin") return null;
+	if (!session?.shopConnected || !session.user?.id || !session.activeWorkspaceId) return null;
 	return { accountId: session.activeWorkspaceId, userId: session.user.id };
 }
 

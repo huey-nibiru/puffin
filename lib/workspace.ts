@@ -192,19 +192,33 @@ export async function issueWorkspaceCookie(input: {
 	return token;
 }
 
-/** Sent from the Shopify admin iframe, so production cookies cannot stay SameSite=Lax. */
 function workspaceCookieOptions() {
-	const embedded = process.env.NODE_ENV === "production";
+	const secure = process.env.NODE_ENV === "production";
 	return {
 		httpOnly: true,
-		sameSite: embedded ? ("none" as const) : ("lax" as const),
-		secure: embedded,
+		sameSite: "lax" as const,
+		secure,
 		path: "/",
 		maxAge: 60 * 60 * 12,
 	};
 }
 
-/** Logout must stick. Shopify's session token would otherwise sign the browser back in. */
+function expirePartitionedCookie(
+	jar: Awaited<ReturnType<typeof cookies>>,
+	name: string,
+) {
+	if (process.env.NODE_ENV !== "production") return;
+	jar.set(name, "", {
+		httpOnly: true,
+		sameSite: "none",
+		secure: true,
+		path: "/",
+		maxAge: 0,
+		partitioned: true,
+	});
+}
+
+/** Logout must stick so a leftover desk cookie cannot sign the browser back in. */
 export async function markSignedOut(): Promise<void> {
 	const jar = await cookies();
 	const options = workspaceCookieOptions();
@@ -212,19 +226,16 @@ export async function markSignedOut(): Promise<void> {
 	const expired = { ...options, maxAge: 0 };
 	for (const name of [workspaceCookieName(), shopCookieName()]) {
 		jar.set(name, "", expired);
-		if (process.env.NODE_ENV === "production") {
-			jar.set(name, "", { ...expired, partitioned: true });
-		}
+		expirePartitionedCookie(jar, name);
 	}
 }
 
 export async function clearSignedOut(): Promise<void> {
 	const jar = await cookies();
-	const expired = { ...workspaceCookieOptions(), maxAge: 0 };
+	const base = workspaceCookieOptions();
+	const expired = { ...base, maxAge: 0, expires: new Date(0) };
 	jar.set(signedOutCookieName(), "", expired);
-	if (process.env.NODE_ENV === "production") {
-		jar.set(signedOutCookieName(), "", { ...expired, partitioned: true });
-	}
+	expirePartitionedCookie(jar, signedOutCookieName());
 }
 
 export async function isSignedOut(): Promise<boolean> {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
 	connectShopFromCode,
-	embeddedAppUrl,
+	installStateMatches,
 	isShopDomain,
 	verifyShopifyHmac,
 } from "@/lib/shopify/install";
@@ -24,16 +24,12 @@ export async function GET(request: Request) {
 		.map((part) => part.trim())
 		.find((part) => part.startsWith("puffin_shopify_state="))
 		?.slice("puffin_shopify_state=".length);
-	if (!expected || decodeURIComponent(expected) !== `${shop}.${state}`) {
+	if (!expected || !installStateMatches(expected, shop, state)) {
 		return NextResponse.json({ error: "Shopify install expired" }, { status: 400 });
 	}
 	try {
 		await connectShopFromCode({ shop, code });
-		const target = embeddedAppUrl(shop);
-		const html = `<!doctype html><html><head><meta charset="utf-8"><title>Opening your shop</title></head><body><script>window.top.location.href=${JSON.stringify(target)};</script></body></html>`;
-		const response = new NextResponse(html, {
-			headers: { "content-type": "text/html; charset=utf-8" },
-		});
+		const response = NextResponse.redirect(new URL("/settings/store", url.origin));
 		response.cookies.set("puffin_shopify_state", "", { path: "/", maxAge: 0 });
 		return response;
 	} catch (error) {

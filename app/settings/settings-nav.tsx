@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-	CreditCard,
 	Download,
 	Gift,
 	Inbox,
@@ -16,12 +15,9 @@ import {
 	Pencil,
 	Plug,
 	Puzzle,
-	Receipt,
 	ScrollText,
 	Settings,
-	Shield,
 	SlidersHorizontal,
-	Smartphone,
 	Store,
 	Tag,
 	User,
@@ -41,8 +37,6 @@ export const SETTINGS_GROUPS: {
 		label: "Account",
 		items: [
 			{ href: "/settings", label: "Account settings", admin: false, icon: Settings },
-			{ href: "/settings/subscription", label: "Subscription", admin: false, icon: CreditCard },
-			{ href: "/settings/billing", label: "Usage and billing", admin: false, icon: Receipt },
 			{ href: "/settings/refer", label: "Refer a friend", admin: false, icon: Gift },
 			{ href: "/settings/store", label: "Stores", admin: false, icon: Store },
 			{ href: "/settings/import", label: "Import", admin: false, icon: Download },
@@ -54,7 +48,6 @@ export const SETTINGS_GROUPS: {
 		items: [
 			{ href: "/settings/profile", label: "Profile settings", admin: false, icon: User },
 			{ href: "/settings/mcp", label: "MCP", admin: false, icon: Workflow },
-			{ href: "/settings/mobile", label: "Mobile app", admin: false, icon: Smartphone },
 			{ href: "/settings/appearance", label: "Look and feel", admin: false, icon: Palette },
 		],
 	},
@@ -69,7 +62,6 @@ export const SETTINGS_GROUPS: {
 		label: "Channels",
 		items: [
 			{ href: "/settings/inboxes", label: "Inboxes", admin: false, icon: Inbox },
-			{ href: "/settings/auto-moderation", label: "Auto-moderation", admin: false, icon: Shield },
 			{ href: "/settings/order-editing", label: "Order editing", admin: false, icon: Pencil },
 		],
 	},

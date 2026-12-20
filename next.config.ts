@@ -14,6 +14,20 @@ const nextConfig: NextConfig = {
 	outputFileTracingIncludes: {
 		"/api/cron/poll-gmail": ["./lib/triage/nooly-response-playbook.txt"],
 	},
+	async redirects() {
+		return [
+			{
+				source: "/marketing",
+				destination: "/home",
+				permanent: false,
+			},
+			{
+				source: "/marketing/:path*",
+				destination: "/home",
+				permanent: false,
+			},
+		];
+	},
 	async headers() {
 		return [
 			{
@@ -21,8 +35,7 @@ const nextConfig: NextConfig = {
 				headers: [
 					{
 						key: "Content-Security-Policy",
-						value:
-							"frame-ancestors https://admin.shopify.com https://*.myshopify.com;",
+						value: "frame-ancestors 'none';",
 					},
 				],
 			},

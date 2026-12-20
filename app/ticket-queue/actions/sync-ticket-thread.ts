@@ -15,7 +15,7 @@ export async function syncTicketThread(
 	ticketId: string,
 ): Promise<SyncTicketThreadResult> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		throw new Error("Unauthorized");
 	}
 	if (!ticketId) {

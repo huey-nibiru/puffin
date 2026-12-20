@@ -3,7 +3,7 @@
 client_id = "78908d449a27428894f57710342ce026"
 name = "Puffin"
 application_url = "https://puffin-virid.vercel.app"
-embedded = true
+embedded = false
 
 [build]
 automatically_update_urls_on_dev = true
@@ -20,4 +20,8 @@ api_version = "2027-01"
 scopes = "read_orders,write_orders,read_products,read_customers,read_draft_orders,write_draft_orders,read_fulfillments"
 
 [auth]
-redirect_urls = [ "https://puffin-virid.vercel.app/api/shopify/callback" ]
+redirect_urls = [
+  "https://puffin-virid.vercel.app/api/shopify/callback",
+  "http://localhost:3000/api/shopify/callback",
+  "http://localhost:3001/api/shopify/callback"
+]

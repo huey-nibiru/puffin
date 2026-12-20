@@ -48,7 +48,7 @@ export async function createOrderLink(
 	draft: OrderLinkDraft,
 ): Promise<CreateOrderLinkResult> {
 	const session = await auth();
-	if (!session?.hasAccess) {
+	if (!session?.shopConnected) {
 		throw new Error("Unauthorized");
 	}
 

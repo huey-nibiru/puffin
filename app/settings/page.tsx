@@ -96,7 +96,8 @@ export default async function GettingStartedPage() {
 			</h2>
 			<p className="mt-2 text-sm leading-6 text-zinc-600">
 				One store is one desk. Mail lands in an inbox, becomes a ticket with one
-				contact reason, and a draft follows the playbook.
+				contact reason, and a draft follows the playbook. Puffin does not charge
+				merchants for this app.
 			</p>
 			<ol className="mt-6 divide-y divide-zinc-100 rounded-xl border border-zinc-200">
 				{steps.map((step, index) => (

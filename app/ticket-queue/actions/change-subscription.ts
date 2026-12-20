@@ -43,7 +43,7 @@ export async function loadTicketSubscriptions(
 > {
 	try {
 		const session = await auth();
-		if (!session?.hasAccess) {
+		if (!session?.shopConnected) {
 			return { ok: false, error: "You need to sign in to view subscriptions." };
 		}
 		if (!ticketId.trim()) {

@@ -1,93 +1,43 @@
+import { unscopedQuery } from "@/db";
 import { auth } from "@/lib/auth";
-import { deskCreationEnabled } from "@/lib/desks";
-import { bindRequestWorkspace } from "@/lib/workspace";
-import { AddDeskForm } from "../add-desk-form";
-import { saveStore } from "../actions";
-import { DeskField, DeskForm, fieldClass } from "../desk-form";
+import { StoresManager, type ManagedStore } from "./stores-manager";
 
 export default async function StorePage() {
 	const session = await auth();
-	const brand = session?.activeWorkspaceId
-		? await bindRequestWorkspace(session.activeWorkspaceId)
-		: null;
-	const isAdmin = session?.role === "admin";
-
-	return (
-		<div>
-			<h2 className="text-lg font-bold tracking-tight text-foreground">
-				Store
-			</h2>
-			<p className="mt-2 text-sm leading-6 text-zinc-600">
-				This desk is the workspace for one Shopify store. Tickets, mail, and
-				keys stay here.
-			</p>
-			<dl className="mt-6 rounded-xl border border-zinc-200 px-4 py-3">
-				<dt className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-					Shopify
-				</dt>
-				<dd className="mt-0.5 text-sm text-zinc-700">
-					{brand?.shopifyShopDomain ?? "Not connected"}
-				</dd>
-			</dl>
-			{brand && isAdmin ? (
-				<div className="mt-4 rounded-xl border border-zinc-200 bg-surface p-4">
-					<DeskForm action={saveStore} submitLabel="Save store">
-						<DeskField label="Store name">
-							<input
-								name="name"
-								required
-								defaultValue={brand.name}
-								className={fieldClass}
-							/>
-						</DeskField>
-						<DeskField label="Sender name">
-							<input
-								name="supportFromName"
-								required
-								defaultValue={brand.supportFromName}
-								className={fieldClass}
-							/>
-						</DeskField>
-						<DeskField label="Sender email">
-							<input
-								name="supportFromEmail"
-								type="email"
-								required
-								defaultValue={brand.supportFromEmail}
-								className={fieldClass}
-							/>
-						</DeskField>
-						<DeskField label="Ticket prefix">
-							<input
-								name="ticketPrefix"
-								required
-								defaultValue={brand.ticketPrefix}
-								className={fieldClass}
-							/>
-						</DeskField>
-					</DeskForm>
-				</div>
-			) : (
-				brand && (
-					<div className="mt-4 space-y-3 rounded-xl border border-zinc-200 px-4 py-3">
-						<Readout label="Store name" value={brand.name} />
-						<Readout label="Sender name" value={brand.supportFromName} />
-						<Readout label="Sender email" value={brand.supportFromEmail} />
-					</div>
-				)
-			)}
-			{isAdmin && deskCreationEnabled() && <AddDeskForm />}
-		</div>
-	);
+	const stores = session?.user?.id ? await storesForUser(session.user.id) : [];
+	return <StoresManager stores={stores} />;
 }
 
-function Readout({ label, value }: { label: string; value: string }) {
-	return (
-		<div>
-			<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-				{label}
-			</p>
-			<p className="mt-0.5 text-sm text-zinc-700">{value}</p>
-		</div>
+async function storesForUser(userId: string): Promise<ManagedStore[]> {
+	const rows = await unscopedQuery<{
+		id: string;
+		domain: string;
+		has_token: boolean;
+		has_refresh: boolean;
+		created_at: Date;
+	}>(
+		`SELECT w.id,
+		        w.shopify_shop_domain AS domain,
+		        (w.shopify_access_token IS NOT NULL) AS has_token,
+		        (w.shopify_refresh_token IS NOT NULL) AS has_refresh,
+		        w.created_at
+		 FROM workspaces w
+		 INNER JOIN memberships m ON m.workspace_id = w.id
+		 WHERE m.user_id = $1
+		   AND m.role = 'admin'
+		   AND m.status = 'active'
+		   AND w.shopify_shop_domain IS NOT NULL
+		 ORDER BY w.created_at`,
+		[userId],
 	);
+	return rows.map((row) => {
+		const domain = row.domain.trim().toLowerCase();
+		const connected = row.has_token || row.has_refresh;
+		return {
+			id: row.id,
+			handle: domain.replace(/\.myshopify\.com$/, ""),
+			domain,
+			status: connected ? "connected" : "reconnect",
+		};
+	});
 }

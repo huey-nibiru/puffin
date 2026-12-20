@@ -97,9 +97,7 @@ export async function OpenMailView({
 		? await loadCustomerPanel(thread.customerEmail, thread.customerName)
 		: null;
 	const threadOpen = Boolean(params.thread);
-	const comments = location.board === "comments";
 	const plainEmpty =
-		!comments &&
 		inbox.total === 0 &&
 		location.queueView === "open" &&
 		!location.search &&
@@ -109,9 +107,7 @@ export async function OpenMailView({
 		!params.status &&
 		!params.fromDate &&
 		!params.toDate;
-	const showBoard = (comments || plainEmpty) && !threadOpen;
-	const slug = currentBrand()?.slug;
-	const chatHref = slug ? `/w/${slug}/support` : null;
+	const showBoard = plainEmpty && !threadOpen;
 
 	const mailbox =
 		selectedMailbox ??
@@ -188,13 +184,12 @@ export async function OpenMailView({
 							assignableUsers={staff.assignableUsers}
 							currentUserId={session?.user?.id ?? null}
 							emptyChannel={showBoard}
-							chatHref={chatHref}
 						/>
 					</InboxListPane>
 					<InboxThreadSlot threadOpen={threadOpen}>
 						{showBoard ? (
 							<section className="hidden min-h-0 min-w-0 flex-1 overflow-y-auto lg:block">
-								<ConnectChannelBoard chatHref={chatHref} />
+								<ConnectChannelBoard />
 							</section>
 						) : (
 							<OpenThreadPane

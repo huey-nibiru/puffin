@@ -286,6 +286,24 @@ export const memberships = pgTable(
 	],
 );
 
+/** Code emailed before a new signup becomes an active admin. No user row yet. */
+export const signupConfirmations = pgTable("signup_confirmations", {
+	email: varchar("email", { length: 320 }).primaryKey(),
+	codeHash: text("code_hash").notNull(),
+	attempts: integer("attempts").notNull().default(0),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Code emailed to an existing account before its password is replaced. */
+export const passwordResetCodes = pgTable("password_reset_codes", {
+	email: varchar("email", { length: 320 }).primaryKey(),
+	codeHash: text("code_hash").notNull(),
+	attempts: integer("attempts").notNull().default(0),
+	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** One-time code emailed to an admin before this account is deleted. */
 export const accountDeletionCodes = pgTable(
 	"account_deletion_codes",

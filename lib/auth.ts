@@ -10,6 +10,7 @@ import {
 } from "./shop-session";
 import { authConfig } from "./auth.config";
 import { verifyPassword } from "./password";
+import { shopConnectionForWorkspace } from "./store-access";
 import { createTtlCache } from "./ttl-cache";
 import {
 	bindRequestWorkspace,
@@ -93,10 +94,43 @@ const nextAuth = NextAuth({
 			if (!email) return "/login?error=no-access";
 			if (profile && profile.email_verified === false) return "/login?error=no-access";
 
-			const rows = await loadMemberships(email);
-			const row = rows[0];
-			if (!row) return "/login?error=no-access";
+			let [account] = await unscopedQuery<{ id: string }>(
+				`SELECT id FROM users WHERE email = $1 LIMIT 1`,
+				[email],
+			);
+			if (!account && profile?.email) {
+				const created = await unscopedQuery<{ id: string }>(
+					`INSERT INTO users (email, name, google_id, avatar_url, role, status, approved_at)
+					 VALUES ($1, $2, $3, $4, 'agent', 'active', now())
+					 RETURNING id`,
+					[
+						email,
+						profile.name ?? user.name ?? null,
+						profile.sub ?? null,
+						(profile.picture as string | undefined) ?? user.image ?? null,
+					],
+				);
+				account = created[0];
+			}
+			if (!account) return "/login?error=no-access";
+
 			await clearSignedOut();
+			const row = (await loadMemberships(email))[0];
+			if (row) {
+				await issueWorkspaceCookie({
+					workspaceId: row.workspaceId,
+					userId: row.userId,
+					email: row.email,
+					name: row.name,
+					role: row.role,
+				});
+				await unscopedQuery(
+					`UPDATE memberships
+					 SET status = 'active', approved_at = COALESCE(approved_at, now()), updated_at = now()
+					 WHERE user_id = $1 AND status = 'invited'`,
+					[row.userId],
+				);
+			}
 
 			await unscopedQuery(
 				`UPDATE users
@@ -108,17 +142,11 @@ const nextAuth = NextAuth({
 				     updated_at = now()
 				 WHERE id = $1`,
 				[
-					row.userId,
+					account.id,
 					profile?.name ?? user.name ?? null,
 					profile?.sub ?? null,
 					(profile?.picture as string | undefined) ?? user.image ?? null,
 				],
-			);
-			await unscopedQuery(
-				`UPDATE memberships
-				 SET status = 'active', approved_at = COALESCE(approved_at, now()), updated_at = now()
-				 WHERE user_id = $1 AND status = 'invited'`,
-				[row.userId],
 			);
 
 			return true;
@@ -133,9 +161,15 @@ const nextAuth = NextAuth({
 			).toLowerCase();
 			if (!email) return token;
 
-			const rows = await membershipCache.get(email, () => loadMemberships(email), {
-				bust: Boolean(user || profile),
-			});
+			const [account] = await unscopedQuery<{ id: string }>(
+				`SELECT id FROM users WHERE email = $1 LIMIT 1`,
+				[email],
+			);
+			const rows = account
+				? await membershipCache.get(email, () => loadMemberships(email), {
+						bust: Boolean(user || profile),
+					})
+				: [];
 			const signed = await signedWorkspaceFromCookies();
 			const preferred =
 				signed && signed.email === email
@@ -146,11 +180,14 @@ const nextAuth = NextAuth({
 				rows[0] ??
 				null;
 
-			token.sub = row?.userId ?? token.sub;
+			token.sub = row?.userId ?? account?.id ?? token.sub;
 			token.email = email;
 			token.role = row?.role ?? null;
-			token.hasAccess = !!row;
+			token.hasAccess = Boolean(account);
 			token.activeWorkspaceId = row?.workspaceId ?? null;
+			token.shopConnected = row
+				? await shopConnectionForWorkspace(row.workspaceId)
+				: false;
 			return token;
 		},
 
@@ -159,6 +196,7 @@ const nextAuth = NextAuth({
 			session.user.email = (token.email as string) ?? session.user.email;
 			session.role = (token.role as "admin" | "agent" | null) ?? null;
 			session.hasAccess = token.hasAccess === true;
+			session.shopConnected = token.shopConnected === true;
 			session.activeWorkspaceId =
 				(token.activeWorkspaceId as string | null) ?? null;
 			return session;
@@ -224,7 +262,8 @@ async function sessionAfterMissingWorkspace<T extends {
 		return {
 			...session,
 			role: null,
-			hasAccess: false,
+			hasAccess: true,
+			shopConnected: false,
 			activeWorkspaceId: null,
 		};
 	}
@@ -240,38 +279,102 @@ async function sessionAfterMissingWorkspace<T extends {
 		...session,
 		role: next.role,
 		hasAccess: true,
+		shopConnected: await shopConnectionForWorkspace(next.workspaceId),
 		activeWorkspaceId: next.workspaceId,
 	};
 }
 
+function browsing<T extends {
+	role?: "admin" | "agent" | null;
+	hasAccess?: boolean;
+	shopConnected?: boolean;
+	activeWorkspaceId?: string | null;
+}>(session: T) {
+	return {
+		...session,
+		role: null,
+		hasAccess: true,
+		shopConnected: false,
+		activeWorkspaceId: null,
+	};
+}
+
+async function bindLiveDesk(
+	workspaceId: string,
+	userId: string,
+	email: string,
+	name: string | null,
+	role: "admin" | "agent",
+) {
+	await bindRequestWorkspace(workspaceId, userId);
+	await issueWorkspaceCookie({
+		workspaceId,
+		userId,
+		email,
+		name,
+		role,
+	}).catch(() => {
+		// Rendering can refuse cookie writes. The request is already bound.
+	});
+}
+
 export const auth = cache(async () => {
-	if (await isSignedOut()) return null;
 	const session = await readAuth();
-	if (session?.hasAccess && session.activeWorkspaceId && session.user?.id) {
-		try {
-			await bindRequestWorkspace(session.activeWorkspaceId, session.user.id);
-		} catch (error) {
-			if (!missingWorkspace(error)) throw error;
-			return sessionAfterMissingWorkspace(session);
+	if (await isSignedOut()) {
+		if (!session?.user) return null;
+		await clearSignedOut().catch(() => {});
+	}
+	if (session?.user?.email) {
+		const email = session.user.email.trim().toLowerCase();
+		const [account] = await unscopedQuery<{ id: string }>(
+			`SELECT id FROM users WHERE email = $1 LIMIT 1`,
+			[email],
+		);
+		// The account was removed. Drop the leftover session so login can start again.
+		if (!account) return null;
+	}
+	if (session?.user?.id) {
+		const live = await membershipsForUser(session.user.id);
+		const signed = await signedWorkspaceFromCookies();
+		const preferred =
+			signed && signed.userId === session.user.id
+				? signed.workspaceId
+				: session.activeWorkspaceId;
+		const member =
+			live.find((item) => item.workspaceId === preferred) ?? live[0] ?? null;
+		if (member) {
+			try {
+				await bindLiveDesk(
+					member.workspaceId,
+					session.user.id,
+					session.user.email ?? "",
+					session.user.name ?? null,
+					member.role,
+				);
+			} catch (error) {
+				if (!missingWorkspace(error)) throw error;
+				return sessionAfterMissingWorkspace(session);
+			}
+			return {
+				...session,
+				role: member.role,
+				hasAccess: true,
+				shopConnected: await shopConnectionForWorkspace(member.workspaceId),
+				activeWorkspaceId: member.workspaceId,
+			};
 		}
-		await issueWorkspaceCookie({
-			workspaceId: session.activeWorkspaceId,
-			userId: session.user.id,
-			email: session.user.email ?? "",
-			name: session.user.name ?? null,
-			role: session.role === "admin" ? "admin" : "agent",
-		}).catch(() => {
-			// Rendering can refuse cookie writes. The request is already bound.
-		});
-		return session;
+		if (session.user.email) forgetMemberships(session.user.email);
+		return browsing(session);
 	}
 	const shop = await signedWorkspaceFromCookies();
 	if (!shop) return session;
+	const live = await membershipsForUser(shop.userId);
+	const member = live.find((item) => item.workspaceId === shop.workspaceId) ?? null;
+	if (!member) return session ?? null;
 	try {
 		await bindRequestWorkspace(shop.workspaceId, shop.userId);
 	} catch (error) {
 		if (!missingWorkspace(error)) throw error;
-		if (session?.user?.id) return sessionAfterMissingWorkspace(session);
 		return session ?? null;
 	}
 	return {
@@ -280,8 +383,9 @@ export const auth = cache(async () => {
 			email: shop.email,
 			name: shop.name ?? undefined,
 		},
-		role: shop.role,
+		role: member.role,
 		hasAccess: true,
+		shopConnected: await shopConnectionForWorkspace(shop.workspaceId),
 		activeWorkspaceId: shop.workspaceId,
 		expires: new Date(shop.exp * 1000).toISOString(),
 	};

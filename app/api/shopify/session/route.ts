@@ -1,23 +1,31 @@
 import { NextResponse } from "next/server";
 import { connectShopFromIdToken } from "@/lib/shopify/install";
+import { deskHandoffPath, signDeskHandoff } from "@/lib/shopify/desk-handoff";
 import { shopCookieName, workspaceCookieName } from "@/lib/shop-session";
-import { isSignedOut } from "@/lib/workspace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** App Bridge sends a session token. We exchange it and open that store. */
+/** App Bridge sends an ID token. We exchange it and open that store. */
 export async function POST(request: Request) {
-	if (await isSignedOut()) {
-		return NextResponse.json({ error: "Signed out" }, { status: 401 });
-	}
 	const idToken = request.headers
 		.get("authorization")
 		?.replace(/^Bearer\s+/i, "")
 		.trim();
 	try {
 		const connected = await connectShopFromIdToken(idToken ?? "");
-		const response = NextResponse.json({ ok: true, slug: connected.slug });
+		const secret = process.env.AUTH_SECRET?.trim() ?? "";
+		const leaveUrl = secret
+			? new URL(
+					deskHandoffPath(signDeskHandoff(connected.sessionToken, secret)),
+					request.url,
+				).toString()
+			: null;
+		const response = NextResponse.json({
+			ok: true,
+			slug: connected.slug,
+			url: leaveUrl,
+		});
 		appendPartitionedSessionCookies(response, connected.sessionToken);
 		return response;
 	} catch (error) {

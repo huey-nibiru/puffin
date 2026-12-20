@@ -1,12 +1,15 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { unscopedQuery } from "@/db";
-import { auth } from "@/lib/auth";
+import { auth, forgetMemberships } from "@/lib/auth";
 import {
 	clearSignedOut,
 	genericPlaybook,
 	issueWorkspaceCookie,
 } from "@/lib/workspace";
 import { tokenRequest } from "./client";
+import { isShopDomain } from "./frame";
+
+export { isShopDomain };
 
 export const SHOPIFY_SCOPES = [
 	"read_orders",
@@ -47,10 +50,6 @@ function shopifyClientSecret(): string {
 	const value = process.env.SHOPIFY_CLIENT_SECRET?.trim();
 	if (!value) throw new Error("missing_config");
 	return value;
-}
-
-export function isShopDomain(value: string | null | undefined): value is string {
-	return Boolean(value && /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/i.test(value));
 }
 
 export function verifyShopifyIdToken(token: string | null | undefined): IdTokenPayload {
@@ -104,19 +103,73 @@ export function verifyWebhookHmac(rawBody: string, header: string | null): boole
 	return actual.length === wanted.length && timingSafeEqual(actual, wanted);
 }
 
-export function installUrl(shop: string, redirectUri: string, state: string): string {
-	const url = new URL(`https://${shop}/admin/oauth/authorize`);
-	url.searchParams.set("client_id", shopifyClientId());
-	url.searchParams.set("scope", SHOPIFY_SCOPES);
-	url.searchParams.set("redirect_uri", redirectUri);
-	url.searchParams.set("state", state);
-	return url.toString();
+function authorizeQuery(options: { redirectUri: string; state: string }): string {
+	return new URLSearchParams({
+		client_id: shopifyClientId(),
+		scope: SHOPIFY_SCOPES,
+		redirect_uri: options.redirectUri,
+		state: options.state,
+	}).toString();
 }
 
-/** Shopify admin URL that frames this app inside the merchant's store. */
-export function embeddedAppUrl(shop: string): string {
-	const handle = shop.replace(/\.myshopify\.com$/i, "");
-	return `https://admin.shopify.com/store/${handle}/apps/${shopifyClientId()}`;
+/** Grant path on admin.shopify.com. The myshopify `/admin/oauth/authorize` path 404s there. */
+function authorizePath(options: { redirectUri: string; state: string }): string {
+	return `/oauth/authorize?${authorizeQuery(options)}`;
+}
+
+/**
+ * Open the store grant screen. Account login already ran, and the store
+ * login path 404s once that store session is signed in.
+ */
+export function installUrl(
+	shop: string,
+	options: { redirectUri: string; state: string },
+): string {
+	const authorize = new URL(`https://${shop}/admin/oauth/authorize`);
+	authorize.searchParams.set("client_id", shopifyClientId());
+	authorize.searchParams.set("scope", SHOPIFY_SCOPES);
+	authorize.searchParams.set("redirect_uri", options.redirectUri);
+	authorize.searchParams.set("state", options.state);
+	return authorize.toString();
+}
+
+/** Shopify opens a standalone app on its own origin with shop and hmac. */
+export function shopifyLaunchShop(searchParams: URLSearchParams): string | null {
+	const shop = searchParams.get("shop")?.trim().toLowerCase() ?? "";
+	if (!isShopDomain(shop) || !searchParams.get("hmac")) return null;
+	if (!verifyShopifyHmac(searchParams)) return null;
+	return shop;
+}
+
+/**
+ * Shopify login, then the stores on that account. Picking a store opens that
+ * store's grant screen, which returns to this app's callback with the code.
+ */
+export function installUrlForChosenStore(options: {
+	redirectUri: string;
+	state: string;
+}): string {
+	const picker = new URL("https://admin.shopify.com/");
+	picker.searchParams.set("no_redirect", "true");
+	picker.searchParams.set("redirect", authorizePath(options));
+	const login = new URL("https://admin.shopify.com/login");
+	login.searchParams.set("redirect", `${picker.pathname}${picker.search}`);
+	return login.toString();
+}
+
+export function installStateCookie(shop: string | null, state: string): string {
+	return shop ? `${shop}.${state}` : `*.${state}`;
+}
+
+export function installStateMatches(cookieValue: string, shop: string, state: string): boolean {
+	if (!state) return false;
+	let value = cookieValue;
+	try {
+		value = decodeURIComponent(cookieValue);
+	} catch {
+		return false;
+	}
+	return value === `*.${state}` || value === `${shop}.${state}`;
 }
 
 /**
@@ -157,6 +210,7 @@ export async function connectShopFromIdToken(idToken: string): Promise<{
 		name: staff?.name || profile.name,
 		role: staff?.accountOwner === false ? "agent" : "admin",
 	});
+	await ensureSignedInAdmin(workspace.id);
 	const sessionToken = await issueWorkspaceCookie({
 		workspaceId: workspace.id,
 		userId: person.id,
@@ -165,6 +219,7 @@ export async function connectShopFromIdToken(idToken: string): Promise<{
 		role: person.role,
 		shop,
 	});
+	await clearSignedOut();
 	return { slug: workspace.slug, shop, sessionToken };
 }
 
@@ -178,9 +233,34 @@ export async function connectShopFromCode(options: {
 		code: options.code,
 		expiring: "1",
 	});
-	const profile = await shopProfile(options.shop, token.access_token);
+	return connectShopWithToken(options.shop, token);
+}
+
+/**
+ * After Shopify managed install, mint a token for a store that already approved
+ * the app. This avoids a second merchant confirmation.
+ */
+export async function connectInstalledShop(shop: string): Promise<{ slug: string }> {
+	const token = await tokenRequest(shop, {
+		grant_type: "client_credentials",
+		client_id: shopifyClientId(),
+		client_secret: shopifyClientSecret(),
+	});
+	return connectShopWithToken(shop, token);
+}
+
+async function connectShopWithToken(
+	shop: string,
+	token: {
+		access_token: string;
+		refresh_token?: string;
+		expires_in: number;
+		scope?: string;
+	},
+): Promise<{ slug: string }> {
+	const profile = await shopProfile(shop, token.access_token);
 	const workspace = await upsertShopWorkspace({
-		shop: options.shop,
+		shop,
 		name: profile.name,
 		email: profile.email,
 		accessToken: token.access_token,
@@ -189,21 +269,26 @@ export async function connectShopFromCode(options: {
 		expiresIn: token.expires_in,
 		attachWorkspaceId: await shopLessWorkspaceId(),
 	});
-	if (profile.email) {
-		await clearSignedOut();
-		const person = await ensureMember({
-			workspaceId: workspace.id,
-			email: profile.email,
-			name: profile.name,
-			role: "admin",
-		});
+	await clearSignedOut();
+	const signedIn = await ensureSignedInAdmin(workspace.id);
+	const person = signedIn
+		? signedIn
+		: profile.email
+			? await ensureMember({
+					workspaceId: workspace.id,
+					email: profile.email,
+					name: profile.name,
+					role: "admin",
+				})
+			: null;
+	if (person) {
 		await issueWorkspaceCookie({
 			workspaceId: workspace.id,
 			userId: person.id,
 			email: person.email,
 			name: person.name,
 			role: person.role,
-			shop: options.shop,
+			shop,
 		});
 	}
 	return { slug: workspace.slug };
@@ -392,6 +477,25 @@ async function uniqueSlug(raw: string): Promise<string> {
 		if (!slugs.has(next)) return next;
 	}
 	return `${base}-${Date.now().toString(36)}`;
+}
+
+/** The person who connected the shop is an admin of that desk, even with no store yet. */
+async function ensureSignedInAdmin(workspaceId: string): Promise<{
+	id: string;
+	email: string;
+	name: string | null;
+	role: "admin" | "agent";
+} | null> {
+	const session = await auth();
+	const email = session?.user?.email?.trim().toLowerCase();
+	if (!email) return null;
+	forgetMemberships(email);
+	return ensureMember({
+		workspaceId,
+		email,
+		name: session?.user?.name ?? null,
+		role: "admin",
+	});
 }
 
 async function ensureMember(input: {

@@ -7,6 +7,20 @@ export default async function SettingsSectionPage({
 	params: Promise<{ section: string }>;
 }) {
 	const { section } = await params;
+	if (section === "billing" || section === "subscription") {
+		return (
+			<div>
+				<h1 className="text-xl font-semibold tracking-tight text-zinc-900">
+					Puffin is free
+				</h1>
+				<p className="mt-2 max-w-xl text-sm leading-6 text-zinc-500">
+					This app does not charge merchants. There is no subscription, usage fee,
+					or plan to approve, and opening Puffin from Shopify admin does not add an
+					app charge.
+				</p>
+			</div>
+		);
+	}
 	const title = SETTINGS_PLACEHOLDERS[section];
 	if (!title) notFound();
 

@@ -11,7 +11,7 @@ export async function countTicketsForView(
 	filter: TicketViewFilter,
 ): Promise<number> {
 	const session = await auth();
-	if (!session?.hasAccess) {
+	if (!session?.shopConnected) {
 		throw new Error("Unauthorized");
 	}
 	if (!isTicketViewFilter(filter)) {

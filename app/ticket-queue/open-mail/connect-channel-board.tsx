@@ -9,7 +9,7 @@ type Channel = {
 	href: string | null;
 };
 
-export function ConnectChannelBoard({ chatHref }: { chatHref: string | null }) {
+export function ConnectChannelBoard() {
 	const [closed, setClosed] = useState<string | null>(null);
 	const channels: Channel[] = [
 		{
@@ -23,12 +23,6 @@ export function ConnectChannelBoard({ chatHref }: { chatHref: string | null }) {
 			name: "Voice",
 			body: "Take customer calls with your own number",
 			href: null,
-		},
-		{
-			id: "chat",
-			name: "Chat widget",
-			body: "Talk to visitors on your store in real time",
-			href: chatHref,
 		},
 		{
 			id: "meta",

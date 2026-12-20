@@ -612,7 +612,7 @@ export const getTicketAlertSnapshot = cache(
 	async (): Promise<TicketAlertSnapshot | null> => {
 		const session = await auth();
 		const userId = session?.user?.id;
-		if (!session?.hasAccess || !userId) return null;
+		if (!session?.shopConnected || !userId) return null;
 
 		try {
 			return await loadTicketAlertSnapshot(userId);

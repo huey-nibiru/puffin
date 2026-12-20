@@ -21,7 +21,7 @@ export async function createTicketFromOrderUpdate(
 	updateId: string,
 ): Promise<CreateTicketFromOrderUpdateResult> {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) {
+	if (!session?.shopConnected || !session.user?.id) {
 		return { ok: false, error: "Sign in to create a ticket." };
 	}
 
@@ -134,7 +134,7 @@ export async function dismissOrderUpdate(
 	updateId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
 	const session = await auth();
-	if (!session?.hasAccess) {
+	if (!session?.shopConnected) {
 		return { ok: false, error: "Sign in to dismiss." };
 	}
 

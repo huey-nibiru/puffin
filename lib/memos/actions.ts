@@ -18,7 +18,7 @@ const CONTEXT_MAX = 8000;
 
 async function requireDeskUser() {
 	const session = await auth();
-	if (!session?.hasAccess || !session.user?.id) return null;
+	if (!session?.shopConnected || !session.user?.id) return null;
 	return session;
 }
 

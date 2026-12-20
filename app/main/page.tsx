@@ -31,9 +31,10 @@ export async function generateMetadata({
 }
 
 export default async function MainPage({ searchParams }: MainPageProps) {
+	const params = await searchParams;
 	const session = await auth();
 
-	if (!session?.hasAccess) {
+	if (!session?.user) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-surface">
 				<p className="text-sm font-medium tracking-wide text-foreground">
@@ -42,8 +43,6 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 			</div>
 		);
 	}
-
-	const params = await searchParams;
 	const ticketId = one(params.ticket);
 	const search = one(params.q)?.trim() ?? "";
 	const viewParam = one(params.view);
@@ -68,16 +67,13 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		search,
 		saved: savedView?.query ?? null,
 		filter: savedView?.filter ?? null,
-		board: one(params.board) === "comments" ? "comments" : null,
 		unscoped: one(params.istatus) === "all",
 		channel: one(params.channel) === "gmail" ? "gmail" : "",
 		inboxId: one(params.inbox) ?? "",
 	};
 
 	const mailTitle =
-		location.board === "comments"
-			? "Comments"
-			: view === "spam"
+		view === "spam"
 				? "Spam"
 				: view === "trash"
 					? "Trash"
@@ -92,9 +88,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 	// Open tickets (Mine / Unassigned) must not share All conversations' key.
 	const mailActive = isOpenTicketsLocation(location)
 		? "open"
-		: location.board === "comments"
-			? "comments"
-			: view === "spam"
+		: view === "spam"
 				? "spam"
 				: view === "trash"
 					? "trash"

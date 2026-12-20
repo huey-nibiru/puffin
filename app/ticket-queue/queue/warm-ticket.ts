@@ -9,6 +9,6 @@ import { getTicketDetail } from "./queries";
  */
 export async function warmTicketRead(ticketId: string) {
 	const session = await auth();
-	if (!session?.hasAccess || !ticketId) return;
+	if (!session?.shopConnected || !ticketId) return;
 	await getTicketDetail(ticketId);
 }

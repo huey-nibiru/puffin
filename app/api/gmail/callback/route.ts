@@ -3,9 +3,13 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { importRecentMailbox } from "@/lib/gmail/poll-inbox";
 import { completeGmailOAuth, gmailResultUrl } from "@/lib/gmail/oauth";
+import { completePlatformGmailSetup } from "@/lib/gmail/platform-setup";
 import { runWithWorkspace } from "@/lib/workspace";
 
 export async function GET(request: Request) {
+	const platform = await completePlatformGmailSetup(request);
+	if (platform) return platform;
+
 	const url = new URL(request.url);
 	const session = await auth();
 	if (!session?.hasAccess || !session.user?.id) {
