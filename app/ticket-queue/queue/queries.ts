@@ -1117,6 +1117,15 @@ function buildLastResolution(
 	return { at: new Date(latestAt).toISOString(), kind: latestKind };
 }
 
+/** Shopify customer, orders, and desk history for an email address. */
+export function loadCustomerProfile(
+	customerEmail: string,
+	customerName: string | null,
+	currentOrderId?: string | null,
+): Promise<CustomerProfile> {
+	return getCustomerProfile(customerEmail, customerName, currentOrderId);
+}
+
 async function getCustomerProfile(
 	customerEmail: string,
 	customerName: string | null,

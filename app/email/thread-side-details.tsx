@@ -6,12 +6,14 @@ import {
 	getQueueStaff,
 	getTicketDetail,
 	getTicketThread,
+	loadCustomerProfile,
 } from "@/app/ticket-queue/queue/queries";
+import type { CustomerProfile } from "@/app/ticket-queue/_shared/queue-types";
 import type { ShopifyOrderListItem } from "@/app/ticket-queue/action-cards/shopify-orders-panel";
 import { TicketDetailPanel } from "@/app/ticket-queue/detail/ticket-detail-panel";
 import type { CustomerPanel, EmailThread } from "./types";
 
-export function ThreadSideDetails({
+export async function ThreadSideDetails({
 	thread,
 	customer,
 }: {
@@ -21,7 +23,15 @@ export function ThreadSideDetails({
 	const fallbackCustomer = toEmailDetailCustomer(customer, thread);
 
 	if (!thread.ticketId) {
-		return <EmailDetailPanel customer={fallbackCustomer} />;
+		return (
+			<EmailDetailPanel
+				customer={fallbackCustomer}
+				profile={await profileForEmail(
+					thread.customerEmail,
+					thread.customerName,
+				)}
+			/>
+		);
 	}
 
 	return (
@@ -53,7 +63,15 @@ async function TicketSideDetails({
 	]);
 
 	if (!ticket) {
-		return <EmailDetailPanel customer={fallbackCustomer} />;
+		return (
+			<EmailDetailPanel
+				customer={fallbackCustomer}
+				profile={await profileForEmail(
+					fallbackCustomer.email,
+					fallbackCustomer.name,
+				)}
+			/>
+		);
 	}
 
 	const blocked =
@@ -78,6 +96,15 @@ async function TicketSideDetails({
 			canEdit={canEditContents}
 		/>
 	);
+}
+
+async function profileForEmail(
+	email: string | null,
+	name: string | null,
+): Promise<CustomerProfile | null> {
+	const trimmed = email?.trim();
+	if (!trimmed) return null;
+	return loadCustomerProfile(trimmed, name);
 }
 
 function DetailPanelFallback() {

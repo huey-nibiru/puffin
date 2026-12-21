@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { InboxListPane } from "@/app/email/inbox-list-pane";
 import { ThreadMessages } from "@/app/email/thread-messages";
 import { STATUS_LABELS } from "@/app/email/params";
-import { loadCustomerPanel, loadInbox, loadThread } from "@/app/email/queries";
+import { loadInbox, loadThread } from "@/app/email/queries";
 import { ThreadSideDetails } from "@/app/email/thread-side-details";
 import type {
 	CustomerPanel,
@@ -93,9 +93,6 @@ export async function OpenMailView({
 			? inboxMailboxLabel(location.inboxId)
 			: Promise.resolve(null),
 	]);
-	const customer = thread?.customerEmail
-		? await loadCustomerPanel(thread.customerEmail, thread.customerName)
-		: null;
 	const threadOpen = Boolean(params.thread);
 	const plainEmpty =
 		inbox.total === 0 &&
@@ -197,7 +194,7 @@ export async function OpenMailView({
 								location={location}
 								thread={thread}
 								threadOpen={threadOpen}
-								customer={customer}
+								customer={null}
 							/>
 						)}
 					</InboxThreadSlot>

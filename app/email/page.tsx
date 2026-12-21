@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { DeskFrame } from "@/app/home/desk/frame";
 import { EmailInbox } from "./inbox";
 import { parseInboxSearchParams } from "./params";
-import { loadCustomerPanel, loadInbox, loadThread } from "./queries";
+import { loadInbox, loadThread } from "./queries";
 
 export const dynamic = "force-dynamic";
 
@@ -27,18 +27,10 @@ export default async function EmailPage({ searchParams }: EmailPageProps) {
 		loadInbox(params),
 		params.thread ? loadThread(params.thread) : Promise.resolve(null),
 	]);
-	const customer = thread?.customerEmail
-		? await loadCustomerPanel(thread.customerEmail, thread.customerName)
-		: null;
 
 	return (
 		<DeskFrame title="Email" active="email" fill showHeader={false}>
-			<EmailInbox
-				params={params}
-				inbox={inbox}
-				thread={thread}
-				customer={customer}
-			/>
+			<EmailInbox params={params} inbox={inbox} thread={thread} customer={null} />
 		</DeskFrame>
 	);
 }

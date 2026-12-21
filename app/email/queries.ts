@@ -12,15 +12,9 @@ import { isSupportFromEmail } from "@/lib/gmail/send-reply";
 import { currentBrand } from "@/lib/workspace";
 import { getObjectUrl } from "@/lib/s3/client";
 import { createTtlCache } from "@/lib/ttl-cache";
-import { findCustomerByEmail } from "@/lib/shopify/customers";
-import { findOrdersByEmail, type ShopifyOrder } from "@/lib/shopify/orders";
-import { orderDisplayTotal } from "@/lib/shopify/order-display-total";
-import { shopifyAdminOrderUrl } from "@/app/ticket-queue/_shared/shopify-admin-url";
-import { formatCurrency, formatShopifyStatus } from "@/app/ticket-queue/_shared/format";
 import { splitEmailBodies } from "./sanitize-html";
 import type {
 	ClassificationStatus,
-	CustomerPanel,
 	EmailThread,
 	InboxCounts,
 	InboxPage,
@@ -743,59 +737,5 @@ export async function loadThread(threadId: string): Promise<EmailThread | null> 
 			queueStatus === "trash"
 				? queueStatus
 				: null,
-	};
-}
-
-export async function loadCustomerPanel(
-	email: string,
-	fallbackName: string | null,
-): Promise<CustomerPanel | null> {
-	await requireAgent();
-	const trimmed = email.trim().toLowerCase();
-	if (!trimmed) return null;
-
-	const [customerResult, ordersResult] = await Promise.allSettled([
-		findCustomerByEmail(trimmed),
-		findOrdersByEmail(trimmed, { first: 50, detail: "history" }),
-	]);
-
-	const customer = customerResult.status === "fulfilled" ? customerResult.value : null;
-	const orders = ordersResult.status === "fulfilled" ? ordersResult.value : [];
-	const failed = customerResult.status === "rejected" || ordersResult.status === "rejected";
-	if (failed) {
-		console.error(
-			"[email] customer lookup failed:",
-			customerResult.status === "rejected" ? customerResult.reason : null,
-			ordersResult.status === "rejected" ? ordersResult.reason : null,
-		);
-	}
-
-	const name =
-		customer?.displayName ||
-		[customer?.firstName, customer?.lastName].filter(Boolean).join(" ") ||
-		fallbackName;
-
-	return {
-		email: trimmed,
-		name: name?.trim() || null,
-		phone: customer?.phone ?? null,
-		storeHref: `/customers?q=${encodeURIComponent(trimmed)}`,
-		orders: orders.map(toOrderLink),
-		error: failed ? "Some store details could not be loaded." : null,
-	};
-}
-
-function toOrderLink(order: ShopifyOrder) {
-	const total = orderDisplayTotal(order.currentTotal, order.total);
-	return {
-		id: order.shopifyOrderId,
-		name: order.orderName,
-		createdAt: order.shopifyCreatedAt.toISOString(),
-		totalLabel:
-			total == null ? null : formatCurrency(total, order.currencyCode || "USD"),
-		fulfillment: formatShopifyStatus(
-			order.displayFulfillmentStatus ?? order.fulfillmentStatus,
-		),
-		href: shopifyAdminOrderUrl(order.shopifyOrderId),
 	};
 }
