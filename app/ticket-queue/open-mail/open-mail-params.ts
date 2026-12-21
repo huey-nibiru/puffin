@@ -35,25 +35,23 @@ export type MailListLocation = {
 	channel?: "gmail" | "";
 	/** Sidebar inbox whose mail this list is showing. */
 	inboxId?: string;
+	/** Sidebar label filter. */
+	labelId?: string;
 };
 
-/** Open tickets: Mine, or the Unassigned queue. Channel inboxes stay separate. */
+/** Open tickets: the open queue, including assigned tickets. Channel inboxes stay separate. */
 export function isOpenTicketsLocation(location: MailListLocation): boolean {
-	if (location.channel) return false;
-	if (location.queueView === "mine") return true;
-	return (
-		location.filter?.assigned_to === "unassigned" ||
-		location.saved?.assigned === "unassigned"
-	);
-}
-
-/** All conversations: the full open list, with no assignment pills. */
-export function isAllConversationsLocation(location: MailListLocation): boolean {
-	if (location.channel || isOpenTicketsLocation(location)) {
-		return false;
-	}
+	if (location.channel || location.unscoped || location.labelId) return false;
+	if (location.saved?.saved === "open" || location.queueView === "mine") return true;
 	if (location.saved || location.filter) return false;
 	return location.queueView === "open";
+}
+
+/** All conversations: every status, with no assignment pills. */
+export function isAllConversationsLocation(location: MailListLocation): boolean {
+	if (location.channel || location.labelId) return false;
+	if (location.saved || location.filter) return false;
+	return location.unscoped === true;
 }
 
 const PAGE_MAX = 500;
@@ -184,6 +182,7 @@ export function mailListHref(
 	if (location.unscoped) search.set("istatus", "all");
 	if (location.channel) search.set("channel", location.channel);
 	if (location.inboxId) search.set("inbox", location.inboxId);
+	if (location.labelId) search.set("label", location.labelId);
 	if (next.view !== "all") search.set("box", next.view);
 	if (next.q) search.set("mailq", next.q);
 	if (next.from) search.set("from", next.from);

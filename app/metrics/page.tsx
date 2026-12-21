@@ -52,7 +52,7 @@ export default async function MetricsPage() {
 	const refundsApproved = currentUser.refundsApprovedCents / 100;
 
 	return (
-		<DeskFrame title="Reports" active="metrics" fill>
+		<DeskFrame title="Reports" active="metrics" fill showHeader={false}>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
 					<div className="flex items-center gap-2">

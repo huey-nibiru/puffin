@@ -76,6 +76,11 @@ const STATEMENTS = [
 		created_at timestamptz NOT NULL DEFAULT now()
 	)`,
 	`CREATE INDEX IF NOT EXISTS csat_ratings_account_created_idx ON csat_ratings (account_id, created_at)`,
+	`CREATE TABLE IF NOT EXISTS ticket_labels (
+		ticket_id uuid NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+		label_id uuid NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+		PRIMARY KEY (ticket_id, label_id)
+	)`,
 	`CREATE TABLE IF NOT EXISTS conversation_labels (
 		conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
 		label_id uuid NOT NULL REFERENCES labels(id) ON DELETE CASCADE,

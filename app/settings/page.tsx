@@ -1,10 +1,11 @@
-import { and, count, desc, eq, gt, lt } from "drizzle-orm";
+import { and, desc, eq, gt, lt } from "drizzle-orm";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { db } from "@/db";
-import { accountDeletionCodes, memberships } from "@/db/schema";
+import { accountDeletionCodes } from "@/db/schema";
 import { DELETION_MAX_ATTEMPTS } from "@/lib/account-deletion";
-import { bindRequestWorkspace, currentBrand, membershipsForUser } from "@/lib/workspace";
+import { loadOnboarding } from "@/lib/analytics/service";
+import { membershipsForUser } from "@/lib/workspace";
 import { DeleteAccountForm } from "./delete-account-form";
 
 export default async function GettingStartedPage() {
@@ -15,59 +16,10 @@ export default async function GettingStartedPage() {
 	const account =
 		membershipList.find((item) => item.workspaceId === session?.activeWorkspaceId) ??
 		null;
-	if (account && session?.user?.id) {
-		await bindRequestWorkspace(account.workspaceId, session.user.id);
-	}
-	const brand = currentBrand();
 	const isAdmin = account?.role === "admin";
-
-	const [members] = brand
-		? await db
-				.select({ value: count() })
-				.from(memberships)
-				.where(eq(memberships.workspaceId, brand.id))
-		: [{ value: 0 }];
-
-	const steps = [
-		{
-			title: "Connect this store",
-			body: brand?.shopifyShopDomain
-				? brand.shopifyShopDomain
-				: "Install Puffin on the Shopify shop this desk belongs to.",
-			done: Boolean(brand?.shopifyShopDomain),
-			href: "/settings/store",
-		},
-		{
-			title: "Add the email inbox",
-			body: brand?.gmailConnected
-				? `Mail from ${brand.gmailMailbox ?? "the connected mailbox"} becomes tickets.`
-				: "Connect the Gmail address customers already write to.",
-			done: Boolean(brand?.gmailConnected),
-			href: "/settings/inboxes",
-		},
-		{
-			title: "Invite the people who answer",
-			body:
-				(members?.value ?? 0) > 1
-					? "Agents sign in with email and a password, or with Google."
-					: "An administrator adds each person under Agents.",
-			done: (members?.value ?? 0) > 1,
-			href: isAdmin ? "/settings/agents" : "/settings/profile",
-		},
-		{
-			title: "Write the playbook",
-			body: "Drafts follow it. A refund, replacement, or cancellation still waits for a person.",
-			done: (brand?.playbook.trim().length ?? 0) > 40,
-			href: "/settings/guidance",
-		},
-		{
-			title: "Set the signature",
-			body: "Replies close with the store's signature.",
-			done: Boolean(brand?.signature.trim()),
-			href: "/settings/guidance",
-		},
-	];
-	const ready = steps.filter((step) => step.done).length;
+	const onboarding = account ? await loadOnboarding(account.workspaceId) : null;
+	const tasks = onboarding?.tasks ?? [];
+	const ready = onboarding?.done ?? 0;
 	const adminEmail = session?.user?.email ?? "";
 	const [pendingCode] =
 		isAdmin && session?.user?.id && account
@@ -89,7 +41,7 @@ export default async function GettingStartedPage() {
 	return (
 		<div>
 			<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-				{ready} of {steps.length} ready
+				{ready} of {tasks.length || 7} ready
 			</p>
 			<h2 className="mt-1 text-lg font-bold tracking-tight text-foreground">
 				Getting started
@@ -100,25 +52,29 @@ export default async function GettingStartedPage() {
 				merchants for this app.
 			</p>
 			<ol className="mt-6 divide-y divide-zinc-100 rounded-xl border border-zinc-200">
-				{steps.map((step, index) => (
-					<li key={step.title}>
+				{tasks.map((task, index) => (
+					<li key={task.key}>
 						<Link
-							href={step.href}
+							href={task.href}
 							className="flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-zinc-50">
 							<span
 								className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
-									step.done
+									task.done
 										? "bg-accent text-white"
 										: "border border-zinc-300 text-zinc-500"
 								}`}>
-								{step.done ? "✓" : index + 1}
+								{task.done ? "✓" : index + 1}
 							</span>
 							<span>
 								<span className="block text-sm font-medium text-foreground">
-									{step.title}
+									{task.label}
 								</span>
 								<span className="mt-0.5 block text-sm leading-5 text-zinc-500">
-									{step.body}
+									{task.derived
+										? "Completed from your account"
+										: task.done
+											? "Marked done"
+											: "Open this step to finish it"}
 								</span>
 							</span>
 						</Link>

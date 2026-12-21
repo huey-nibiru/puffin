@@ -122,7 +122,21 @@ export async function loadFacets(accountId: string): Promise<Facets> {
 			[accountId],
 		),
 	]);
-	return { agents, inboxes, labels, reasons, statuses: STATUSES };
+	const ticketReasons = [
+		{ id: "damaged_item", name: "Damaged item" },
+		{ id: "refund_request", name: "Refund request" },
+		{ id: "wismo", name: "Where is my order" },
+		{ id: "missing_item", name: "Missing item" },
+		{ id: "general_inquiry", name: "General inquiry" },
+		{ id: "other", name: "Other" },
+	];
+	return {
+		agents,
+		inboxes,
+		labels,
+		reasons: reasons.length ? reasons : ticketReasons,
+		statuses: STATUSES,
+	};
 }
 
 function windowFor(query: MetricQuery) {
@@ -140,17 +154,19 @@ export async function loadDataset(accountId: string, query: MetricQuery): Promis
 }
 
 async function loadTickets(accountId: string, start: Date, end: Date): Promise<Dataset> {
+	await ensureAnalyticsSchema();
 	const tickets = await unscopedQuery<{
 		id: string;
 		assignee_id: string | null;
 		assignee_name: string | null;
 		status: string;
+		category: string | null;
 		created_at: Date;
 		opened_at: Date;
 		resolved_at: Date | null;
 	}>(
 		`SELECT t.id, t.assigned_to AS assignee_id, COALESCE(NULLIF(u.name, ''), u.email) AS assignee_name,
-		        t.status, t.created_at, t.opened_at, t.resolved_at
+		        t.status, t.category::text AS category, t.created_at, t.opened_at, t.resolved_at
 		 FROM tickets t
 		 LEFT JOIN users u ON u.id = t.assigned_to
 		 WHERE t.workspace_id = $1
@@ -184,6 +200,18 @@ async function loadTickets(accountId: string, start: Date, end: Date): Promise<D
 		list.push(reply);
 		byTicket.set(reply.ticket_id, list);
 	}
+	const labelRows = ids.length
+		? await unscopedQuery<{ ticket_id: string; label_id: string }>(
+				`SELECT ticket_id, label_id FROM ticket_labels WHERE ticket_id = ANY($1::uuid[])`,
+				[ids],
+			).catch(() => [])
+		: [];
+	const labelsByTicket = new Map<string, string[]>();
+	for (const row of labelRows) {
+		const list = labelsByTicket.get(row.ticket_id) ?? [];
+		list.push(row.label_id);
+		labelsByTicket.set(row.ticket_id, list);
+	}
 	const conversations: Conversation[] = [];
 	const messages: AnalyticsMessage[] = [];
 	for (const ticket of tickets) {
@@ -201,8 +229,8 @@ async function loadTickets(accountId: string, start: Date, end: Date): Promise<D
 			assigneeId: ticket.assignee_id,
 			assigneeName: ticket.assignee_name,
 			status: asStatus(ticket.status),
-			contactReasonId: null,
-			labelIds: [],
+			contactReasonId: ticket.category,
+			labelIds: labelsByTicket.get(ticket.id) ?? [],
 			createdAt: iso(ticket.created_at) ?? new Date(0).toISOString(),
 			firstCustomerMessageAt: iso(ticket.opened_at),
 			firstAgentReplyAt: first ? iso(first.sent_at ?? first.created_at) : null,

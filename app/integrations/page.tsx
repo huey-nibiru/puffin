@@ -141,7 +141,7 @@ export default async function IntegrationsPage({
 	});
 
 	return (
-		<DeskFrame title="Integrations" active="integrations" fill requiresStore={false}>
+		<DeskFrame title="Integrations" active="integrations" fill requiresStore={false} showHeader={false}>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="border-b border-zinc-200 px-4 py-4 sm:px-10">
 					<div className="flex items-center gap-2">

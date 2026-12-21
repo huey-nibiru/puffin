@@ -18,6 +18,8 @@ export type MailScopeInput = {
 	channel?: "gmail" | "";
 	/** One sidebar inbox. Its address decides which threads belong here. */
 	inboxId?: string;
+	/** Limit the list to tickets with this label. */
+	labelId?: string;
 };
 
 function escapeLike(value: string): string {
@@ -289,6 +291,19 @@ function withMailbox(scope: SQL | null, mailbox: SQL | null): SQL | null {
 	return sql`(${scope}) AND (${mailbox})`;
 }
 
+function labelScope(labelId: string | null | undefined): SQL | null {
+	const id = labelId?.trim() ?? "";
+	if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+		return null;
+	}
+	return sql`EXISTS (
+		SELECT 1 FROM tickets
+		JOIN ticket_labels ON ticket_labels.ticket_id = tickets.id
+		WHERE tickets.gmail_thread_id = e.gmail_thread_id
+			AND ticket_labels.label_id = ${id}::uuid
+	)`;
+}
+
 async function addressForInbox(inboxId: string): Promise<string | null> {
 	const { unscopedQuery } = await import("@/db");
 	const { workspaceIdForQuery } = await import("@/lib/workspace");
@@ -325,7 +340,8 @@ export async function mailThreadScope(
 	const view = input?.queueView ?? "open";
 	const filter = input?.filter ?? null;
 	const mailbox = await mailboxScope(input);
-	const finish = (scope: SQL | null) => withMailbox(scope, mailbox);
+	const label = labelScope(input?.labelId);
+	const finish = (scope: SQL | null) => withMailbox(withMailbox(scope, mailbox), label);
 	if (search) return finish(await threadContainsText(search));
 
 	if (input?.unscoped) return finish(null);

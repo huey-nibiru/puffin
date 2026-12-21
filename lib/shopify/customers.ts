@@ -1,4 +1,8 @@
+import { eq, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { tickets } from "@/db/schema";
 import { createTtlCache } from "@/lib/ttl-cache";
+import { workspaceIdForQuery } from "@/lib/workspace";
 import { isShopifyConnected, shopifyGraphQL } from "./client";
 
 const CUSTOMER_BY_EMAIL = `#graphql
@@ -143,6 +147,45 @@ const SEARCH_CUSTOMERS = `#graphql
   }
 `;
 
+const SEARCH_CUSTOMERS_PUBLIC = `#graphql
+  query SearchCustomersPublic(
+    $first: Int
+    $after: String
+    $last: Int
+    $before: String
+    $query: String!
+  ) {
+    customers(
+      first: $first
+      after: $after
+      last: $last
+      before: $before
+      query: $query
+      sortKey: RELEVANCE
+    ) {
+      pageInfo {
+        hasNextPage
+        hasPreviousPage
+        startCursor
+        endCursor
+      }
+      edges {
+        node {
+          id
+          displayName
+          firstName
+          lastName
+          numberOfOrders
+          amountSpent { amount currencyCode }
+        }
+      }
+    }
+    customersCount(query: $query) {
+      count
+    }
+  }
+`;
+
 const LIST_CUSTOMERS = `#graphql
   query ListCustomers(
     $first: Int
@@ -207,6 +250,8 @@ export type ListedCustomer = {
 export type ListedCustomersPage = {
 	customers: ListedCustomer[];
 	totalCount: number;
+	storeCount: number | null;
+	restricted: boolean;
 	pageInfo: {
 		hasNextPage: boolean;
 		hasPreviousPage: boolean;
@@ -343,9 +388,213 @@ async function loadListedCustomers(options: {
 		if (after) variables.after = after;
 	}
 
-	const data = await shopifyGraphQL<{
-		customerSegmentMembers: {
-			totalCount: number;
+	try {
+		const data = await shopifyGraphQL<{
+			customerSegmentMembers: {
+				totalCount: number;
+				pageInfo: {
+					hasNextPage: boolean;
+					hasPreviousPage: boolean;
+					startCursor: string | null;
+					endCursor: string | null;
+				};
+				edges: { node: ListedCustomerNode }[];
+			};
+		}>(LIST_CUSTOMERS, variables);
+
+		const connection = data.customerSegmentMembers;
+		return {
+			customers: connection.edges.map((edge) => mapListedCustomer(edge.node)),
+			totalCount: connection.totalCount,
+			storeCount: connection.totalCount,
+			restricted: false,
+			pageInfo: connection.pageInfo,
+		};
+	} catch (error) {
+		if (!isProtectedCustomerError(error)) throw error;
+		return listCustomersFallback({
+			search: null,
+			sort,
+			reverse,
+			after,
+			before,
+			pageSize,
+		});
+	}
+}
+
+function isProtectedCustomerError(error: unknown): boolean {
+	const message = error instanceof Error ? error.message : "";
+	return /not approved|access denied|protected|Customer object|CustomerSegmentMember/i.test(
+		message,
+	);
+}
+
+async function shopifyCustomerCount(): Promise<number | null> {
+	try {
+		const data = await shopifyGraphQL<{
+			customersCount: { count: number } | null;
+		}>(`{ customersCount { count } }`);
+		return data.customersCount?.count ?? null;
+	} catch {
+		return null;
+	}
+}
+
+function deskCursor(offset: number): string {
+	return `desk:${offset}`;
+}
+
+function deskOffset(cursor: string | null): number {
+	if (!cursor?.startsWith("desk:")) return 0;
+	const value = Number(cursor.slice(5));
+	return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+async function listDeskCustomers(options: {
+	search: string | null;
+	sort: CustomerListSort;
+	reverse: boolean;
+	after: string | null;
+	before: string | null;
+	pageSize: number;
+}): Promise<ListedCustomersPage> {
+	const workspaceId = await workspaceIdForQuery();
+	const storeCount = await shopifyCustomerCount();
+	if (!workspaceId) {
+		return {
+			customers: [],
+			totalCount: 0,
+			storeCount,
+			restricted: true,
+			pageInfo: {
+				hasNextPage: false,
+				hasPreviousPage: false,
+				startCursor: null,
+				endCursor: null,
+			},
+		};
+	}
+
+	const rows = await db
+		.select({
+			email: sql<string>`lower(${tickets.customerEmail})`,
+			name: sql<string | null>`max(${tickets.customerName})`,
+			ticketCount: sql<number>`count(*)::int`,
+		})
+		.from(tickets)
+		.where(eq(tickets.workspaceId, workspaceId))
+		.groupBy(sql`lower(${tickets.customerEmail})`);
+
+	const needle = options.search?.trim().toLowerCase() ?? "";
+	const customers = sortListedCustomers(
+		rows
+			.map((row) => ({
+				id: `desk:${row.email}`,
+				name: row.name?.trim() || row.email,
+				email: row.email,
+				emailSubscription: "unsubscribed" as const,
+				location: null,
+				orderCount: row.ticketCount,
+				amountSpent: 0,
+				currencyCode: "USD",
+			}))
+			.filter((customer) => {
+				if (!needle) return true;
+				return (
+					customer.name.toLowerCase().includes(needle) ||
+					(customer.email ?? "").includes(needle)
+				);
+			}),
+		options.sort,
+		options.reverse,
+	);
+
+	let start = 0;
+	if (options.before) {
+		start = Math.max(0, deskOffset(options.before) - options.pageSize);
+	} else if (options.after) {
+		start = deskOffset(options.after);
+	}
+	const page = customers.slice(start, start + options.pageSize);
+	const end = start + page.length;
+
+	return {
+		customers: page,
+		totalCount: customers.length,
+		storeCount,
+		restricted: true,
+		pageInfo: {
+			hasNextPage: end < customers.length,
+			hasPreviousPage: start > 0,
+			startCursor: page.length ? deskCursor(start) : null,
+			endCursor: page.length ? deskCursor(end) : null,
+		},
+	};
+}
+
+const LIST_CUSTOMERS_FALLBACK = `#graphql
+  query ListCustomersFallback(
+    $first: Int
+    $after: String
+    $last: Int
+    $before: String
+  ) {
+    customers(
+      first: $first
+      after: $after
+      last: $last
+      before: $before
+      sortKey: UPDATED_AT
+    ) {
+      pageInfo {
+        hasNextPage
+        hasPreviousPage
+        startCursor
+        endCursor
+      }
+      edges {
+        node {
+          id
+          displayName
+          firstName
+          lastName
+          numberOfOrders
+          amountSpent { amount currencyCode }
+          defaultEmailAddress { emailAddress marketingState }
+          defaultAddress {
+            city
+            provinceCode
+            country
+          }
+        }
+      }
+    }
+    customersCount {
+      count
+    }
+  }
+`;
+
+async function listCustomersFallback(options: {
+	search: string | null;
+	sort: CustomerListSort;
+	reverse: boolean;
+	after: string | null;
+	before: string | null;
+	pageSize: number;
+}): Promise<ListedCustomersPage> {
+	const variables: Record<string, unknown> = {};
+	if (options.before) {
+		variables.last = options.pageSize;
+		variables.before = options.before;
+	} else {
+		variables.first = options.pageSize;
+		if (options.after) variables.after = options.after;
+	}
+
+	let data: {
+		customers: {
 			pageInfo: {
 				hasNextPage: boolean;
 				hasPreviousPage: boolean;
@@ -354,15 +603,70 @@ async function loadListedCustomers(options: {
 			};
 			edges: { node: ListedCustomerNode }[];
 		};
-	}>(LIST_CUSTOMERS, variables);
+		customersCount: { count: number } | null;
+	};
+	try {
+		data = await shopifyGraphQL(LIST_CUSTOMERS_FALLBACK, variables);
+	} catch (error) {
+		if (!isProtectedCustomerError(error)) throw error;
+		try {
+			data = await shopifyGraphQL(LIST_CUSTOMERS_FALLBACK_PUBLIC, variables);
+		} catch (publicError) {
+			if (!isProtectedCustomerError(publicError)) throw publicError;
+			return listDeskCustomers(options);
+		}
+	}
 
-	const connection = data.customerSegmentMembers;
+	const customers = sortListedCustomers(
+		data.customers.edges.map((edge) => mapListedCustomer(edge.node)),
+		options.sort,
+		options.reverse,
+	);
 	return {
-		customers: connection.edges.map((edge) => mapListedCustomer(edge.node)),
-		totalCount: connection.totalCount,
-		pageInfo: connection.pageInfo,
+		customers,
+		totalCount: data.customersCount?.count ?? customers.length,
+		storeCount: data.customersCount?.count ?? customers.length,
+		restricted: false,
+		pageInfo: data.customers.pageInfo,
 	};
 }
+
+const LIST_CUSTOMERS_FALLBACK_PUBLIC = `#graphql
+  query ListCustomersFallbackPublic(
+    $first: Int
+    $after: String
+    $last: Int
+    $before: String
+  ) {
+    customers(
+      first: $first
+      after: $after
+      last: $last
+      before: $before
+      sortKey: UPDATED_AT
+    ) {
+      pageInfo {
+        hasNextPage
+        hasPreviousPage
+        startCursor
+        endCursor
+      }
+      edges {
+        node {
+          id
+          displayName
+          firstName
+          lastName
+          numberOfOrders
+          amountSpent { amount currencyCode }
+        }
+      }
+    }
+    customersCount {
+      count
+    }
+  }
+`;
 
 function toShopifyCustomerQuery(term: string): string {
 	const safe = term.replace(/["\\]/g, "").slice(0, 120);
@@ -403,7 +707,7 @@ async function searchCustomers(options: {
 		if (options.after) variables.after = options.after;
 	}
 
-	const data = await shopifyGraphQL<{
+	let data: {
 		customers: {
 			pageInfo: {
 				hasNextPage: boolean;
@@ -414,7 +718,18 @@ async function searchCustomers(options: {
 			edges: { node: ListedCustomerNode }[];
 		};
 		customersCount: { count: number } | null;
-	}>(SEARCH_CUSTOMERS, variables);
+	};
+	try {
+		data = await shopifyGraphQL(SEARCH_CUSTOMERS, variables);
+	} catch (error) {
+		if (!isProtectedCustomerError(error)) throw error;
+		try {
+			data = await shopifyGraphQL(SEARCH_CUSTOMERS_PUBLIC, variables);
+		} catch (publicError) {
+			if (!isProtectedCustomerError(publicError)) throw publicError;
+			return listDeskCustomers(options);
+		}
+	}
 
 	const customers = sortListedCustomers(
 		data.customers.edges.map((edge) => mapListedCustomer(edge.node)),
@@ -424,6 +739,8 @@ async function searchCustomers(options: {
 	return {
 		customers,
 		totalCount: data.customersCount?.count ?? customers.length,
+		storeCount: data.customersCount?.count ?? customers.length,
+		restricted: false,
 		pageInfo: data.customers.pageInfo,
 	};
 }

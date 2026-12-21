@@ -5,7 +5,7 @@ import { StoresManager, type ManagedStore } from "./stores-manager";
 export default async function StorePage() {
 	const session = await auth();
 	const stores = session?.user?.id ? await storesForUser(session.user.id) : [];
-	return <StoresManager stores={stores} />;
+	return <StoresManager stores={stores} activeStoreId={session?.activeWorkspaceId ?? null} />;
 }
 
 async function storesForUser(userId: string): Promise<ManagedStore[]> {

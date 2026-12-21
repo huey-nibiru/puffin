@@ -27,6 +27,7 @@ import { CopyTicketLinkButton } from "./copy-ticket-link-button";
 import { TicketAssignment } from "./ticket-assignment";
 import { useTicketMobile } from "../shell/ticket-mobile";
 import { TicketOverflowMenu } from "./ticket-overflow-menu";
+import { TicketLabelsButton } from "./ticket-labels-button";
 import { TicketReplyComposer } from "./ticket-reply-composer";
 import { TicketStatusMenu } from "./ticket-status-menu";
 import type {
@@ -323,6 +324,7 @@ export function TicketMessagePanel({
 						currentUserRole={currentUserRole}
 					/>
 					<CopyTicketLinkButton ticketId={ticketId} />
+					<TicketLabelsButton ticketId={ticketId} />
 					<TicketOverflowMenu
 						ticketId={ticketId}
 						status={ticketStatus}

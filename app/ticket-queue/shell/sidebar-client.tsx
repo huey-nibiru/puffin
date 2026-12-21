@@ -822,11 +822,6 @@ export function SidebarClient({
 											href: "/settings/guidance",
 											icon: ChartColumn,
 										},
-										{
-											label: "Customer portal",
-											href: "/portal",
-											icon: Workflow,
-										},
 										toolsItems[1]!,
 										{
 											label: "Reports",

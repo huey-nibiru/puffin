@@ -11,11 +11,18 @@ export type ManagedStore = {
 	handle: string;
 	domain: string;
 	status: "connected" | "reconnect";
+	current?: boolean;
 };
 
 type StatusFilter = "all" | ManagedStore["status"];
 
-export function StoresManager({ stores }: { stores: ManagedStore[] }) {
+export function StoresManager({
+	stores,
+	activeStoreId,
+}: {
+	stores: ManagedStore[];
+	activeStoreId?: string | null;
+}) {
 	const router = useRouter();
 	const [query, setQuery] = useState("");
 	const [status, setStatus] = useState<StatusFilter>("all");
@@ -185,7 +192,13 @@ export function StoresManager({ stores }: { stores: ManagedStore[] }) {
 													store.status === "connected" ? "bg-emerald-500" : "bg-amber-700"
 												}`}
 											/>
-											{store.status === "connected" ? "Connected" : "Needs reconnecting"}
+											{store.id === activeStoreId
+												? store.status === "connected"
+													? "This desk"
+													: "Needs reconnecting"
+												: store.status === "connected"
+													? "Connected"
+													: "Needs reconnecting"}
 										</span>
 									</td>
 									<td className="px-4 py-3">

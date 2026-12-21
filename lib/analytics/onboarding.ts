@@ -26,7 +26,6 @@ export const ONBOARDING_TASKS = [
 		label: "Teach your AI agent about your store",
 		href: "/settings/guidance",
 	},
-	{ key: "customer_portal", label: "Set up customer portal", href: "/support" },
 ] as const;
 
 export type OnboardingKey = (typeof ONBOARDING_TASKS)[number]["key"];

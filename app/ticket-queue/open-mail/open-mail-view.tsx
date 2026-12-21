@@ -249,6 +249,7 @@ function statusLocation(
 		unscoped: status === "all",
 		channel: location.channel,
 		inboxId: location.inboxId,
+		labelId: location.labelId,
 	};
 }
 
@@ -257,8 +258,14 @@ function inboxTitle(
 	mailbox: string | null,
 ): string {
 	if (location.channel === "gmail") return mailbox || "Gmail";
+	if (location.labelId) return "Label";
+	if (location.saved?.name) return location.saved.name;
+	if (location.queueView === "spam") return "Spam";
 	if (location.queueView === "trash") return "Trash";
-	return "Conversations";
+	if (location.queueView === "snoozed") return "Pending";
+	if (location.queueView === "closed") return "Resolved tickets";
+	if (location.unscoped) return "All conversations";
+	return "Open tickets";
 }
 
 async function OpenThreadPane({

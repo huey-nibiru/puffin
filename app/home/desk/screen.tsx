@@ -325,7 +325,7 @@ function Toolbar({
 	const compareLabel =
 		compare === "previous_period" ? "Previous period" : compare === "previous_year" ? "Previous year" : compare === "previous_year_dow" ? "Previous year (match day of week)" : compare === "custom" ? "Custom range" : "No comparison";
 	const chips = [
-		...split(search.get("status")).map((value) => ({ key: "status", value, label: value })),
+		...split(search.get("status")).map((value) => ({ key: "status", value, label: facets.statuses.find((item) => item.id === value)?.name ?? value })),
 		...split(search.get("agent")).map((value) => ({ key: "agent", value, label: facets.agents.find((item) => item.id === value)?.name ?? value })),
 		...split(search.get("inbox")).map((value) => ({ key: "inbox", value, label: facets.inboxes.find((item) => item.id === value)?.name ?? value })),
 		...split(search.get("label")).map((value) => ({ key: "label", value, label: facets.labels.find((item) => item.id === value)?.name ?? value })),
@@ -555,7 +555,7 @@ function FilterMenu({
 													else params.delete(open);
 												})}
 											/>
-											{option.name}
+											<span className="whitespace-nowrap">{option.name}</span>
 										</label>
 									</li>
 								);

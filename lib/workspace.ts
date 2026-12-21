@@ -17,13 +17,6 @@ import {
 	type AgentToolConfig,
 } from "@/lib/triage/agent-tool";
 
-export type FormBrand = {
-	name: string;
-	ink: string;
-	cream: string;
-	accent: string;
-};
-
 export type WorkspaceBrand = {
 	id: string;
 	slug: string;
@@ -35,7 +28,6 @@ export type WorkspaceBrand = {
 	playbook: string;
 	agentTool: AgentToolConfig;
 	catalog: unknown;
-	formBrand: FormBrand;
 	shopifyShopDomain: string | null;
 	gmailMailbox: string | null;
 	gmailConnected: boolean;
@@ -58,7 +50,6 @@ type WorkspaceRow = {
 	playbook: string;
 	agent_config: unknown;
 	catalog: unknown;
-	form_brand: unknown;
 	shopify_shop_domain: string | null;
 	gmail_mailbox: string | null;
 	gmail_connected: boolean;
@@ -67,13 +58,6 @@ type WorkspaceRow = {
 const storage = new AsyncLocalStorage<WorkspaceStore>();
 const resolving = new AsyncLocalStorage<true>();
 const legacyPrepared = new Set<string>();
-
-const PUFFIN_FORM: FormBrand = {
-	name: "puffin",
-	ink: "#171512",
-	cream: "#FAF7EF",
-	accent: "#F5D949",
-};
 
 const GENERIC_PLAYBOOK = `Write like a person at this store, not a help desk.
 
@@ -288,7 +272,7 @@ export async function membershipsForUser(userId: string): Promise<
 	);
 }
 
-const WORKSPACE_COLUMNS = `id, slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook, agent_config, catalog, form_brand, shopify_shop_domain, gmail_mailbox, gmail_connected`;
+const WORKSPACE_COLUMNS = `id, slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook, agent_config, catalog, shopify_shop_domain, gmail_mailbox, gmail_connected`;
 
 async function prepareWorkspace(workspaceId: string): Promise<WorkspaceBrand> {
 	const row = await fetchRow(workspaceId);
@@ -341,7 +325,6 @@ async function ensureLegacyDefaults(row: WorkspaceRow): Promise<void> {
 	};
 	if (!row.playbook.trim()) push("playbook", readSeedPlaybook());
 	if (!row.catalog) push("catalog", JSON.stringify(CATALOG_SEED));
-	if (!row.form_brand) push("form_brand", JSON.stringify(PUFFIN_FORM));
 	if (!row.shopify_shop_domain && process.env.SHOPIFY_SHOP_DOMAIN?.trim()) {
 		push("shopify_shop_domain", process.env.SHOPIFY_SHOP_DOMAIN.trim());
 	}
@@ -366,7 +349,7 @@ async function ensureLegacyDefaults(row: WorkspaceRow): Promise<void> {
 	values.push(row.id);
 	const assignments = sets.map((assignment, index) => {
 		const column = assignment.split(" ")[0];
-		if (column === "catalog" || column === "form_brand") {
+		if (column === "catalog") {
 			return `${column} = $${index + 1}::jsonb`;
 		}
 		return assignment;
@@ -405,31 +388,9 @@ function toBrand(row: WorkspaceRow): WorkspaceBrand {
 		playbook: row.playbook,
 		agentTool: parseAgentToolConfig(row.agent_config),
 		catalog: row.catalog,
-		formBrand: formBrandOf(row),
 		shopifyShopDomain: row.shopify_shop_domain,
 		gmailMailbox: row.gmail_mailbox,
 		gmailConnected: row.gmail_connected,
-	};
-}
-
-function formBrandOf(row: WorkspaceRow): FormBrand {
-	const value = row.form_brand;
-	if (value && typeof value === "object") {
-		const brand = value as Partial<FormBrand>;
-		if (brand.ink && brand.cream && brand.accent) {
-			return {
-				name: brand.name || row.name,
-				ink: brand.ink,
-				cream: brand.cream,
-				accent: brand.accent,
-			};
-		}
-	}
-	return {
-		name: row.name,
-		ink: "#18181b",
-		cream: "#fafafa",
-		accent: "#18181b",
 	};
 }
 

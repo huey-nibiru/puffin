@@ -37,11 +37,8 @@ export const authConfig = {
 				pathname.startsWith("/auth/shopify-complete/") ||
 				pathname === "/auth/open-desk" ||
 				pathname === "/no-access" ||
-				pathname === "/support" ||
-				pathname.startsWith("/w/") ||
 				pathname.startsWith("/api/auth") ||
 				pathname.startsWith("/api/cron") ||
-				pathname.startsWith("/api/tickets") ||
 				pathname.startsWith("/api/shopify") ||
 				pathname === "/api/gmail/callback";
 			if (isPublic) return true;

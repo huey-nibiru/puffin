@@ -53,6 +53,8 @@ function scopeInput(location: MailListLocation | null | undefined): MailScopeInp
 	const channel = location?.channel === "gmail" ? location.channel : "";
 	const inboxId =
 		location && typeof location.inboxId === "string" ? location.inboxId.slice(0, 64) : "";
+	const labelId =
+		location && typeof location.labelId === "string" ? location.labelId.slice(0, 64) : "";
 	return {
 		queueView,
 		search,
@@ -60,6 +62,7 @@ function scopeInput(location: MailListLocation | null | undefined): MailScopeInp
 		unscoped: location?.unscoped === true,
 		channel,
 		inboxId,
+		labelId,
 	};
 }
 
@@ -75,7 +78,8 @@ export async function loadOpenMailPage(
 	const plainOpen =
 		locationInput.queueView === "open" &&
 		!locationInput.search &&
-		!locationInput.filter;
+		!locationInput.filter &&
+		!locationInput.labelId;
 	const claim =
 		plainOpen && input.thread ? await openThreadClaim(input.thread) : "none";
 	const scope = await mailThreadScope(locationInput, {

@@ -32,7 +32,7 @@ export default async function EmailPage({ searchParams }: EmailPageProps) {
 		: null;
 
 	return (
-		<DeskFrame title="Email" active="email" fill>
+		<DeskFrame title="Email" active="email" fill showHeader={false}>
 			<EmailInbox
 				params={params}
 				inbox={inbox}

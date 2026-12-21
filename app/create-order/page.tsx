@@ -18,7 +18,7 @@ export default async function CreateOrderPage() {
 	}
 
 	return (
-		<DeskFrame title="Create order" active="create-order" fill>
+		<DeskFrame title="Create order" active="create-order" fill showHeader={false}>
 			<CreateOrderView
 				catalog={parseStoreCatalog(currentBrand()?.catalog)}
 				storeName={currentBrand()?.name ?? "this store"}

@@ -25,10 +25,23 @@ import { setColorTheme } from "@/app/settings/actions";
 import { switchWorkspace } from "@/app/ticket-queue/shell/switch-workspace";
 import { useTheme } from "@/app/theme-provider";
 import { COLOR_THEMES, isColorTheme, type ColorTheme } from "@/lib/color-theme";
+import {
+	AUTO_OFFLINE_KEY,
+	GLASS_KEY,
+	PRESENCE_KEY,
+	SCENE_KEY,
+	SIDEBAR_MODE_KEY,
+	SOUNDS_KEY,
+	playInterfaceSound,
+	readPref,
+	writePref,
+	type GlassMode,
+	type Presence,
+	type SceneMode,
+	type SidebarMode,
+} from "./desk-prefs";
 
 type Workspace = { id: string; name: string; role: string };
-type Presence = "online" | "busy" | "offline";
-type SidebarMode = "attached" | "floating";
 
 const card = "rounded-[18px] bg-surface text-foreground shadow-[0_1px_2px_rgba(24,24,27,0.06),0_6px_16px_rgba(24,24,27,0.05)]";
 
@@ -44,14 +57,18 @@ export function UserMenu({
 	accountId,
 	accountName,
 	workspaces,
+	agentCount,
 	onClose,
+	onPresence,
 }: {
 	name: string;
 	email: string;
 	accountId: string;
 	accountName: string;
 	workspaces: Workspace[];
+	agentCount: number;
 	onClose: () => void;
+	onPresence?: (presence: Presence) => void;
 }) {
 	const router = useRouter();
 	const { theme, setTheme } = useTheme();
@@ -59,6 +76,9 @@ export function UserMenu({
 	const [autoOffline, setAutoOffline] = useState(true);
 	const [sounds, setSounds] = useState(false);
 	const [sidebar, setSidebar] = useState<SidebarMode>("attached");
+	const [scene, setScene] = useState<SceneMode>("gradient");
+	const [glass, setGlass] = useState<GlassMode>("frosted");
+	const [shortcutsOpen, setShortcutsOpen] = useState(false);
 	const [colorTheme, setColor] = useState<ColorTheme>("earth");
 	const [savingTheme, setSavingTheme] = useState(false);
 	const [switching, setSwitching] = useState(false);
@@ -66,7 +86,26 @@ export function UserMenu({
 	useEffect(() => {
 		const value = document.documentElement.dataset.colorTheme;
 		if (value && isColorTheme(value)) setColor(value);
+		const storedPresence = readPref(PRESENCE_KEY);
+		if (storedPresence === "busy" || storedPresence === "offline" || storedPresence === "online") {
+			setPresence(storedPresence);
+		}
+		setAutoOffline(readPref(AUTO_OFFLINE_KEY) !== "0");
+		setSounds(readPref(SOUNDS_KEY) === "1");
+		setSidebar(readPref(SIDEBAR_MODE_KEY) === "floating" ? "floating" : "attached");
+		const storedScene = readPref(SCENE_KEY);
+		if (storedScene === "solid" || storedScene === "none" || storedScene === "gradient") {
+			setScene(storedScene);
+		}
+		setGlass(readPref(GLASS_KEY) === "clear" ? "clear" : "frosted");
 	}, []);
+
+	function choosePresence(next: Presence) {
+		setPresence(next);
+		writePref(PRESENCE_KEY, next);
+		onPresence?.(next);
+		playInterfaceSound();
+	}
 
 	async function chooseTheme(theme: ColorTheme) {
 		const previous = colorTheme;
@@ -110,7 +149,7 @@ export function UserMenu({
 								key={item.id}
 								type="button"
 								aria-pressed={selected}
-								onClick={() => setPresence(item.id)}
+								onClick={() => choosePresence(item.id)}
 								className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] ${
 									selected ? "bg-zinc-100 font-medium text-zinc-900" : "text-zinc-800"
 								}`}>
@@ -126,23 +165,46 @@ export function UserMenu({
 						<span className="block leading-5">Mark offline automatically</span>
 						<span className="block text-[11px] leading-4 text-zinc-500">When inactive for 15 minutes</span>
 					</span>
-					<Toggle on={autoOffline} label="Mark offline automatically" onClick={() => setAutoOffline((value) => !value)} />
+					<Toggle
+						on={autoOffline}
+						label="Mark offline automatically"
+						onClick={() => {
+							const next = !autoOffline;
+							setAutoOffline(next);
+							writePref(AUTO_OFFLINE_KEY, next ? "1" : "0");
+						}}
+					/>
 				</div>
-				<div className="flex items-center gap-2 rounded-xl px-2 py-2">
+				<Link
+					href="/settings/agents"
+					onClick={onClose}
+					className="flex items-center gap-2 rounded-xl px-2 py-2 hover:bg-zinc-50">
 					<Users className="h-4 w-4 shrink-0 text-zinc-700" />
-					<span className="min-w-0 flex-1">1 agent online</span>
+					<span className="min-w-0 flex-1">
+						{agentCount} {agentCount === 1 ? "agent" : "agents"}
+						{presence === "online" ? " online" : presence === "busy" ? " busy" : " offline"}
+					</span>
 					<span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-accent-foreground">
 						{initial}
 					</span>
 					<ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
-				</div>
+				</Link>
 			</div>
 
 			<div className={`${card} px-1.5 py-1.5`}>
 				<div className="flex items-center gap-2 px-2 py-1.5">
 					<Volume2 className="h-4 w-4 shrink-0 text-zinc-700" />
 					<span className="min-w-0 flex-1">Interface sounds</span>
-					<Toggle on={sounds} label="Interface sounds" onClick={() => setSounds((value) => !value)} />
+					<Toggle
+						on={sounds}
+						label="Interface sounds"
+						onClick={() => {
+							const next = !sounds;
+							setSounds(next);
+							writePref(SOUNDS_KEY, next ? "1" : "0");
+							if (next) playInterfaceSound();
+						}}
+					/>
 				</div>
 				<div className="flex items-center gap-2 px-2 py-1.5">
 					<Monitor className="h-4 w-4 shrink-0 text-zinc-700" />
@@ -166,14 +228,20 @@ export function UserMenu({
 						<button
 							type="button"
 							aria-pressed={sidebar === "attached"}
-							onClick={() => setSidebar("attached")}
+							onClick={() => {
+								setSidebar("attached");
+								writePref(SIDEBAR_MODE_KEY, "attached");
+							}}
 							className={`rounded-full px-2.5 py-1 ${sidebar === "attached" ? "bg-surface font-medium text-foreground shadow-sm" : "text-zinc-500"}`}>
 							Attached
 						</button>
 						<button
 							type="button"
 							aria-pressed={sidebar === "floating"}
-							onClick={() => setSidebar("floating")}
+							onClick={() => {
+								setSidebar("floating");
+								writePref(SIDEBAR_MODE_KEY, "floating");
+							}}
 							className={`rounded-full px-2.5 py-1 ${sidebar === "floating" ? "bg-surface font-medium text-foreground shadow-sm" : "text-zinc-500"}`}>
 							Floating
 						</button>
@@ -202,22 +270,36 @@ export function UserMenu({
 						);
 					})}
 				</div>
-				<div className="flex items-center gap-2 px-2 py-2">
+				<button
+					type="button"
+					className="flex w-full items-center gap-2 px-2 py-2 hover:bg-zinc-50"
+					onClick={() => {
+						const next: SceneMode = scene === "gradient" ? "solid" : scene === "solid" ? "none" : "gradient";
+						setScene(next);
+						writePref(SCENE_KEY, next);
+					}}>
 					<ImageIcon className="h-4 w-4 shrink-0 text-zinc-700" />
-					<span className="min-w-0 flex-1">Custom scene</span>
-					<span className="flex items-center gap-1 text-zinc-500">
-						Gradient
+					<span className="min-w-0 flex-1 text-left">Custom scene</span>
+					<span className="flex items-center gap-1 capitalize text-zinc-500">
+						{scene}
 						<ChevronRight className="h-4 w-4" />
 					</span>
-				</div>
-				<div className="flex items-center gap-2 px-2 py-2">
+				</button>
+				<button
+					type="button"
+					className="flex w-full items-center gap-2 px-2 py-2 hover:bg-zinc-50"
+					onClick={() => {
+						const next: GlassMode = glass === "frosted" ? "clear" : "frosted";
+						setGlass(next);
+						writePref(GLASS_KEY, next);
+					}}>
 					<Square className="h-4 w-4 shrink-0 text-zinc-700" />
-					<span className="min-w-0 flex-1">Glass</span>
-					<span className="flex items-center gap-1 text-zinc-500">
-						Frosted
+					<span className="min-w-0 flex-1 text-left">Glass</span>
+					<span className="flex items-center gap-1 capitalize text-zinc-500">
+						{glass}
 						<ChevronRight className="h-4 w-4" />
 					</span>
-				</div>
+				</button>
 				<Link
 					href="/settings/profile"
 					onClick={onClose}
@@ -262,10 +344,23 @@ export function UserMenu({
 						))}
 					</ul>
 				) : null}
-				<div className="flex items-center gap-2 px-2 py-2">
+				<button
+					type="button"
+					className="flex w-full items-center gap-2 px-2 py-2 hover:bg-zinc-50"
+					onClick={() => setShortcutsOpen((open) => !open)}>
 					<Keyboard className="h-4 w-4 shrink-0 text-zinc-700" />
-					<span>Keyboard shortcuts</span>
-				</div>
+					<span className="min-w-0 flex-1 text-left">Keyboard shortcuts</span>
+					<ChevronRight className="h-4 w-4 text-zinc-400" />
+				</button>
+				{shortcutsOpen ? (
+					<ul className="space-y-1 px-3 pb-2 text-[12px] text-zinc-600">
+						<li>⌘/Ctrl K — search the sidebar</li>
+						<li>A — handle the ticket yourself</li>
+						<li>E — edit the reply</li>
+						<li>O — choose an action</li>
+						<li>S — snooze the ticket</li>
+					</ul>
+				) : null}
 			</div>
 
 			<div className={`${card} px-1.5 py-1.5`}>

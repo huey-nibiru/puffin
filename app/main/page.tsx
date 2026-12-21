@@ -25,9 +25,29 @@ export async function generateMetadata({
 	searchParams,
 }: MainPageProps): Promise<Metadata> {
 	const params = await searchParams;
-	return {
-		title: one(params.view) === "order-updates" ? "Order updates" : "All conversations",
-	};
+	const view = one(params.view);
+	const savedName = one(params.name)?.trim();
+	const title =
+		view === "spam"
+			? "Spam"
+			: view === "trash"
+				? "Trash"
+				: view === "snoozed"
+					? "Pending"
+					: view === "closed"
+						? "Resolved tickets"
+						: view === "order-updates"
+							? "Order updates"
+							: one(params.label)
+								? "Label"
+								: savedName
+									? savedName
+									: one(params.saved) === "unassigned"
+										? "Unassigned"
+										: one(params.istatus) === "all"
+											? "All conversations"
+											: "Open tickets";
+	return { title };
 }
 
 export default async function MainPage({ searchParams }: MainPageProps) {
@@ -70,6 +90,7 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 		unscoped: one(params.istatus) === "all",
 		channel: one(params.channel) === "gmail" ? "gmail" : "",
 		inboxId: one(params.inbox) ?? "",
+		labelId: one(params.label) ?? "",
 	};
 
 	const mailTitle =
@@ -83,9 +104,14 @@ export default async function MainPage({ searchParams }: MainPageProps) {
 						? "Resolved tickets"
 						: view === "order-updates"
 							? "Order updates"
-							: "Conversations";
+							: location.labelId
+								? "Label"
+								: savedView?.query.name
+									? savedView.query.name
+									: location.unscoped
+							? "All conversations"
+							: "Open tickets";
 	// Which home-shell item this queue belongs to.
-	// Open tickets (Mine / Unassigned) must not share All conversations' key.
 	const mailActive = isOpenTicketsLocation(location)
 		? "open"
 		: view === "spam"

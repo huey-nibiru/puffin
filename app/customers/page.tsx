@@ -77,7 +77,7 @@ export default async function CustomersPage({
 	}
 
 	return (
-		<DeskFrame title="Customers" active="customers" fill>
+		<DeskFrame title="Customers" active="customers" fill showHeader={false}>
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface">
 				<div className="flex flex-col gap-3 border-b border-zinc-200 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-10">
 					<div className="flex min-w-0 items-start gap-2">
@@ -88,9 +88,13 @@ export default async function CustomersPage({
 							</h1>
 							<p className="mt-1 text-sm text-zinc-500">
 								{page
-									? search
-										? `Results for “${search}”`
-										: `${page.totalCount.toLocaleString()} in the store`
+									? page.restricted
+										? page.storeCount != null
+											? `${page.storeCount.toLocaleString()} in the store. Customer records are hidden from this app, so this list shows people who have written in.`
+											: "Customer records are hidden from this app, so this list shows people who have written in."
+										: search
+											? `Results for “${search}”`
+											: `${page.totalCount.toLocaleString()} in the store`
 									: shopDomain
 										? "Shopify customer list"
 										: "No Shopify store connected"}
@@ -118,6 +122,15 @@ export default async function CustomersPage({
 				) : error || !page ? (
 					<div className="flex flex-1 items-center justify-center px-6 text-sm text-zinc-500">
 						{error ?? "Shopify customers could not be loaded."}
+					</div>
+				) : page.restricted && page.customers.length === 0 ? (
+					<div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-zinc-500">
+						<p>
+							{page.storeCount != null
+								? `Shopify reports ${page.storeCount.toLocaleString()} customers, and this app is not approved to read those records.`
+								: "This app is not approved to read Shopify customer records."}
+						</p>
+						<p>People appear here after they write in.</p>
 					</div>
 				) : (
 					<CustomersTable
