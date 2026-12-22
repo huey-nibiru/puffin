@@ -409,17 +409,6 @@ export function OpenMailList({
 					selectingAll={selectingAll}
 					onSelectAll={() => void selectAllThreads()}
 					onClear={() => setCheckedIds([])}
-					onKeepTicketIds={(failedTicketIds) => {
-						const failed = new Set(failedTicketIds);
-						setCheckedIds(
-							threads
-								.filter(
-									(thread) =>
-										thread.ticketId && failed.has(thread.ticketId),
-								)
-								.map((thread) => thread.threadId),
-						);
-					}}
 				/>
 			)}
 		</div>
@@ -482,7 +471,8 @@ function ThreadRow({
 	const sender = thread.fromName?.trim() || thread.fromEmail || "Unknown";
 	const initial = sender.slice(0, 1).toUpperCase();
 	const reason =
-		thread.classificationStatus !== "unclassified"
+		thread.classificationStatus !== "unclassified" &&
+		thread.classificationStatus !== "linked_to_ticket"
 			? STATUS_LABELS[thread.classificationStatus]
 			: null;
 
