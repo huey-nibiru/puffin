@@ -275,11 +275,11 @@ export type TicketDetail = {
 	refundAmount: number | null;
 	/** Line-item indexes included in the refund. Null means every item. */
 	refundItemIndexes: number[] | null;
-	/** Units to refund for each selected line. Null means the full refundable quantity. */
+	/** Units to refund for each selected line. Null or empty means none selected. */
 	refundItemQuantities: ItemQuantitySelection[] | null;
-	/** Line-item indexes included in the replacement. Null means every item. */
+	/** Line-item indexes included in the replacement. Null means none selected. */
 	replacementItemIndexes: number[] | null;
-	/** Units to replace for each selected line. Null means the ordered quantity. */
+	/** Units to replace for each selected line. Null or empty means none selected. */
 	replacementItemQuantities: ItemQuantitySelection[] | null;
 	/** Whether shipping is included in the pending refund. Defaults to true. */
 	includeShipping: boolean | null;
@@ -303,6 +303,8 @@ export type TicketDetail = {
 	orderResolutions: TicketOrderResolution[];
 	/** e.g. "T-10" — minutes until this ticket's SLA target. Null when there isn't one. */
 	slaLabel: string | null;
+	damageIntake: import("@/lib/triage/damage-intake").DamageIntakeState | null;
+	aiSummary: string | null;
 };
 
 export type TicketOrderResolution = {

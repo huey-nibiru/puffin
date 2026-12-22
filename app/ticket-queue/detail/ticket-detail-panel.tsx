@@ -9,6 +9,7 @@ import { isSubscriptionAction } from "../_shared/action-types";
 import { CancelOrderCard } from "../action-cards/cancel-order-card";
 import { DetectedReasonCardClient } from "../action-cards/detected-reason-card-client";
 import { RefundReplacementCard } from "../action-cards/refund-replacement-card";
+import { DamageIntakeCard } from "../action-cards/damage-intake-card";
 import { OrderStatusCard } from "../action-cards/order-status-card";
 import { TheirOrderCard } from "../action-cards/their-order-card";
 import { LinkTicketRecords } from "./link-ticket-records";
@@ -26,12 +27,14 @@ type TicketDetailPanelProps = {
 	ticket: TicketDetail;
 	admins: TicketAssignee[];
 	canEdit: boolean;
+	catalog?: unknown;
 };
 
 export function TicketDetailPanel({
 	ticket,
 	admins,
 	canEdit,
+	catalog,
 }: TicketDetailPanelProps) {
 	const { closeDetails } = useTicketMobile();
 	const [activeApp, setActiveApp] = useState<TicketDetailApp>("customer");
@@ -105,6 +108,18 @@ export function TicketDetailPanel({
 								recentOrders={ticket.customerProfile.recentOrders}
 							/>
 
+							{ticket.damageIntake ? (
+								<DamageIntakeCard
+									ticketId={ticket.id}
+									intake={ticket.damageIntake}
+									canEdit={canEdit}
+								/>
+							) : null}
+							{ticket.aiSummary ? (
+								<p className="rounded-xl border border-zinc-200 bg-surface px-4 py-3 text-[13px] leading-5 text-zinc-600">
+									{ticket.aiSummary}
+								</p>
+							) : null}
 							<DetectedReasonCardClient
 								ticketId={ticket.id}
 								actionId={ticket.actionId}
@@ -241,6 +256,15 @@ export function TicketDetailPanel({
 						orders={ticket.customerProfile.recentOrders}
 						customerName={ticket.customerName ?? ticket.customerProfile.name}
 						customerEmail={ticket.customerEmail}
+						catalog={catalog}
+						shippingAddress={
+							ticket.shopifyOrder?.shippingAddress ??
+							(ticket.customerProfile.shippingAddress
+								? {
+										address1: ticket.customerProfile.shippingAddress.street,
+									}
+								: null)
+						}
 					/>
 				</>
 			)}

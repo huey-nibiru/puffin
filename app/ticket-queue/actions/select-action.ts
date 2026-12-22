@@ -43,6 +43,12 @@ import { requireTicketEditor } from "../_shared/require-ticket-editor";
 import { setTicketStatus } from "./update-ticket-status";
 import { sendEscalationEmail } from "./send-escalation-email";
 import { writeTicketRemark } from "./write-ticket-remark";
+import { confirmGuardrailBlock } from "@/lib/triage/confirm-guardrails";
+import {
+	formatUnitRemark,
+	valueFromUnitSelections,
+} from "@/lib/shopify/unit-selection";
+import { namedUnitsForRemark } from "@/lib/tickets/batch-resolution";
 
 async function getPendingAction(ticketId: string) {
 	const [pendingAction] = await db
@@ -353,6 +359,28 @@ export async function updateReplacementItems(
 	revalidateTicketView(ticketId);
 }
 
+/** Let a person override cooldown, prior refund, or repeat-replacement limits. */
+export async function setGuardrailOverride(
+	ticketId: string,
+	actionId: string,
+	override: boolean,
+) {
+	await requireTicketEditor(ticketId);
+	const [action] = await db
+		.select({ id: actions.id, payload: actions.payload })
+		.from(actions)
+		.where(and(eq(actions.id, actionId), eq(actions.ticketId, ticketId)))
+		.limit(1);
+	if (!action) throw new Error("Action not found");
+	const payload = asPayload(action.payload);
+	payload.guardrailOverride = override;
+	await db
+		.update(actions)
+		.set({ payload, updatedAt: new Date() })
+		.where(eq(actions.id, action.id));
+	revalidateTicketView(ticketId);
+}
+
 /** Persist which admin should receive an `escalate_to_human` action. */
 export async function updateEscalateTarget(
 	ticketId: string,
@@ -437,6 +465,14 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 
 	let executionResult = asPayload(action.executionResult);
 	let executedAt = action.executedAt instanceof Date ? action.executedAt : now;
+	if (isShopifyResolutionAction(action.type) && !action.executedAt) {
+		const blocked = await confirmGuardrailBlock(
+			ticketId,
+			action.type,
+			payload,
+		);
+		if (blocked) return { error: blocked };
+	}
 	const shouldExecuteShopify =
 		isShopifyResolutionAction(action.type) && !action.executedAt;
 	const shouldSendEscalation =
@@ -526,8 +562,8 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 				ticketId,
 				session.user.id,
 				amountLabel
-					? `Issued a Shopify refund of ${amountLabel} on the matched order.`
-					: "Issued a Shopify refund on the matched order.",
+					? `Issued a Shopify refund of ${amountLabel} on the matched order. ${await unitRemarkFromPayload(ticketId, payload, "refund")}`
+					: `Issued a Shopify refund on the matched order. ${await unitRemarkFromPayload(ticketId, payload, "refund")}`,
 				now,
 			);
 		}
@@ -539,7 +575,7 @@ export async function confirmTicketAction(ticketId: string, actionId: string) {
 			await writeTicketRemark(
 				ticketId,
 				session.user.id,
-				`Created complimentary replacement ${orderName}.`,
+				`Created complimentary replacement ${orderName}. ${await unitRemarkFromPayload(ticketId, payload, "replace")}`,
 				now,
 			);
 		}
@@ -1103,11 +1139,10 @@ async function executeShopifyResolution(
 			"refundItemQuantities",
 			visibleCount,
 		);
-		const indexes = quantities
-			? quantities.map((entry) => entry.index)
-			: parseStoredIndexes(payload.refundItemIndexes, visibleCount, {
-					allowEmpty: true,
-				});
+		if (!quantities?.length) {
+			throw new Error("Choose units on the ticket first.");
+		}
+		const indexes = quantities.map((entry) => entry.index);
 		const amount =
 			typeof payload.refundAmount === "number"
 				? payload.refundAmount
@@ -1138,9 +1173,10 @@ async function executeShopifyResolution(
 		"replacementItemQuantities",
 		visibleCount,
 	);
-	const indexes = quantities
-		? quantities.map((entry) => entry.index)
-		: parseStoredIndexes(payload.replacementItemIndexes, visibleCount);
+	if (!quantities?.length) {
+		throw new Error("Choose units on the ticket first.");
+	}
+	const indexes = quantities.map((entry) => entry.index);
 	const result = await createReplacementOrder({
 		order,
 		itemIndexes: indexes,
@@ -1148,10 +1184,15 @@ async function executeShopifyResolution(
 		note: `Complimentary replacement for ${order.name}`,
 	});
 	invalidateCachedOrder(ticket.orderId);
+	const shopOrder = await getOrderById(ticket.orderId);
 	return {
 		replacementOrderId: result.orderId,
 		replacementOrderName: result.orderName,
 		statusPageUrl: result.statusPageUrl,
+		replacementValue: valueFromUnitSelections(
+			shopOrder?.lineItems ?? [],
+			quantities,
+		),
 	};
 }
 
@@ -1270,4 +1311,24 @@ async function writeIssueSummaryRemark(
 	}
 
 	await writeTicketRemark(ticketId, userId, body, at);
+}
+
+async function unitRemarkFromPayload(
+	ticketId: string,
+	payload: Record<string, unknown>,
+	mode: "refund" | "replace",
+): Promise<string> {
+	const key =
+		mode === "refund" ? "refundItemQuantities" : "replacementItemQuantities";
+	const quantities = parseItemQuantitySelections(payload, key, 100) ?? [];
+	const [ticket] = await db
+		.select({ orderId: tickets.orderId })
+		.from(tickets)
+		.where(eq(tickets.id, ticketId))
+		.limit(1);
+	const order = ticket?.orderId ? await getOrderById(ticket.orderId) : null;
+	return formatUnitRemark(
+		mode,
+		namedUnitsForRemark(order?.lineItems ?? [], quantities),
+	);
 }

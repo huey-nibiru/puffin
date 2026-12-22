@@ -3,7 +3,14 @@
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { auditLog, memberships, users, workspaces } from "@/db/schema";
+import { agentGuidance, auditLog, memberships, users, workspaces } from "@/db/schema";
+import {
+	AGENT_ACTION_TYPES,
+	parseAgentToolConfig,
+	type AgentActionType,
+} from "@/lib/triage/agent-tool";
+import { ensureWorkspaceGuidance } from "@/lib/triage/load-guidance";
+import { bindRequestWorkspace } from "@/lib/workspace";
 import { auth } from "@/lib/auth";
 import { isColorTheme } from "@/lib/color-theme";
 import { ensureColorThemeColumn } from "@/lib/color-theme-store";
@@ -240,11 +247,17 @@ export async function saveGuidance(
 		return { error: "The guidance is too long." };
 	}
 
+	const generalRules = String(formData.get("generalRules") ?? "").trim();
+	if (generalRules.length > 1000) {
+		return { error: "General rules must be 1,000 characters or fewer." };
+	}
+
 	await db
 		.update(workspaces)
 		.set({
 			signature,
 			playbook,
+			generalRules,
 			updatedAt: new Date(),
 		})
 		.where(eq(workspaces.id, admin.workspaceId));
@@ -272,6 +285,29 @@ export async function saveAgentTool(
 		refundCapCents = Math.round(dollars * 100);
 	}
 
+	const current = parseAgentToolConfig(
+		(
+			await db
+				.select({ agentConfig: workspaces.agentConfig })
+				.from(workspaces)
+				.where(eq(workspaces.id, admin.workspaceId))
+				.limit(1)
+		)[0]?.agentConfig,
+	);
+
+	const actions = { ...current.actions };
+	const askHumanBefore = { ...current.askHumanBefore };
+	for (const key of AGENT_ACTION_TYPES) {
+		actions[key] = formData.get(`action_${key}`) === "on";
+		askHumanBefore[key] =
+			key === "issue_refund" ||
+			key === "issue_replacement" ||
+			key === "cancel_order" ||
+			key === "manage_subscription"
+				? true
+				: formData.get(`ask_${key}`) === "on";
+	}
+
 	await db
 		.update(workspaces)
 		.set({
@@ -280,7 +316,26 @@ export async function saveAgentTool(
 				wismo: formData.get("wismo") === "on",
 				generalInquiry: formData.get("generalInquiry") === "on",
 				damagedItem: formData.get("damagedItem") === "on",
+				missingItem: formData.get("missingItem") === "on",
+				refundRequest: formData.get("refundRequest") === "on",
 				refundCapCents,
+				refundMaxPercent: parseOptionalNumber(formData.get("refundMaxPercent")),
+				dailyRefundCapCents: dollarsToCentsField(
+					formData.get("dailyRefundCap"),
+				),
+				dailyRefundCount: parseOptionalInt(formData.get("dailyRefundCount")),
+				replacementCapCents: dollarsToCentsField(
+					formData.get("replacementCap"),
+				),
+				dailyReplacementCount: parseOptionalInt(
+					formData.get("dailyReplacementCount"),
+				),
+				dailyReplacementCapCents: dollarsToCentsField(
+					formData.get("dailyReplacementCap"),
+				),
+				requireApproval: true,
+				actions,
+				askHumanBefore,
 			},
 			updatedAt: new Date(),
 		})
@@ -288,6 +343,62 @@ export async function saveAgentTool(
 
 	revalidatePath("/settings", "layout");
 	return { success: "AI agent saved." };
+}
+
+export async function saveAgentGuidance(
+	_prev: DeskState,
+	formData: FormData,
+): Promise<DeskState> {
+	const desk = await requireDesk();
+	await bindRequestWorkspace(desk.workspaceId, desk.id);
+	await ensureWorkspaceGuidance();
+	const id = String(formData.get("id") ?? "");
+	const trigger = String(formData.get("trigger") ?? "").trim();
+	const instructions = String(formData.get("instructions") ?? "").trim();
+	const escalation = String(formData.get("escalation") ?? "").trim();
+	if (!id || !trigger || !instructions) {
+		return { error: "Guidance needs a trigger and instructions." };
+	}
+	await db
+		.update(agentGuidance)
+		.set({
+			trigger,
+			instructions,
+			escalation,
+			enabled: formData.get("enabled") === "on",
+			requiresApproval: true,
+			updatedAt: new Date(),
+		})
+		.where(
+			and(
+				eq(agentGuidance.id, id),
+				eq(agentGuidance.workspaceId, desk.workspaceId),
+			),
+		);
+	revalidatePath("/settings", "layout");
+	return { success: "Guidance saved." };
+}
+
+function parseOptionalNumber(value: FormDataEntryValue | null): number | null {
+	const raw = String(value ?? "").trim();
+	if (!raw) return null;
+	const amount = Number(raw);
+	return Number.isFinite(amount) ? amount : null;
+}
+
+function parseOptionalInt(value: FormDataEntryValue | null): number | null {
+	const amount = parseOptionalNumber(value);
+	if (amount == null) return null;
+	return Math.max(0, Math.floor(amount));
+}
+
+function dollarsToCentsField(value: FormDataEntryValue | null): number | null {
+	const raw = String(value ?? "")
+		.trim()
+		.replace(/[$,\s]/g, "");
+	if (!raw) return null;
+	if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null;
+	return Math.round(Number(raw) * 100);
 }
 
 export async function setPassword(

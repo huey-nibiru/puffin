@@ -259,6 +259,22 @@ export async function sendTicketReply(
 	if (close && ticket.status !== "closed") {
 		const closed = await setTicketStatus(ticketId, "closed");
 		if (!closed.ok) return closed;
+	} else if (!close) {
+		const [intakeTicket] = await db
+			.select({ damageIntake: tickets.damageIntake, status: tickets.status })
+			.from(tickets)
+			.where(eq(tickets.id, ticketId))
+			.limit(1);
+		const intake = intakeTicket?.damageIntake as
+			| { nextStep?: string }
+			| null;
+		if (
+			intakeTicket?.status === "open" &&
+			(intake?.nextStep === "ask_which_bottles" ||
+				intake?.nextStep === "request_photo")
+		) {
+			await setTicketStatus(ticketId, "snoozed");
+		}
 	}
 
 	revalidateTicketView(ticketId);

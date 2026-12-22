@@ -5,7 +5,7 @@ import { TicketMobileProvider } from "../shell/ticket-mobile";
 import { canEditTicket } from "../_shared/can-edit-ticket";
 import { getQueueStaff, getThreadRich, getTicketDetail, getTicketThread } from "./queries";
 import { auth } from "@/lib/auth";
-import { currentBrand } from "@/lib/workspace";
+import { bindRequestWorkspace, currentBrand } from "@/lib/workspace";
 import type { QueueSort, QueueView } from "../_shared/queue-types";
 import {
 	appendTicketViewQuery,
@@ -219,16 +219,21 @@ async function TicketShopifyDetail({
 	ticketId: string;
 	canEdit: boolean;
 }) {
-	const [ticket, staff] = await Promise.all([
+	const [ticket, staff, session] = await Promise.all([
 		getTicketDetail(ticketId),
 		getQueueStaff(),
+		auth(),
 	]);
+	const brand = session?.activeWorkspaceId
+		? await bindRequestWorkspace(session.activeWorkspaceId)
+		: null;
 	if (!ticket) return <DetailPanelFallback />;
 	return (
 		<TicketDetailPanel
 			ticket={ticket}
 			admins={staff.admins}
 			canEdit={canEdit}
+			catalog={brand?.catalog}
 		/>
 	);
 }

@@ -176,6 +176,20 @@
 			"when": 1803000000000,
 			"tag": "0024_password_reset",
 			"breakpoints": true
+		},
+		{
+			"idx": 25,
+			"version": "7",
+			"when": 1804000000000,
+			"tag": "0025_agent_guidance_damage_intake",
+			"breakpoints": true
+		},
+		{
+			"idx": 26,
+			"version": "7",
+			"when": 1805000000000,
+			"tag": "0026_agent_guidance_rls",
+			"breakpoints": true
 		}
 	]
 }

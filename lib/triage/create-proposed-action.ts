@@ -12,6 +12,7 @@ export async function createProposedAction(options: {
 	aiConfidence: number;
 	customerEmail: string;
 	subject: string | null;
+	payload?: Record<string, unknown>;
 }): Promise<void> {
 	const now = new Date();
 
@@ -34,6 +35,7 @@ export async function createProposedAction(options: {
 						type: options.type,
 						aiReasoning: options.aiReasoning,
 						aiConfidence: options.aiConfidence.toFixed(3),
+						payload: options.payload ?? {},
 						updatedAt: now,
 					})
 					.where(eq(actions.id, existing.id))
@@ -48,6 +50,7 @@ export async function createProposedAction(options: {
 						status: "pending_approval",
 						aiReasoning: options.aiReasoning,
 						aiConfidence: options.aiConfidence.toFixed(3),
+						payload: options.payload ?? {},
 					})
 					.returning({ id: actions.id })
 			)[0].id;

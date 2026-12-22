@@ -28,6 +28,15 @@ export type OrderLinkDraft = {
 	discountAmount: number;
 	pumpTotal: number;
 	total: number;
+	customerEmail?: string | null;
+	customerName?: string | null;
+	shippingAddress?: {
+		address1?: string | null;
+		address2?: string | null;
+		city?: string | null;
+		provinceCode?: string | null;
+		zip?: string | null;
+	} | null;
 };
 
 export type CreateOrderLinkResult = {
@@ -95,8 +104,18 @@ export async function createOrderLink(
 			};
 		}
 
+		const nameParts = (draft.customerName ?? "").trim().split(/\s+/);
 		const { url, name } = await createDraftOrderInvoiceUrl(lines, {
 			note: draftNote(draft),
+			email: draft.customerEmail,
+			shippingAddress: draft.shippingAddress
+				? {
+						...draft.shippingAddress,
+						firstName: nameParts[0] ?? null,
+						lastName: nameParts.slice(1).join(" ") || null,
+						countryCode: "US",
+					}
+				: null,
 		});
 		const pumpOnlyWithStockUp = draft.stockUp && flavors.length === 0;
 		return {

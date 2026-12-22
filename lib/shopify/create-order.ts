@@ -148,8 +148,22 @@ export async function resolveCheckoutLines(
 
 export async function createDraftOrderInvoiceUrl(
 	lines: ResolvedCheckoutLine[],
-	options: { note?: string } = {},
+	options: {
+		note?: string;
+		email?: string | null;
+		shippingAddress?: {
+			address1?: string | null;
+			address2?: string | null;
+			city?: string | null;
+			provinceCode?: string | null;
+			zip?: string | null;
+			countryCode?: string | null;
+			firstName?: string | null;
+			lastName?: string | null;
+		} | null;
+	} = {},
 ): Promise<{ url: string; name: string; id: string }> {
+	const shipping = options.shippingAddress;
 	const data = await shopifyGraphQL<{
 		draftOrderCreate: {
 			draftOrder: {
@@ -167,6 +181,21 @@ export async function createDraftOrderInvoiceUrl(
 				variantId: line.variantGid,
 				quantity: line.quantity,
 			})),
+			...(options.email ? { email: options.email } : {}),
+			...(shipping?.address1
+				? {
+						shippingAddress: {
+							address1: shipping.address1,
+							address2: shipping.address2 ?? undefined,
+							city: shipping.city ?? undefined,
+							provinceCode: shipping.provinceCode ?? undefined,
+							zip: shipping.zip ?? undefined,
+							countryCode: shipping.countryCode ?? "US",
+							firstName: shipping.firstName ?? undefined,
+							lastName: shipping.lastName ?? undefined,
+						},
+					}
+				: {}),
 		},
 	});
 

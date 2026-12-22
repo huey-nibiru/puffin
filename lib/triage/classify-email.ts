@@ -11,7 +11,7 @@ import {
 	attachInboundEmailToExistingTicket,
 	findTicketForGmailThread,
 } from "@/lib/gmail/attach-to-ticket";
-import type { ShopifyOrder } from "@/lib/shopify/orders";
+import { getOrderById, type ShopifyOrder } from "@/lib/shopify/orders";
 import { customerIdentityForEmail } from "./contact-form";
 import { classifyDamagedOrderAlert } from "./damaged-order-alert";
 import { emailBodyForTriage } from "./email-body";
@@ -23,7 +23,19 @@ import { currentBrand } from "@/lib/workspace";
 import {
 	decideAgentProposal,
 	DEFAULT_AGENT_TOOL,
+	formatLimitsForPrompt,
 } from "./agent-tool";
+import { formatGuidanceForPrompt } from "./agent-guidance";
+import { ensureWorkspaceGuidance } from "./load-guidance";
+import { formatOrderLinesForIntake, looksLikeDamage } from "./damage-intake";
+import { valueFromUnitSelections } from "@/lib/shopify/unit-selection";
+import { runDamageIntake } from "./run-damage-intake";
+import {
+	payloadForUnits,
+	selectionsFromClassifier,
+	selectionsFromEmailText,
+} from "./proposal-units";
+import { loadGuardrailContext } from "./guardrail-context";
 
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY from env
 
@@ -101,7 +113,19 @@ const CLASSIFY_TOOL: Anthropic.Tool = {
 			reply_draft: {
 				type: "string",
 				description:
-					"Set when is_support_request is true. Follow the workspace response playbook exactly: 2-3 short paragraphs (acknowledge, the fix as already done, what's next), signed the way the playbook specifies. Use candidate-order facts. Do not invent tracking, refunds, or order details. No em dashes. No support-desk cliches. Must not contradict proposed_action. Omit when is_support_request is false.",
+					"Set when is_support_request is true. Follow the workspace response playbook exactly: 2-3 short paragraphs (acknowledge, the fix as already done, what's next), signed the way the playbook specifies. Use candidate-order facts. Do not invent tracking, refunds, or order details. No em dashes. No support-desk cliches. Must not contradict proposed_action. Omit when is_support_request is false. If damage intake is incomplete, do not say a replacement is already going out.",
+			},
+			item_quantities: {
+				type: "array",
+				description:
+					"When proposed_action is issue_refund or issue_replacement and the email plus matched order make units knowable, list {index, quantity} using the matched order's named line indexes starting at 0. Example: 1 of 2 Peach Cobbler is quantity 1 on that line. Omit or use an empty array when units are unknown.",
+				items: {
+					type: "object",
+					properties: {
+						index: { type: "number" },
+						quantity: { type: "number" },
+					},
+				},
 			},
 		},
 		required: ["is_support_request", "priority", "confidence", "reasoning"],
@@ -119,6 +143,7 @@ export interface ClassificationResult {
 	reasoning: string;
 	proposedAction: ActionType | null;
 	replyDraft: string | null;
+	itemQuantities: Array<{ index: number; quantity: number }> | null;
 }
 
 /**
@@ -149,6 +174,22 @@ export async function classifyEmail(emailId: string): Promise<{
 		existingTicket.status !== "trash"
 	) {
 		await attachInboundEmailToExistingTicket(emailId);
+		const followUpText = emailBodyForTriage(email.bodyText, email.bodyHtml);
+		if (
+			existingTicket.category === "damaged_item" ||
+			looksLikeDamage(followUpText)
+		) {
+			await rerunDamageIntakeOnTicket({
+				ticketId: existingTicket.id,
+				emailId,
+				emailText: followUpText,
+				customerName: existingTicket.customerName,
+				customerEmail: existingTicket.customerEmail,
+				orderId: existingTicket.orderId,
+				category: existingTicket.category,
+				subject: email.subject,
+			});
+		}
 		const [linked] = await db
 			.select()
 			.from(emails)
@@ -170,6 +211,7 @@ export async function classifyEmail(emailId: string): Promise<{
 				reasoning: "Continuation of an existing ticket thread.",
 				proposedAction: null,
 				replyDraft: null,
+				itemQuantities: null,
 			},
 		};
 	}
@@ -256,16 +298,105 @@ export async function classifyEmail(emailId: string): Promise<{
 				aiCategoryConfidence: result.confidence,
 				aiSummary: result.reasoning,
 			});
+			const emailText = emailBodyForTriage(email.bodyText, email.bodyHtml);
+			const matchedOrder = result.matchedOrderId
+				? (candidates.find(
+						(order) => order.shopifyOrderId === result.matchedOrderId,
+					) ?? null)
+				: null;
+			let proposedAction = result.proposedAction;
+			let replyDraft = result.replyDraft;
+			let payload: Record<string, unknown> = {};
+			if (
+				result.category === "damaged_item" ||
+				looksLikeDamage(emailText)
+			) {
+				const intake = await runDamageIntake({
+					ticketId: ticket.id,
+					emailId,
+					emailText,
+					customerName: customer.name,
+					order: matchedOrder,
+					category: result.category ?? "damaged_item",
+				});
+				if (intake.proposedAction) {
+					proposedAction = intake.proposedAction;
+					if (intake.replyDraft) replyDraft = intake.replyDraft;
+					payload = intake.payload;
+				}
+			} else if (
+				proposedAction === "issue_refund" ||
+				proposedAction === "issue_replacement"
+			) {
+				const namedLines = (matchedOrder?.lineItems ?? []).filter((item) =>
+					Boolean(item.name?.trim() || item.title?.trim()),
+				);
+				const intakeLines = formatOrderLinesForIntake(namedLines);
+				const mode =
+					proposedAction === "issue_refund" ? "refund" : "replace";
+				const selections =
+					selectionsFromClassifier(
+						result.itemQuantities,
+						namedLines,
+						mode,
+					) ??
+					selectionsFromEmailText(
+						emailText,
+						intakeLines,
+						namedLines,
+						mode,
+					);
+				payload = payloadForUnits(proposedAction, selections);
+				if (!selections?.length) {
+					proposedAction = "send_info_reply";
+				}
+			}
+			const selectedQuantities =
+				proposedAction === "issue_refund"
+					? ((payload.refundItemQuantities as
+							| Array<{ index: number; quantity: number }>
+							| undefined) ?? [])
+					: proposedAction === "issue_replacement"
+						? ((payload.replacementItemQuantities as
+								| Array<{ index: number; quantity: number }>
+								| undefined) ?? [])
+						: [];
+			const selectedValue = valueFromUnitSelections(
+				matchedOrder?.lineItems ?? [],
+				selectedQuantities,
+			);
+			const guardrails = await loadGuardrailContext({
+				ticketId: ticket.id,
+				customerEmail: customer.email,
+				orderId: result.matchedOrderId,
+				category: result.category,
+				emailText,
+				refundAmount:
+					proposedAction === "issue_refund" ? selectedValue : undefined,
+				replacementValue:
+					proposedAction === "issue_replacement" ? selectedValue : undefined,
+				writerOwnsOrder: Boolean(result.matchedOrderId),
+				hasSelectedUnits:
+					proposedAction === "issue_refund" ||
+					proposedAction === "issue_replacement"
+						? selectedQuantities.length > 0
+						: undefined,
+				hasShippingAddress: Boolean(matchedOrder?.shippingAddress?.address1),
+				orderUnfulfilled:
+					(matchedOrder?.fulfillmentStatus ?? "").toLowerCase() !==
+					"fulfilled",
+			});
 			const decision = decideAgentProposal({
 				config: currentBrand()?.agentTool ?? DEFAULT_AGENT_TOOL,
 				category: result.category,
-				proposedAction: result.proposedAction,
+				proposedAction,
 				orders: candidates.map((order) => ({
 					shopifyOrderId: order.shopifyOrderId,
 					total: order.total,
 					refundedAmount: order.refundedAmount,
 				})),
 				matchedOrderId: result.matchedOrderId,
+				guardrails,
 			});
 			if (
 				decision.summaryNote &&
@@ -279,12 +410,39 @@ export async function classifyEmail(emailId: string): Promise<{
 					.set({ aiSummary: summary, updatedAt: new Date() })
 					.where(eq(tickets.id, ticket.id));
 			}
-			if (decision.propose && result.proposedAction) {
+			if (decision.propose && proposedAction) {
 				await createProposedAction({
 					ticketId: ticket.id,
-					type: result.proposedAction,
-					replyDraft: result.replyDraft,
+					type: proposedAction,
+					replyDraft,
 					aiReasoning: result.reasoning,
+					aiConfidence: result.confidence,
+					customerEmail: customer.email,
+					subject: email.subject,
+					payload,
+				});
+			} else if (!decision.propose && proposedAction === "send_info_reply") {
+				await createProposedAction({
+					ticketId: ticket.id,
+					type: "send_info_reply",
+					replyDraft,
+					aiReasoning: result.reasoning,
+					aiConfidence: result.confidence,
+					customerEmail: customer.email,
+					subject: email.subject,
+				});
+			} else if (
+				!decision.propose &&
+				(proposedAction === "issue_refund" ||
+					proposedAction === "issue_replacement")
+			) {
+				await createProposedAction({
+					ticketId: ticket.id,
+					type: "send_info_reply",
+					replyDraft,
+					aiReasoning: [result.reasoning, decision.summaryNote]
+						.filter(Boolean)
+						.join(" "),
 					aiConfidence: result.confidence,
 					customerEmail: customer.email,
 					subject: email.subject,
@@ -345,6 +503,9 @@ async function runClassifier(
 	try {
 		const brand = currentBrand();
 		const playbook = brand?.playbook?.trim() || "Reply in the store's voice.";
+		const guidance = formatGuidanceForPrompt(await ensureWorkspaceGuidance());
+		const generalRules = brand?.generalRules?.trim() || "";
+		const limits = formatLimitsForPrompt(brand?.agentTool ?? DEFAULT_AGENT_TOOL);
 		response = await anthropic.messages.create({
 			model: "claude-sonnet-5",
 			max_tokens: 2048,
@@ -369,10 +530,22 @@ async function runClassifier(
 					"Never invent facts. Never ask for an order number the system already has. " +
 					"If no candidate fits, say you'll look it up rather than guessing.",
 				"",
+				"If units for a refund or replacement are unknown, set proposed_action to send_info_reply and ask which items. Do not assume every remaining unit.",
 				"--- response playbook ---",
 				playbook,
 				"--- End playbook ---",
-			].join("\n"),
+				generalRules ? "--- general rules ---" : "",
+				generalRules,
+				generalRules ? "--- End general rules ---" : "",
+				"--- guidance ---",
+				guidance,
+				"--- End guidance ---",
+				"--- live limits ---",
+				limits,
+				"--- End live limits ---",
+			]
+				.filter(Boolean)
+				.join("\n"),
 			tools: [CLASSIFY_TOOL],
 			tool_choice: { type: "tool", name: "submit_classification" },
 			messages: [
@@ -441,7 +614,98 @@ async function runClassifier(
 				? "send_info_reply"
 				: null,
 		replyDraft: input.reply_draft ?? null,
+		itemQuantities: Array.isArray(input.item_quantities)
+			? input.item_quantities
+			: null,
 	};
+}
+
+async function rerunDamageIntakeOnTicket(input: {
+	ticketId: string;
+	emailId: string;
+	emailText: string;
+	customerName: string | null;
+	customerEmail: string;
+	orderId: string | null;
+	category: string | null;
+	subject: string | null;
+}) {
+	const order = input.orderId ? await getOrderById(input.orderId) : null;
+	const intake = await runDamageIntake({
+		ticketId: input.ticketId,
+		emailId: input.emailId,
+		emailText: input.emailText,
+		customerName: input.customerName,
+		order,
+		category: input.category ?? "damaged_item",
+	});
+	if (!intake.proposedAction) return;
+	const selectedQuantities =
+		((intake.payload.replacementItemQuantities as
+			| Array<{ index: number; quantity: number }>
+			| undefined) ??
+			(intake.payload.refundItemQuantities as
+				| Array<{ index: number; quantity: number }>
+				| undefined) ??
+			[]);
+	const selectedValue = valueFromUnitSelections(
+		order?.lineItems ?? [],
+		selectedQuantities,
+	);
+	const guardrails = await loadGuardrailContext({
+		ticketId: input.ticketId,
+		customerEmail: input.customerEmail,
+		orderId: input.orderId,
+		category: "damaged_item",
+		emailText: input.emailText,
+		refundAmount:
+			intake.proposedAction === "issue_refund" ? selectedValue : undefined,
+		replacementValue:
+			intake.proposedAction === "issue_replacement"
+				? selectedValue
+				: undefined,
+		writerOwnsOrder: Boolean(input.orderId),
+		hasSelectedUnits: selectedQuantities.length > 0,
+		hasShippingAddress: Boolean(order?.shippingAddress?.address1),
+	});
+	const decision = decideAgentProposal({
+		config: currentBrand()?.agentTool ?? DEFAULT_AGENT_TOOL,
+		category: "damaged_item",
+		proposedAction: intake.proposedAction,
+		orders: order
+			? [
+					{
+						shopifyOrderId: order.shopifyOrderId,
+						total: order.total,
+						refundedAmount: order.refundedAmount,
+					},
+				]
+			: [],
+		matchedOrderId: input.orderId,
+		guardrails,
+	});
+	if (!decision.propose && intake.proposedAction !== "send_info_reply") {
+		await createProposedAction({
+			ticketId: input.ticketId,
+			type: "send_info_reply",
+			replyDraft: intake.replyDraft,
+			aiReasoning: decision.summaryNote ?? "Damage intake follow-up.",
+			aiConfidence: 1,
+			customerEmail: input.customerEmail,
+			subject: input.subject,
+		});
+		return;
+	}
+	await createProposedAction({
+		ticketId: input.ticketId,
+		type: intake.proposedAction,
+		replyDraft: intake.replyDraft,
+		aiReasoning: "Damage intake re-ran on the customer's reply.",
+		aiConfidence: 1,
+		customerEmail: input.customerEmail,
+		subject: input.subject,
+		payload: intake.payload,
+	});
 }
 
 function serializeCandidateOrder(order: ShopifyOrder) {

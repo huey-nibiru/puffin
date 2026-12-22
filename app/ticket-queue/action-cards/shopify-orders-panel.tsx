@@ -7,6 +7,8 @@ import {
 	formatShortDate,
 } from "../_shared/format";
 import { ExternalLinkIcon } from "../_shared/icons";
+import { PanelCreateOrder } from "./panel-create-order";
+import type { StoreCatalog } from "@/app/create-order/catalog";
 
 export type ShopifyOrderListItem = {
 	id: string;
@@ -24,15 +26,30 @@ type ShopifyOrdersPanelProps = {
 	orders: ShopifyOrderListItem[];
 	customerName: string | null;
 	customerEmail: string;
+	catalog?: StoreCatalog | unknown;
+	shippingAddress?: {
+		address1?: string | null;
+		city?: string | null;
+		provinceCode?: string | null;
+		zip?: string | null;
+	} | null;
 };
 
 export function ShopifyOrdersPanel({
 	orders,
 	customerName,
 	customerEmail,
+	catalog,
+	shippingAddress = null,
 }: ShopifyOrdersPanelProps) {
 	return (
 		<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+			<PanelCreateOrder
+				catalog={catalog}
+				customerName={customerName}
+				customerEmail={customerEmail}
+				shippingAddress={shippingAddress}
+			/>
 			<div className="flex items-start justify-between gap-2">
 				<div className="min-w-0">
 					<h2 className="truncate text-base font-semibold tracking-tight text-foreground">

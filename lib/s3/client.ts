@@ -57,6 +57,18 @@ export async function uploadObject(options: {
 	return { bucket, key: options.key };
 }
 
+export async function downloadObject(
+	bucket: string,
+	key: string,
+): Promise<Buffer> {
+	const result = await getS3Client().send(
+		new GetObjectCommand({ Bucket: bucket, Key: key }),
+	);
+	const bytes = await result.Body?.transformToByteArray();
+	if (!bytes) throw new Error("S3 object was empty.");
+	return Buffer.from(bytes);
+}
+
 export async function getObjectUrl(
 	bucket: string,
 	key: string,

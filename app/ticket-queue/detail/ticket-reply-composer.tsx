@@ -300,6 +300,17 @@ export function TicketReplyComposer({
 	}, [slashQuery]);
 
 	useEffect(() => {
+		function onInsertReply(event: Event) {
+			const text = (event as CustomEvent<string>).detail;
+			if (typeof text !== "string" || !text.trim()) return;
+			insertPlainText(text);
+		}
+		window.addEventListener("puffin:insert-reply", onInsertReply);
+		return () =>
+			window.removeEventListener("puffin:insert-reply", onInsertReply);
+	}, []);
+
+	useEffect(() => {
 		function onSelectionChange() {
 			if (!editorRef.current) return;
 			const selection = window.getSelection();

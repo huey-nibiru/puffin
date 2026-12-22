@@ -1016,7 +1016,7 @@ function selectedQuantities(
 				mode === "refund"
 					? item.refundableQuantity
 					: Math.max(0, item.quantity);
-			const requested = explicit?.has(index) ? explicit.get(index)! : max;
+			const requested = explicit?.has(index) ? explicit.get(index)! : 0;
 			const quantity = clampUnitQuantity(requested, max);
 			if (quantity <= 0) return [];
 			return [{ item, quantity }];

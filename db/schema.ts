@@ -136,12 +136,31 @@ export const workspaces = pgTable(
 		ticketPrefix: varchar("ticket_prefix", { length: 32 }).notNull(),
 		signature: text("signature").notNull(),
 		playbook: text("playbook").notNull().default(""),
+		generalRules: text("general_rules").notNull().default(""),
 		agentConfig: jsonb("agent_config").notNull().default({
 			enabled: true,
 			wismo: true,
 			generalInquiry: true,
 			damagedItem: true,
+			missingItem: true,
+			refundRequest: true,
 			refundCapCents: null,
+			refundMaxPercent: null,
+			dailyRefundCapCents: null,
+			dailyRefundCount: null,
+			replacementCapCents: null,
+			dailyReplacementCount: null,
+			dailyReplacementCapCents: null,
+			requireApproval: true,
+			actions: {
+				issue_refund: true,
+				issue_replacement: true,
+				cancel_order: true,
+				manage_subscription: true,
+				send_tracking_info: true,
+				send_info_reply: true,
+				escalate_to_human: true,
+			},
 		}),
 		catalog: jsonb("catalog"),
 		formBrand: jsonb("form_brand"),
@@ -455,6 +474,10 @@ export const tickets = pgTable(
 		// What the AI made of the issue, kept separate from the raw email body
 		// so the UI can show "AI read this as..." without re-running analysis.
 		aiSummary: text("ai_summary"),
+
+		// Damage photo check and which-bottles state. Null when the ticket is
+		// not a damage case. Agent override lives on this object too.
+		damageIntake: jsonb("damage_intake"),
 		aiCategoryConfidence: numeric("ai_category_confidence", {
 			precision: 4,
 			scale: 3,
@@ -743,6 +766,38 @@ export const actions = pgTable(
 			.on(table.ticketId)
 			.where(sql`${table.status} = 'pending_approval'`),
 		index("actions_status_idx").on(table.status),
+	],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  AGENT GUIDANCE  (criteria: when a case matches and what to do)            */
+/* -------------------------------------------------------------------------- */
+
+export const agentGuidance = pgTable(
+	"agent_guidance",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		slug: varchar("slug", { length: 64 }).notNull(),
+		name: varchar("name", { length: 160 }).notNull(),
+		trigger: text("trigger").notNull(),
+		instructions: text("instructions").notNull(),
+		escalation: text("escalation").notNull().default(""),
+		enabled: boolean("enabled").notNull().default(true),
+		requiresApproval: boolean("requires_approval").notNull().default(true),
+		createdAt: timestamp("created_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("agent_guidance_workspace_slug_idx").on(
+			table.workspaceId,
+			table.slug,
+		),
+		index("agent_guidance_workspace_id_idx").on(table.workspaceId),
 	],
 );
 
@@ -1413,6 +1468,9 @@ export type NewAttachment = typeof attachments.$inferInsert;
 
 export type Action = typeof actions.$inferSelect;
 export type NewAction = typeof actions.$inferInsert;
+
+export type AgentGuidance = typeof agentGuidance.$inferSelect;
+export type NewAgentGuidance = typeof agentGuidance.$inferInsert;
 
 export type Memo = typeof memos.$inferSelect;
 export type NewMemo = typeof memos.$inferInsert;

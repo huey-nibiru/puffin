@@ -3,10 +3,15 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { auditLog, emails, orderUpdates, tickets } from "@/db/schema";
+import { attachments, auditLog, emails, orderUpdates, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { currentBrand, formatTicketNumber } from "@/lib/workspace";
 import { createProposedAction } from "@/lib/triage/create-proposed-action";
+import { getOrderById } from "@/lib/shopify/orders";
+import { runDamageIntake } from "@/lib/triage/run-damage-intake";
+import { decideAgentProposal, DEFAULT_AGENT_TOOL } from "@/lib/triage/agent-tool";
+import { loadGuardrailContext } from "@/lib/triage/guardrail-context";
+import { valueFromUnitSelections } from "@/lib/shopify/unit-selection";
 import { getOrderUpdateById, markOrderUpdateTicketed } from "./queries";
 
 export type CreateTicketFromOrderUpdateResult =
@@ -89,6 +94,10 @@ export async function createTicketFromOrderUpdate(
 					updatedAt: new Date(),
 				})
 				.where(eq(emails.id, sourceEmail.id));
+			await db
+				.update(attachments)
+				.set({ ticketId: ticket.id })
+				.where(eq(attachments.emailId, sourceEmail.id));
 		}
 
 		await db.insert(auditLog).values({
@@ -106,16 +115,78 @@ export async function createTicketFromOrderUpdate(
 
 		await markOrderUpdateTicketed(update.id, ticket.id);
 
-		if (update.orderId) {
-			await createProposedAction({
-				ticketId: ticket.id,
-				type: "issue_replacement",
-				replyDraft: null,
-				aiReasoning: aiSummary,
-				aiConfidence: 1,
-				customerEmail,
-				subject: `Re: ${update.summary}`,
-			});
+		const order = update.orderId ? await getOrderById(update.orderId) : null;
+		const intake = await runDamageIntake({
+			ticketId: ticket.id,
+			emailId: sourceEmail?.id ?? ticket.id,
+			emailText: message,
+			customerName: update.customerName,
+			order,
+			category: "damaged_item",
+		});
+		const proposed = intake.proposedAction ?? "send_info_reply";
+		const selectedQuantities =
+			((intake.payload.replacementItemQuantities as
+				| Array<{ index: number; quantity: number }>
+				| undefined) ??
+				(intake.payload.refundItemQuantities as
+					| Array<{ index: number; quantity: number }>
+					| undefined) ??
+				[]);
+		const selectedValue = valueFromUnitSelections(
+			order?.lineItems ?? [],
+			selectedQuantities,
+		);
+		const guardrails = await loadGuardrailContext({
+			ticketId: ticket.id,
+			customerEmail,
+			orderId: update.orderId,
+			category: "damaged_item",
+			emailText: message,
+			refundAmount: proposed === "issue_refund" ? selectedValue : undefined,
+			replacementValue:
+				proposed === "issue_replacement" ? selectedValue : undefined,
+			writerOwnsOrder: Boolean(update.orderId),
+			hasSelectedUnits: selectedQuantities.length > 0,
+			hasShippingAddress: Boolean(order?.shippingAddress?.address1),
+		});
+		const decision = decideAgentProposal({
+			config: currentBrand()?.agentTool ?? DEFAULT_AGENT_TOOL,
+			category: "damaged_item",
+			proposedAction: proposed,
+			orders: order
+				? [
+						{
+							shopifyOrderId: order.shopifyOrderId,
+							total: order.total,
+							refundedAmount: order.refundedAmount,
+						},
+					]
+				: [],
+			matchedOrderId: update.orderId,
+			guardrails,
+		});
+		const blockedShop =
+			!decision.propose &&
+			(proposed === "issue_refund" || proposed === "issue_replacement");
+		await createProposedAction({
+			ticketId: ticket.id,
+			type: blockedShop ? "send_info_reply" : proposed,
+			replyDraft: intake.replyDraft,
+			aiReasoning: [aiSummary, decision.summaryNote].filter(Boolean).join(" "),
+			aiConfidence: 1,
+			customerEmail,
+			subject: `Re: ${update.summary}`,
+			payload: blockedShop ? {} : intake.payload,
+		});
+		if (decision.summaryNote) {
+			await db
+				.update(tickets)
+				.set({
+					aiSummary: [aiSummary, decision.summaryNote].filter(Boolean).join(" "),
+					updatedAt: new Date(),
+				})
+				.where(eq(tickets.id, ticket.id));
 		}
 
 		revalidatePath("/main");

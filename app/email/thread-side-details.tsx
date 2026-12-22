@@ -11,6 +11,7 @@ import {
 import type { CustomerProfile } from "@/app/ticket-queue/_shared/queue-types";
 import type { ShopifyOrderListItem } from "@/app/ticket-queue/action-cards/shopify-orders-panel";
 import { TicketDetailPanel } from "@/app/ticket-queue/detail/ticket-detail-panel";
+import { bindRequestWorkspace } from "@/lib/workspace";
 import type { CustomerPanel, EmailThread } from "./types";
 
 export async function ThreadSideDetails({
@@ -89,11 +90,16 @@ async function TicketSideDetails({
 		ticketThread.ticketStatus !== "closed",
 	);
 
+	const brand = session?.activeWorkspaceId
+		? await bindRequestWorkspace(session.activeWorkspaceId)
+		: null;
+
 	return (
 		<TicketDetailPanel
 			ticket={ticket}
 			admins={staff.admins}
 			canEdit={canEditContents}
+			catalog={brand?.catalog}
 		/>
 	);
 }

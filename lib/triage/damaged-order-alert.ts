@@ -17,6 +17,7 @@ type DamagedOrderClassification = {
 	reasoning: string;
 	proposedAction: null;
 	replyDraft: null;
+	itemQuantities: null;
 };
 
 /**
@@ -136,5 +137,6 @@ export async function classifyDamagedOrderAlert(
 		reasoning,
 		proposedAction: null,
 		replyDraft: null,
+		itemQuantities: null,
 	};
 }

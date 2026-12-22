@@ -6,6 +6,13 @@ import {
 	bulkAssignTickets,
 	bulkSetTicketStatus,
 } from "../actions/bulk-ticket-actions";
+import {
+	executeBatchResolution,
+	previewBatchResolution,
+	type BatchPreview,
+	type BatchResolutionKind,
+} from "../actions/batch-resolution-actions";
+import { MAX_RESOLUTION_BATCH } from "@/lib/tickets/batch-resolution";
 import { formatAssigneeName } from "../_shared/format";
 import { ChevronDownIcon } from "../_shared/icons";
 import type { TicketAssignee, TicketView } from "../_shared/queue-types";
@@ -30,6 +37,7 @@ export function TicketSelectionBar({
 	selectingAll,
 	onSelectAll,
 	onClear,
+	onKeepTicketIds,
 }: {
 	selectedCount: number;
 	ticketIds: string[];
@@ -42,10 +50,14 @@ export function TicketSelectionBar({
 	selectingAll: boolean;
 	onSelectAll: () => void;
 	onClear: () => void;
+	onKeepTicketIds?: (ticketIds: string[]) => void;
 }) {
 	const router = useRouter();
 	const rootRef = useRef<HTMLDivElement>(null);
 	const [menu, setMenu] = useState<"assign" | "status" | null>(null);
+	const [batchKind, setBatchKind] = useState<BatchResolutionKind | null>(null);
+	const [preview, setPreview] = useState<BatchPreview | null>(null);
+	const [overrideLimits, setOverrideLimits] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 	const hasTickets = ticketIds.length > 0;
@@ -102,6 +114,43 @@ export function TicketSelectionBar({
 		});
 	}
 
+	function openBatch(kind: BatchResolutionKind) {
+		if (isPending || !hasTickets) return;
+		setMenu(null);
+		setError(null);
+		startTransition(async () => {
+			const next = await previewBatchResolution(ticketIds, kind);
+			setPreview(next);
+			setBatchKind(kind);
+		});
+	}
+
+	function confirmBatch() {
+		if (!batchKind || isPending) return;
+		startTransition(async () => {
+			const result = await executeBatchResolution(
+				ticketIds,
+				batchKind,
+				overrideLimits,
+			);
+			setBatchKind(null);
+			setPreview(null);
+			if (result.updated > 0) router.refresh();
+			if (result.failedTicketIds.length > 0) {
+				onKeepTicketIds?.(result.failedTicketIds);
+				setError(
+					result.results
+						.filter((row) => !row.ok)
+						.map((row) => row.message)
+						.slice(0, 3)
+						.join(" "),
+				);
+				return;
+			}
+			onClear();
+		});
+	}
+
 	function changeStatus(status: TicketView) {
 		if (isPending || !canSetStatus) return;
 		const threadIds = selectedThreadIds;
@@ -139,6 +188,76 @@ export function TicketSelectionBar({
 						{error}
 					</p>
 				)}
+				{preview && batchKind ? (
+					<div className="w-[min(92vw,420px)] rounded-2xl border border-zinc-200 bg-surface p-4 shadow-lg">
+						<p className="text-sm font-semibold text-foreground">
+							Confirm {batchKind === "issue_refund" ? "refunds" : "replacements"}
+						</p>
+						<p className="mt-1 text-[12px] text-zinc-500">
+							Up to {MAX_RESOLUTION_BATCH} tickets. Each ticket uses its stored
+							unit selection.
+						</p>
+						<ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+							{preview.rows.map((row) => (
+								<li
+									key={row.ticketId}
+									className="rounded-lg border border-zinc-200 px-3 py-2 text-[12px]">
+									<p className="font-medium text-foreground">
+										{row.ticketNumber} · {row.customer}
+									</p>
+									<p className="text-zinc-500">
+										{row.order ?? "No order"} · {row.units}
+										{row.amountLabel ? ` · ${row.amountLabel}` : ""}
+									</p>
+									{row.skipReason ? (
+										<p className="text-red-600">{row.skipReason}</p>
+									) : null}
+									{row.guardrailNote ? (
+										<p className="text-red-600">{row.guardrailNote}</p>
+									) : null}
+								</li>
+							))}
+						</ul>
+						{batchKind === "issue_refund" ? (
+							<p className="mt-2 text-[12px] font-medium text-foreground">
+								Total ${preview.totalAmount.toFixed(2)}
+							</p>
+						) : null}
+						<label className="mt-2 flex items-center gap-2 text-[12px] text-zinc-600">
+							<input
+								type="checkbox"
+								checked={overrideLimits}
+								onChange={(event) => setOverrideLimits(event.target.checked)}
+							/>
+							Override cooldown, prior refund, or repeat-replacement limits
+						</label>
+						<div className="mt-3 flex justify-end gap-2">
+							<button
+								type="button"
+								className="rounded-md px-3 py-1.5 text-[13px] text-zinc-600"
+								onClick={() => {
+									setPreview(null);
+									setBatchKind(null);
+								}}>
+								Cancel
+							</button>
+							<button
+								type="button"
+								disabled={
+									isPending ||
+									preview.rows.every(
+										(row) =>
+											Boolean(row.skipReason) ||
+											(Boolean(row.guardrailNote) && !overrideLimits),
+									)
+								}
+								className="rounded-md bg-zinc-900 px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-60"
+								onClick={confirmBatch}>
+								Confirm
+							</button>
+						</div>
+					</div>
+				) : null}
 				<div className={BAR_CLASS}>
 					<p className="relative z-20 px-2 text-[13px] font-medium text-foreground">
 						{selectedCount} selected
@@ -197,6 +316,20 @@ export function TicketSelectionBar({
 							</div>
 						)}
 					</div>
+					<button
+						type="button"
+						disabled={isPending || !hasTickets}
+						onClick={() => openBatch("issue_refund")}
+						className="relative z-20 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
+						Refund
+					</button>
+					<button
+						type="button"
+						disabled={isPending || !hasTickets}
+						onClick={() => openBatch("issue_replacement")}
+						className="relative z-20 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
+						Replace
+					</button>
 					<div className="relative z-20">
 						<button
 							type="button"

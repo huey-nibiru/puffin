@@ -157,8 +157,8 @@ The violet **Detected reason · Action** card is the AI’s read of the email. I
 
 It pairs a **category** (damaged item, refund request, where is my order, missing item, general inquiry, or other) with a **proposed action**:
 
-- **Issue refund** — refund the matched Shopify order. Choose which line items to refund, include or exclude shipping, or set a custom dollar amount. The order total is shown for reference.
-- **Issue replacement** — create a replacement for selected line items on the matched order. Switch between refund and replacement on the same card.
+- **Issue refund** — refund the matched Shopify order. Set how many units of each line to refund, include or exclude shipping, or set a custom dollar amount. Confirm stays off until at least one unit is selected. The order total is shown for reference.
+- **Issue replacement** — create a replacement for selected units on the matched order. Switch between refund and replacement on the same card. If units are unknown, quantities stay at 0 until you choose them.
 - **Cancel order** — cancel the matched Shopify order, restock it, and refund it. Confirm only after you have checked the order in Shopify.
 - **Manage subscription** — pause or cancel the customer's Recharge subscription. Choose the subscription if they have more than one. Pause pushes the next charge date by 1, 2, or 3 months. Cancel stops future charges. Confirm only after you have checked the plan and next charge date.
 - **Send tracking info** — look up tracking on the matched order. Shipment status, carrier, tracking number, and a tracking link appear here when available.
@@ -168,7 +168,11 @@ It pairs a **category** (damaged item, refund request, where is my order, missin
 
 **Change** lets you pick a different action. **Confirm** approves the pending action. Either one writes an internal remark automatically so the rest of the team can see what was decided.
 
-**What happens when you approve** spells out the next steps in plain language. If there is no order match, a warning asks you to confirm the customer manually before you proceed.
+**What happens when you approve** spells out the next steps in plain language, including the units, for example `Replace 1× Peach Cobbler`. If there is no order match, a warning asks you to confirm the customer manually before you proceed.
+
+Damaged-item tickets show **Damage intake**: photo status, whether bottles are confirmed, and the next customer email. A vague damage email asks which bottles broke and, if needed, for a photo. Confirm replacement or refund stays blocked until units are selected. You can override the photo status on that card.
+
+Select tickets in the queue, then **Refund** or **Replace**. Review units and dollars, then confirm. Batch refund and replace is capped at 25 tickets. Tickets with no unit selection are skipped with “Choose units on the ticket first.” Failed tickets stay selected. A person can check **Override cooldown, prior refund, or repeat-replacement limits** when those guardrails would otherwise block confirm.
 
 ### Order status
 
@@ -179,6 +183,8 @@ Below the refund / replacement / cancel card, **Order status** shows what Shopif
 Name, email, phone, how long they have been a customer, and a standing briefing from Shopify (loyalty, spend, last order). The standing pill is color-coded: lime is healthy, amber needs caution, red is alert. **Show more** expands lifetime spend, average order, subscription and RFM standing, refund rate, cancelled and high-risk orders, prior tickets, replacements, refunds, and tags.
 
 Recent orders are listed on the profile. Click an order name to open it in Shopify. The order tied to this ticket is marked **Current**.
+
+Open the **Shopify orders** icon in the right rail and use **Create new order** to make a paid checkout link for this customer. Copy the link or **Insert into reply**. That link is a new paid order, not a free replacement.
 
 ### Their order
 
@@ -262,6 +268,8 @@ Flavors currently in the catalog: Almond Croissant, Blueberry Pancake, Cinnamon 
 2. Optionally turn on **Stock Up** and pick the first ship date. Stock Up is a Recharge checkout that ships every three months. Bottle discounts: 5% at 2 bottles, 10% at 3, 15% at 4 or more. The pump is excluded from that discount.
 3. Create the link. The Shopify checkout URL appears below the button — copy it into your reply.
 
+From an open ticket, the Shopify orders panel can create the same kind of link already filled with that customer.
+
 ---
 
 ## Feedback
@@ -286,3 +294,5 @@ Admins can:
 Inbound Gmail is triaged automatically. Real support issues become tickets with a category, a proposed action, a reply draft, and (when possible) a matched Shopify order. Marketing, receipts, vendor mail, and similar messages are ignored and do not enter the queue. While you have the app open, new Open tickets and new messages on your tickets are called out with a sound and, for your tickets, a violet unread mark.
 
 You are the last check: confirm the customer, the order, and the action, then send a reply that sounds like the store.
+
+The AI will refuse to propose a shop change when there is no matched order the writer owns, damage intake is incomplete, a refund cap is empty, a refund or replacement is over the workspace limits, the customer was refunded in the last 30 days, or the ticket is a safety, allergen, legal, wholesale, or press case. Those tickets still open, with a note naming the guardrail. Settings → AI agent holds the guidance, action switches, and limits.

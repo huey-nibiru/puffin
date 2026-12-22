@@ -29,6 +29,7 @@ import {
 import {
 	confirmTicketAction,
 	selectTicketAction,
+	setGuardrailOverride,
 	updateRefundAmount,
 	updateRefundItems,
 	updateReplacementItems,
@@ -39,6 +40,7 @@ import {
 	refundableUnitCount,
 	type ItemQuantitySelection,
 } from "@/lib/shopify/line-quantity";
+import { quantitiesFromStored } from "@/lib/shopify/unit-selection";
 
 type Mode = "refund" | "replace";
 
@@ -86,6 +88,7 @@ export function RefundReplacementCard({
 	const [includeShipping, setIncludeShipping] = useState(
 		storedIncludeShipping !== false,
 	);
+	const [overrideLimits, setOverrideLimits] = useState(false);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [customAmountOpen, setCustomAmountOpen] = useState(false);
 	const [customAmountText, setCustomAmountText] = useState("");
@@ -379,6 +382,7 @@ export function RefundReplacementCard({
 						quantities: selections,
 					});
 				}
+				await setGuardrailOverride(ticketId, actionId, overrideLimits);
 				const result = await confirmTicketAction(ticketId, actionId);
 				const actionError = confirmedActionError(result);
 				if (actionError) {
@@ -646,6 +650,18 @@ export function RefundReplacementCard({
 								Refunds are irreversible
 							</p>
 						</div>
+					)}
+
+					{canEdit && (
+						<label className="mt-3 flex items-center gap-2 text-[12px] text-zinc-600">
+							<input
+								type="checkbox"
+								checked={overrideLimits}
+								disabled={isPending || isSubmitting}
+								onChange={(event) => setOverrideLimits(event.target.checked)}
+							/>
+							Override cooldown, prior refund, or repeat-replacement limits
+						</label>
 					)}
 
 					{canEdit && (
@@ -959,35 +975,6 @@ function selectionList(
 				entry.quantity > 0,
 		)
 		.sort((a, b) => a.index - b.index);
-}
-
-function quantitiesFromStored(
-	storedIndexes: number[] | null,
-	storedQuantities: ItemQuantitySelection[] | null,
-	items: Array<{ item: OrderLineItem; index: number }>,
-	mode: Mode,
-): Record<number, number> {
-	const next: Record<number, number> = {};
-	if (storedQuantities) {
-		const explicit = new Map(
-			storedQuantities.map((entry) => [entry.index, entry.quantity]),
-		);
-		for (const { item, index } of items) {
-			const requested = explicit.get(index);
-			if (requested == null || requested <= 0) continue;
-			const quantity = Math.min(capFor(item, mode), requested);
-			if (quantity > 0) next[index] = quantity;
-		}
-		return next;
-	}
-
-	const selected = storedIndexes ? new Set(storedIndexes) : null;
-	for (const { item, index } of items) {
-		if (selected && !selected.has(index)) continue;
-		const max = capFor(item, mode);
-		if (max > 0) next[index] = max;
-	}
-	return next;
 }
 
 function quantitiesAtMax(

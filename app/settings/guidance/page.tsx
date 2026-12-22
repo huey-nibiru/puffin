@@ -1,8 +1,20 @@
 import { auth } from "@/lib/auth";
-import { refundCapInputValue } from "@/lib/triage/agent-tool";
-import type { AgentToolConfig } from "@/lib/triage/agent-tool";
+import {
+	AGENT_ACTION_TYPES,
+	countInputValue,
+	percentInputValue,
+	refundCapInputValue,
+	type AgentActionType,
+	type AgentToolConfig,
+} from "@/lib/triage/agent-tool";
 import { bindRequestWorkspace } from "@/lib/workspace";
-import { saveAgentTool, saveGuidance } from "../actions";
+import { ensureWorkspaceGuidance } from "@/lib/triage/load-guidance";
+import { DEFAULT_GENERAL_RULES } from "@/lib/triage/agent-guidance";
+import {
+	saveAgentGuidance,
+	saveAgentTool,
+	saveGuidance,
+} from "../actions";
 import { DeskField, DeskForm } from "../desk-form";
 
 const fieldClassName =
@@ -11,12 +23,23 @@ const fieldClassName =
 const HISTORY_RULE =
 	"A refund is not proposed when refunded dollars are at least 40% of recent order totals, or the customer's only order was already refunded. Leave the cap empty and the agent will not propose a refund.";
 
+const ACTION_LABELS: Record<AgentActionType, string> = {
+	issue_refund: "Refund",
+	issue_replacement: "Replacement",
+	cancel_order: "Cancel order",
+	manage_subscription: "Subscription",
+	send_tracking_info: "Tracking reply",
+	send_info_reply: "Info reply",
+	escalate_to_human: "Escalate",
+};
+
 export default async function GuidancePage() {
 	const session = await auth();
 	const brand = session?.activeWorkspaceId
 		? await bindRequestWorkspace(session.activeWorkspaceId)
 		: null;
 	const agent = brand?.agentTool;
+	const guidance = brand ? await ensureWorkspaceGuidance(brand.id) : [];
 
 	return (
 		<div>
@@ -39,16 +62,83 @@ export default async function GuidancePage() {
 					Connect a Shopify store before the agent can draft for it.
 				</p>
 			)}
+
+			<h3 className="mt-8 text-sm font-semibold tracking-tight text-foreground">
+				Guidance
+			</h3>
+			<p className="mt-2 text-sm leading-6 text-zinc-600">
+				Criteria for when a case matches and what the agent should do. Facts
+				stay in the playbook. Approval stays required for this release.
+			</p>
+			<div className="mt-4 space-y-4">
+				{guidance.map((row) => (
+					<div
+						key={row.id}
+						className="rounded-xl border border-zinc-200 bg-surface p-4">
+						<DeskForm action={saveAgentGuidance} submitLabel="Save guidance">
+							<input type="hidden" name="id" value={row.id} />
+							<p className="text-sm font-medium text-foreground">{row.name}</p>
+							<label className="mt-3 flex items-center gap-2 text-sm">
+								<input
+									type="checkbox"
+									name="enabled"
+									defaultChecked={row.enabled}
+								/>
+								Enabled
+							</label>
+							<p className="mt-2 text-[12px] text-zinc-500">
+								Requires approval: on
+							</p>
+							<DeskField label="Trigger">
+								<textarea
+									name="trigger"
+									required
+									rows={2}
+									defaultValue={row.trigger}
+									className={fieldClassName}
+								/>
+							</DeskField>
+							<DeskField label="Instructions">
+								<textarea
+									name="instructions"
+									required
+									rows={8}
+									defaultValue={row.instructions}
+									className={`${fieldClassName} font-mono text-[13px] leading-5`}
+								/>
+							</DeskField>
+							<DeskField label="Escalation">
+								<textarea
+									name="escalation"
+									rows={3}
+									defaultValue={row.escalation}
+									className={fieldClassName}
+								/>
+							</DeskField>
+						</DeskForm>
+					</div>
+				))}
+			</div>
+
 			<h3 className="mt-8 text-sm font-semibold tracking-tight text-foreground">
 				Playbook
 			</h3>
 			<p className="mt-2 text-sm leading-6 text-zinc-600">
-				Guidance for drafts on this store. It sets the voice, what to say for
-				each kind of ticket, and how a reply is signed.
+				Knowledge and voice for drafts on this store. Signature, product facts,
+				and how a reply is signed.
 			</p>
 			{brand ? (
 				<div className="mt-6 rounded-xl border border-zinc-200 bg-surface p-4">
 					<DeskForm action={saveGuidance} submitLabel="Save playbook">
+						<DeskField label="General rules">
+							<textarea
+								name="generalRules"
+								rows={3}
+								maxLength={1000}
+								defaultValue={brand.generalRules || DEFAULT_GENERAL_RULES}
+								className={fieldClassName}
+							/>
+						</DeskField>
 						<DeskField label="Playbook">
 							<textarea
 								name="playbook"
@@ -89,6 +179,10 @@ function AgentToolFields({
 				defaultChecked={config.enabled}
 				disabled={disabled}
 			/>
+			<p className="text-[12px] text-zinc-500">
+				Require approval is on and locked. A person confirms every shop change
+				and every send.
+			</p>
 			<div className="space-y-3 border-t border-zinc-200 pt-4">
 				<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
 					Email types
@@ -111,6 +205,40 @@ function AgentToolFields({
 					defaultChecked={config.damagedItem}
 					disabled={disabled}
 				/>
+				<ToolSwitch
+					name="missingItem"
+					label="Missing item"
+					defaultChecked={config.missingItem}
+					disabled={disabled}
+				/>
+				<ToolSwitch
+					name="refundRequest"
+					label="Refund request"
+					defaultChecked={config.refundRequest}
+					disabled={disabled}
+				/>
+			</div>
+			<div className="space-y-3 border-t border-zinc-200 pt-4">
+				<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+					Actions
+				</p>
+				{AGENT_ACTION_TYPES.map((action) => (
+					<ToolSwitch
+						key={action}
+						name={`action_${action}`}
+						label={ACTION_LABELS[action]}
+						help={
+							action === "issue_refund" ||
+							action === "issue_replacement" ||
+							action === "cancel_order" ||
+							action === "manage_subscription"
+								? "A person still confirms before this runs."
+								: undefined
+						}
+						defaultChecked={config.actions[action]}
+						disabled={disabled}
+					/>
+				))}
 			</div>
 			<DeskField label="Refund cap">
 				<input
@@ -123,6 +251,78 @@ function AgentToolFields({
 				/>
 				<p className="mt-1 text-[11px] leading-4 text-zinc-500">{HISTORY_RULE}</p>
 			</DeskField>
+			<DeskField label="Max refund percent of order">
+				<input
+					name="refundMaxPercent"
+					inputMode="decimal"
+					defaultValue={percentInputValue(config.refundMaxPercent)}
+					placeholder="No percent cap"
+					disabled={disabled}
+					className={fieldClassName}
+				/>
+			</DeskField>
+			<DeskField label="Daily refund dollar cap">
+				<input
+					name="dailyRefundCap"
+					inputMode="decimal"
+					defaultValue={refundCapInputValue(config.dailyRefundCapCents)}
+					placeholder="No daily dollar cap"
+					disabled={disabled}
+					className={fieldClassName}
+				/>
+			</DeskField>
+			<DeskField label="Daily refund count">
+				<input
+					name="dailyRefundCount"
+					inputMode="numeric"
+					defaultValue={countInputValue(config.dailyRefundCount)}
+					placeholder="No daily count cap"
+					disabled={disabled}
+					className={fieldClassName}
+				/>
+			</DeskField>
+			<DeskField label="Max replacement value">
+				<input
+					name="replacementCap"
+					inputMode="decimal"
+					defaultValue={refundCapInputValue(config.replacementCapCents)}
+					placeholder="No replacement cap"
+					disabled={disabled}
+					className={fieldClassName}
+				/>
+			</DeskField>
+			<DeskField label="Daily replacement count">
+				<input
+					name="dailyReplacementCount"
+					inputMode="numeric"
+					defaultValue={countInputValue(config.dailyReplacementCount)}
+					placeholder="No daily count cap"
+					disabled={disabled}
+					className={fieldClassName}
+				/>
+			</DeskField>
+			<DeskField label="Daily replacement value cap">
+				<input
+					name="dailyReplacementCap"
+					inputMode="decimal"
+					defaultValue={refundCapInputValue(config.dailyReplacementCapCents)}
+					placeholder="No daily value cap"
+					disabled={disabled}
+					className={fieldClassName}
+				/>
+			</DeskField>
+			<div className="space-y-2 border-t border-zinc-200 pt-4">
+				<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+					Action conditions
+				</p>
+				<ul className="list-disc space-y-1 pl-4 text-[12px] leading-5 text-zinc-600">
+					<li>A shop change needs a matched order the writer owns.</li>
+					<li>A refund needs selected refundable units and a refund cap.</li>
+					<li>A replacement needs selected units and a shipping address.</li>
+					<li>Cancel is only proposed when the order is unfulfilled.</li>
+					<li>Incomplete damage intake stays an info reply.</li>
+				</ul>
+			</div>
 		</div>
 	);
 }

@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { currentBrand } from "@/lib/workspace";
+import { bindRequestWorkspace } from "@/lib/workspace";
 import { DeskFrame } from "@/app/home/desk/frame";
 import { parseStoreCatalog } from "./catalog";
 import { CreateOrderView } from "./create-order-view";
@@ -17,11 +17,15 @@ export default async function CreateOrderPage() {
 		);
 	}
 
+	const brand = session.activeWorkspaceId
+		? await bindRequestWorkspace(session.activeWorkspaceId)
+		: null;
+
 	return (
 		<DeskFrame title="Create order" active="create-order" fill showHeader={false}>
 			<CreateOrderView
-				catalog={parseStoreCatalog(currentBrand()?.catalog)}
-				storeName={currentBrand()?.name ?? "this store"}
+				catalog={parseStoreCatalog(brand?.catalog)}
+				storeName={brand?.name ?? "this store"}
 			/>
 		</DeskFrame>
 	);

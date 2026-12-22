@@ -34,7 +34,9 @@ import {
 	currentWorkspaceId,
 	formatTicketNumber,
 	supportWrotePattern,
+	workspaceIdForQuery,
 } from "@/lib/workspace";
+import { parseDamageIntake } from "@/lib/triage/damage-intake";
 import {
 	findCustomerByEmail,
 	type ShopifyCustomer,
@@ -490,7 +492,7 @@ export const getQueueStaff = cache(
 		assignableUsers: TicketAssignee[];
 		admins: TicketAssignee[];
 	}> => {
-		const workspaceId = currentWorkspaceId();
+		const workspaceId = currentWorkspaceId() ?? (await workspaceIdForQuery());
 		if (!workspaceId) return { assignableUsers: [], admins: [] };
 		const rows = await db
 			.select({
@@ -1653,6 +1655,8 @@ async function queryTicketRecord(ticketId: string) {
 			orderId: true,
 			assignedTo: true,
 			remarks: true,
+			damageIntake: true,
+			aiSummary: true,
 		},
 		where: (tickets, { eq }) => eq(tickets.id, ticketId),
 		with: {
@@ -1901,6 +1905,8 @@ async function assembleTicketDetail(
 		subscriptionOperation: subscriptionSelection.operation,
 		pauseMonths: subscriptionSelection.pauseMonths,
 		remarks: parseTicketRemarks(ticket.remarks),
+		damageIntake: parseDamageIntake(ticket.damageIntake),
+		aiSummary: ticket.aiSummary ?? null,
 		assignedTo: ticket.assignee
 			? {
 					id: ticket.assignee.id,

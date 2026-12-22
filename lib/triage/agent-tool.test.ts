@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	decideAgentProposal,
 	DEFAULT_AGENT_TOOL,
+	formatLimitsForPrompt,
 	parseAgentToolConfig,
 	type AgentOrderMoney,
 	type AgentToolConfig,
@@ -49,17 +50,27 @@ describe("decideAgentProposal", () => {
 	});
 
 	it("skips categories the tool does not cover", () => {
-		for (const category of ["missing_item", "refund_request", "other"]) {
-			expect(
-				decideAgentProposal({
-					config: cap,
-					category,
-					proposedAction: "send_info_reply",
-					orders: [],
-					matchedOrderId: null,
-				}),
-			).toEqual({ propose: false, summaryNote: null });
-		}
+		expect(
+			decideAgentProposal({
+				config: cap,
+				category: "other",
+				proposedAction: "send_info_reply",
+				orders: [],
+				matchedOrderId: null,
+			}),
+		).toEqual({ propose: false, summaryNote: null });
+	});
+
+	it("covers missing item and refund request when those switches are on", () => {
+		expect(
+			decideAgentProposal({
+				config: cap,
+				category: "missing_item",
+				proposedAction: "send_info_reply",
+				orders: [],
+				matchedOrderId: null,
+			}),
+		).toEqual({ propose: true, summaryNote: null });
 	});
 
 	it("skips a type whose switch is off", () => {
@@ -159,6 +170,118 @@ describe("decideAgentProposal", () => {
 		});
 		expect(decision.propose).toBe(false);
 		expect(decision.summaryNote).toMatch(/only order was already refunded/);
+	});
+
+	it("blocks a refund over the percent cap", () => {
+		const decision = decideAgentProposal({
+			config: { ...cap, refundCapCents: 10000, refundMaxPercent: 50 },
+			category: "refund_request",
+			proposedAction: "issue_refund",
+			orders: [order("1", "40.00")],
+			matchedOrderId: "1",
+			guardrails: { refundAmountCents: 3000 },
+		});
+		expect(decision.propose).toBe(false);
+		expect(decision.summaryNote).toMatch(/50%/);
+	});
+
+	it("blocks a replacement over the value cap", () => {
+		const decision = decideAgentProposal({
+			config: { ...cap, replacementCapCents: 2000 },
+			category: "damaged_item",
+			proposedAction: "issue_replacement",
+			orders: [order("1", "40.00")],
+			matchedOrderId: "1",
+			guardrails: { replacementValueCents: 2500, hasShippingAddress: true },
+		});
+		expect(decision.propose).toBe(false);
+		expect(decision.summaryNote).toMatch(/replacement value/);
+	});
+
+	it("blocks a second replacement unless a person overrides", () => {
+		const blocked = decideAgentProposal({
+			config: cap,
+			category: "damaged_item",
+			proposedAction: "issue_replacement",
+			orders: [order("1", "40.00")],
+			matchedOrderId: "1",
+			guardrails: { priorReplacementCount: 1, hasShippingAddress: true },
+		});
+		expect(blocked.propose).toBe(false);
+		expect(
+			decideAgentProposal({
+				config: cap,
+				category: "damaged_item",
+				proposedAction: "issue_replacement",
+				orders: [order("1", "40.00")],
+				matchedOrderId: "1",
+				guardrails: {
+					priorReplacementCount: 1,
+					hasShippingAddress: true,
+					humanOverride: true,
+				},
+			}).propose,
+		).toBe(true);
+	});
+
+	it("blocks a shop change without a matched order", () => {
+		const decision = decideAgentProposal({
+			config: cap,
+			category: "damaged_item",
+			proposedAction: "issue_replacement",
+			orders: [],
+			matchedOrderId: null,
+		});
+		expect(decision.propose).toBe(false);
+		expect(decision.summaryNote).toMatch(/matched order/);
+	});
+
+	it("blocks refund or replacement while damage intake is incomplete", () => {
+		const decision = decideAgentProposal({
+			config: cap,
+			category: "damaged_item",
+			proposedAction: "issue_replacement",
+			orders: [order("1", "20.00")],
+			matchedOrderId: "1",
+			guardrails: { damageIntakeIncomplete: true },
+		});
+		expect(decision.propose).toBe(false);
+		expect(decision.summaryNote).toMatch(/damage intake/);
+	});
+
+	it("rechecks limits at confirm time", () => {
+		const decision = decideAgentProposal({
+			config: { ...cap, enabled: false },
+			category: "wismo",
+			proposedAction: "issue_refund",
+			orders: [order("1", "20.00")],
+			matchedOrderId: "1",
+			guardrails: { confirmTime: true, refundAmountCents: 3000 },
+		});
+		expect(decision.propose).toBe(false);
+		expect(decision.summaryNote).toMatch(/over the \$25.00 cap/);
+	});
+
+	it("blocks a refund inside the 30-day customer cooldown", () => {
+		const decision = decideAgentProposal({
+			config: cap,
+			category: "refund_request",
+			proposedAction: "issue_refund",
+			orders: [order("1", "20.00"), order("2", "30.00")],
+			matchedOrderId: "1",
+			guardrails: { customerRefundedWithinDays: 10 },
+		});
+		expect(decision.propose).toBe(false);
+		expect(decision.summaryNote).toMatch(/30 days/);
+	});
+
+	it("tells the classifier when refunds are off and replacements have a cap", () => {
+		const text = formatLimitsForPrompt({
+			...DEFAULT_AGENT_TOOL,
+			replacementCapCents: 4000,
+		});
+		expect(text).toMatch(/do not propose a refund/);
+		expect(text).toMatch(/\$40.00/);
 	});
 
 	it("proposes a refund under the cap when history is clean", () => {

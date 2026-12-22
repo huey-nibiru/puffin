@@ -26,6 +26,7 @@ export type WorkspaceBrand = {
 	ticketPrefix: string;
 	signature: string;
 	playbook: string;
+	generalRules: string;
 	agentTool: AgentToolConfig;
 	catalog: unknown;
 	shopifyShopDomain: string | null;
@@ -48,6 +49,7 @@ type WorkspaceRow = {
 	ticket_prefix: string;
 	signature: string;
 	playbook: string;
+	general_rules: string;
 	agent_config: unknown;
 	catalog: unknown;
 	shopify_shop_domain: string | null;
@@ -272,7 +274,7 @@ export async function membershipsForUser(userId: string): Promise<
 	);
 }
 
-const WORKSPACE_COLUMNS = `id, slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook, agent_config, catalog, shopify_shop_domain, gmail_mailbox, gmail_connected`;
+const WORKSPACE_COLUMNS = `id, slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook, general_rules, agent_config, catalog, shopify_shop_domain, gmail_mailbox, gmail_connected`;
 
 async function prepareWorkspace(workspaceId: string): Promise<WorkspaceBrand> {
 	const row = await fetchRow(workspaceId);
@@ -386,6 +388,7 @@ function toBrand(row: WorkspaceRow): WorkspaceBrand {
 		ticketPrefix: row.ticket_prefix,
 		signature: row.signature,
 		playbook: row.playbook,
+		generalRules: row.general_rules ?? "",
 		agentTool: parseAgentToolConfig(row.agent_config),
 		catalog: row.catalog,
 		shopifyShopDomain: row.shopify_shop_domain,

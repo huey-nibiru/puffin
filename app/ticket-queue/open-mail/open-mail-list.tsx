@@ -409,6 +409,17 @@ export function OpenMailList({
 					selectingAll={selectingAll}
 					onSelectAll={() => void selectAllThreads()}
 					onClear={() => setCheckedIds([])}
+					onKeepTicketIds={(failedTicketIds) => {
+						const failed = new Set(failedTicketIds);
+						setCheckedIds(
+							threads
+								.filter(
+									(thread) =>
+										thread.ticketId && failed.has(thread.ticketId),
+								)
+								.map((thread) => thread.threadId),
+						);
+					}}
 				/>
 			)}
 		</div>
