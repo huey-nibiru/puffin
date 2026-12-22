@@ -14,7 +14,7 @@ export default async function HomeDashboardPage() {
 	if (!desk) redirect("/login");
 	if (!session.shopConnected) {
 		return (
-			<DeskFrame title="Home" active="home" fill>
+			<DeskFrame title="Metrics" active="home" fill>
 				{null}
 			</DeskFrame>
 		);

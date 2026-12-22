@@ -53,7 +53,7 @@ export function DashboardScreen({ desk }: { desk: DeskData }) {
 	const [widgets, setWidgets] = useState<DashboardWidget[]>(DEFAULT_HOME_LAYOUT);
 	const [saved, setSaved] = useState<DashboardWidget[]>(DEFAULT_HOME_LAYOUT);
 	const [dashboardId, setDashboardId] = useState<string | null>(null);
-	const [dashboardName, setDashboardName] = useState("Home");
+	const [dashboardName, setDashboardName] = useState("Metrics");
 	const [selected, setSelected] = useState<string | null>(null);
 	const [creating, setCreating] = useState(false);
 	const [full, setFull] = useState(false);
@@ -82,7 +82,7 @@ export function DashboardScreen({ desk }: { desk: DeskData }) {
 					: list.find((item) => item.isDefault);
 				if (!match) return;
 				setDashboardId(match.id);
-				setDashboardName(match.name);
+				setDashboardName(match.isDefault && match.name === "Home" ? "Metrics" : match.name);
 				setWidgets(match.layout);
 				setSaved(match.layout);
 			})
@@ -138,7 +138,7 @@ export function DashboardScreen({ desk }: { desk: DeskData }) {
 			: await fetch(`/api/accounts/${desk.accountId}/dashboards`, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ name: "Home", isDefault: true, startFrom: "home", layout: widgets }),
+					body: JSON.stringify({ name: "Metrics", isDefault: true, startFrom: "home", layout: widgets }),
 				});
 		setSaving(false);
 		const body = (await response.json().catch(() => ({}))) as { id?: string; error?: string };
@@ -157,7 +157,7 @@ export function DashboardScreen({ desk }: { desk: DeskData }) {
 				<HelpdeskShell
 					desk={desk}
 					active="home"
-					title={dashboardName === "Home" ? "Home" : dashboardName}
+					title={dashboardName}
 					fullScreen={full}
 					onFullScreen={editing ? undefined : setFull}
 					actions={
