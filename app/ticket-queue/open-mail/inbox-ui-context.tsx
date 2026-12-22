@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { applyConversationStatus } from "@/app/ticket-queue/actions/bulk-ticket-actions";
+import { notifyThreadsFiled } from "@/app/ticket-queue/open-mail/filed-threads";
 import {
 	DEFAULT_INBOX_DISPLAY,
 	parseInboxDisplay,
@@ -245,7 +246,10 @@ export function InboxUiProvider({
 			void applyConversationStatus(status, {
 				ticketId: current.ticketId,
 				gmailThreadId: current.threadId,
-			}).then(() => router.refresh());
+			}).then((result) => {
+				if (result.ok) notifyThreadsFiled(status, [current.threadId]);
+				router.refresh();
+			});
 		}
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);

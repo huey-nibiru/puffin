@@ -15,6 +15,13 @@ import { applyConversationStatus } from "../actions/bulk-ticket-actions";
 import { assignTicketToSelf } from "../actions/assign-ticket";
 import type { TicketAssignee } from "../_shared/queue-types";
 import { TicketSelectionBar } from "../queue/ticket-selection-bar";
+import { stayOnCurrentQueue } from "../detail/ticket-status-menu";
+import {
+	THREADS_FILED_EVENT,
+	notifyThreadsFiled,
+	statusLeavesQueue,
+	type ThreadsFiledDetail,
+} from "./filed-threads";
 import { ConnectChannelBoard } from "./connect-channel-board";
 
 function listKey(params: InboxParams, location: MailListLocation): string {
@@ -102,8 +109,10 @@ export function OpenMailList({
 			.map((thread) => `${thread.threadId}:${thread.ticketId ?? ""}`)
 			.join("\u0000"),
 	].join("\u0001");
+	const serverPageKey = inbox.threads.map((thread) => thread.threadId).join("\0");
 	const [seenFilter, setSeenFilter] = useState(filterKey);
 	const [seenServer, setSeenServer] = useState(serverSignature);
+	const [seenPage, setSeenPage] = useState(serverPageKey);
 	const [threads, setThreads] = useState(inbox.threads);
 	const [page, setPage] = useState(1);
 	const [done, setDone] = useState(inbox.threads.length >= inbox.total);
@@ -118,6 +127,7 @@ export function OpenMailList({
 	if (seenFilter !== filterKey) {
 		setSeenFilter(filterKey);
 		setSeenServer(serverSignature);
+		setSeenPage(serverPageKey);
 		setThreads(inbox.threads);
 		setPage(1);
 		setDone(inbox.threads.length >= inbox.total);
@@ -125,8 +135,13 @@ export function OpenMailList({
 		setCheckedIds([]);
 	} else if (seenServer !== serverSignature) {
 		setSeenServer(serverSignature);
+		setSeenPage(serverPageKey);
+		const previousPage = new Set(seenPage.split("\0").filter(Boolean));
 		const fresh = new Map(inbox.threads.map((thread) => [thread.threadId, thread]));
-		const kept = threads.filter((thread) => !fresh.has(thread.threadId));
+		// Drop rows the server took off the first page. Keep only threads loaded by scrolling.
+		const kept = threads.filter(
+			(thread) => !fresh.has(thread.threadId) && !previousPage.has(thread.threadId),
+		);
 		const next = [...inbox.threads, ...kept];
 		setThreads(next);
 		setDone(next.length >= inbox.total);
@@ -145,6 +160,9 @@ export function OpenMailList({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [threadSignature, ui.setThreads]);
 
+	const locationRef = useRef(location);
+	locationRef.current = location;
+
 	useEffect(() => {
 		function onSelectAll() {
 			void selectAllThreads();
@@ -152,11 +170,21 @@ export function OpenMailList({
 		function onClear() {
 			setCheckedIds([]);
 		}
+		function onFiled(event: Event) {
+			const detail = (event as CustomEvent<ThreadsFiledDetail>).detail;
+			if (!detail?.threadIds?.length || !detail.status) return;
+			if (!statusLeavesQueue(locationRef.current, detail.status)) return;
+			const gone = new Set(detail.threadIds);
+			setThreads((current) => current.filter((thread) => !gone.has(thread.threadId)));
+			setCheckedIds((current) => current.filter((id) => !gone.has(id)));
+		}
 		window.addEventListener("puffin:inbox-select-all", onSelectAll);
 		window.addEventListener("puffin:inbox-clear", onClear);
+		window.addEventListener(THREADS_FILED_EVENT, onFiled);
 		return () => {
 			window.removeEventListener("puffin:inbox-select-all", onSelectAll);
 			window.removeEventListener("puffin:inbox-clear", onClear);
+			window.removeEventListener(THREADS_FILED_EVENT, onFiled);
 		};
 	});
 
@@ -337,6 +365,7 @@ export function OpenMailList({
 										<ThreadRow
 											key={thread.threadId}
 											thread={thread}
+											location={location}
 											selected={params.thread === thread.threadId || ui.cursorThreadId === thread.threadId}
 											checked={checkedIds.includes(thread.threadId)}
 											onToggle={toggleThread}
@@ -372,6 +401,8 @@ export function OpenMailList({
 					selectedCount={checkedIds.length}
 					ticketIds={selectedTicketIds}
 					openableThreadIds={selectedOpenableThreadIds}
+					selectedThreadIds={checkedIds}
+					location={location}
 					assignableUsers={assignableUsers}
 					currentUserId={currentUserId}
 					allSelected={allSelected}
@@ -411,6 +442,7 @@ function MailboxArt() {
 
 function ThreadRow({
 	thread,
+	location,
 	selected,
 	checked,
 	onToggle,
@@ -422,6 +454,7 @@ function ThreadRow({
 	unread,
 }: {
 	thread: ThreadListItem;
+	location: MailListLocation;
 	selected: boolean;
 	checked: boolean;
 	onToggle: (threadId: string) => void;
@@ -447,7 +480,15 @@ function ThreadRow({
 		void applyConversationStatus(status, {
 			ticketId: thread.ticketId,
 			gmailThreadId: thread.threadId,
-		}).then(() => router.refresh());
+		}).then((result) => {
+			if (!result.ok) return;
+			if (statusLeavesQueue(location, status)) {
+				notifyThreadsFiled(status, [thread.threadId]);
+				stayOnCurrentQueue(router, [thread.threadId]);
+				return;
+			}
+			router.refresh();
+		});
 	}
 
 	return (

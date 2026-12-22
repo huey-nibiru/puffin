@@ -11,6 +11,8 @@ import { formatAssigneeName } from "../_shared/format";
 import { ChevronDownIcon } from "../_shared/icons";
 import type { TicketAssignee, TicketView } from "../_shared/queue-types";
 import { queueStatusLabel, stayOnCurrentQueue } from "../detail/ticket-status-menu";
+import { notifyThreadsFiled, statusLeavesQueue } from "../open-mail/filed-threads";
+import type { MailListLocation } from "../open-mail/open-mail-params";
 
 const STATUS_OPTIONS: TicketView[] = ["open", "snoozed", "closed", "spam", "trash"];
 
@@ -21,6 +23,8 @@ export function TicketSelectionBar({
 	selectedCount,
 	ticketIds,
 	openableThreadIds,
+	selectedThreadIds,
+	location,
 	assignableUsers,
 	currentUserId,
 	allSelected,
@@ -31,6 +35,8 @@ export function TicketSelectionBar({
 	selectedCount: number;
 	ticketIds: string[];
 	openableThreadIds: string[];
+	selectedThreadIds: string[];
+	location: MailListLocation;
 	assignableUsers: TicketAssignee[];
 	currentUserId: string | null;
 	allSelected: boolean;
@@ -99,12 +105,29 @@ export function TicketSelectionBar({
 
 	function changeStatus(status: TicketView) {
 		if (isPending || !canSetStatus) return;
+		const threadIds = selectedThreadIds;
+		const leave = statusLeavesQueue(location, status);
 		setError(null);
 		startTransition(async () => {
-			finish(
-				await bulkSetTicketStatus(ticketIds, status, openableThreadIds),
-				"Those tickets could not be changed.",
-				true,
+			const result = await bulkSetTicketStatus(ticketIds, status, openableThreadIds);
+			setMenu(null);
+			const filed =
+				result.failed === 0 ? threadIds : (result.movedThreadIds ?? []);
+			if (result.updated > 0 && leave && filed.length > 0) {
+				notifyThreadsFiled(status, filed);
+			}
+			if (result.failed === 0 && result.ok) {
+				setError(null);
+				onClear();
+				if (leave) stayOnCurrentQueue(router, threadIds);
+				else router.refresh();
+				return;
+			}
+			if (result.updated > 0) router.refresh();
+			setError(
+				result.updated > 0
+					? `Updated ${result.updated}. ${result.failed} could not be changed.`
+					: (result.error ?? "Those tickets could not be changed."),
 			);
 		});
 	}

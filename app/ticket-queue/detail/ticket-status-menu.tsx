@@ -8,6 +8,7 @@ import { ChevronDownIcon } from "../_shared/icons";
 import type { TicketAssignee, TicketView } from "../_shared/queue-types";
 import { applyConversationStatus } from "../actions/bulk-ticket-actions";
 import { setTicketStatus } from "../actions/update-ticket-status";
+import { notifyThreadsFiled } from "../open-mail/filed-threads";
 
 const STATUS_OPTIONS: TicketView[] = [
 	"open",
@@ -88,6 +89,7 @@ export function TicketStatusMenu({
 				return;
 			}
 			setOpen(false);
+			if (threadId) notifyThreadsFiled(next, [threadId]);
 			stayOnCurrentQueue(router);
 		});
 	}
@@ -150,13 +152,30 @@ export function TicketStatusMenu({
 	);
 }
 
-/** Keeps the open section and closes the conversation that just left it. */
-export function stayOnCurrentQueue(router: { replace: (href: string) => void }) {
+/**
+ * Keeps the open section and closes the conversation that just left it.
+ * Pass the threads that were filed to leave a different open conversation alone.
+ */
+export function stayOnCurrentQueue(
+	router: { replace: (href: string) => void; refresh?: () => void },
+	affectedThreadIds?: readonly string[],
+) {
 	const params = new URLSearchParams(window.location.search);
+	const openThread = params.get("thread");
+	const shouldClose =
+		!affectedThreadIds ||
+		Boolean(openThread && affectedThreadIds.includes(openThread));
+	if (!shouldClose) {
+		router.refresh?.();
+		return;
+	}
 	params.delete("thread");
 	params.delete("ticket");
 	const query = params.toString();
-	router.replace(query ? `/main?${query}` : "/main");
+	const href = query ? `/main?${query}` : "/main";
+	const current = `${window.location.pathname}${window.location.search}`;
+	if (current === href) router.refresh?.();
+	else router.replace(href);
 }
 
 export function queueStatusLabel(status: TicketView): string {

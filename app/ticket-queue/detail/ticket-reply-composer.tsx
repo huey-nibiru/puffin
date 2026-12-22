@@ -153,6 +153,7 @@ export function TicketReplyComposer({
 	const macros = useMemo(() => macrosFor(storeName), [storeName]);
 	const signOff = `Best,\n${storeName}`;
 	const router = useRouter();
+	const composerRef = useRef<HTMLDivElement>(null);
 	const editorRef = useRef<HTMLDivElement>(null);
 	const savedRange = useRef<Range | null>(null);
 	const imageInputRef = useRef<HTMLInputElement>(null);
@@ -193,6 +194,7 @@ export function TicketReplyComposer({
 	const [activePopover, setActivePopover] = useState<null | "emoji" | "link">(
 		null,
 	);
+	const [shortPane, setShortPane] = useState(false);
 	const [linkUrl, setLinkUrl] = useState("https://");
 	const [formats, setFormats] = useState({
 		bold: false,
@@ -226,6 +228,19 @@ export function TicketReplyComposer({
 			return [];
 		});
 	}, [ticketId, replyDraft, customerName, customerEmail]);
+
+	useEffect(() => {
+		const el = composerRef.current;
+		if (!el) return;
+		const update = () => {
+			const next = el.clientHeight < 240;
+			setShortPane((current) => (current === next ? current : next));
+		};
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
 
 	useEffect(() => {
 		const next =
@@ -412,12 +427,13 @@ export function TicketReplyComposer({
 			const items = await listActiveMemos();
 			setMemoItems(items);
 			const rect = memosButtonRef.current?.getBoundingClientRect();
-			if (rect) {
-				const width = 320;
+			const bounds = composerRef.current?.getBoundingClientRect();
+			if (rect && bounds) {
+				const width = Math.min(320, Math.max(160, bounds.width - 16));
 				setMemoMenuBox({
-					left: Math.max(
-						8,
-						Math.min(rect.right - width, window.innerWidth - width - 8),
+					left: Math.min(
+						Math.max(bounds.left + 8, rect.right - width),
+						bounds.right - width - 8,
 					),
 					bottom: Math.max(8, window.innerHeight - rect.top + 6),
 					width,
@@ -608,13 +624,53 @@ export function TicketReplyComposer({
 	const isRemark = mode === "remark";
 
 	return (
-		<div className="flex h-full min-h-0 flex-col bg-surface px-4 pb-3 pt-2">
+		<div
+			ref={composerRef}
+			className="@container h-full min-h-0 w-full min-w-0 max-w-full">
+			<div
+				className={cn(
+					"flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-surface px-2 pt-1.5",
+					shortPane ? "pb-1" : "pb-2 @sm:px-4 @sm:pb-3 @sm:pt-2",
+				)}>
 			{error && <p className="mb-2 px-0.5 text-[13px] text-red-600">{error}</p>}
 
-			<div className="flex min-h-0 flex-1 flex-col rounded-xl border border-zinc-200 bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-				<div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-zinc-200 px-3.5 py-2">
+			<div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col rounded-xl border border-zinc-200 bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+				{!isRemark && slashOpen && (
+					<div className="absolute inset-x-2 bottom-24 z-20 max-h-[min(16rem,calc(100%-7rem))] overflow-y-auto rounded-lg border border-zinc-200 bg-surface shadow-lg">
+						<p className="border-b border-zinc-100 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+							Commands
+						</p>
+						{slashMatches.map((command, index) => (
+							<button
+								key={command.trigger}
+								type="button"
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={() => applySlashCommand(command.body)}
+								className={`flex w-full cursor-pointer items-start gap-3 px-3 py-2 text-left ${
+									index === slashIndex ? "bg-zinc-100" : "hover:bg-zinc-50"
+								}`}>
+								<span className="mt-0.5 shrink-0 font-mono text-[12px] text-zinc-500">
+									/{command.trigger}
+								</span>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate text-[13px] font-medium text-zinc-800">
+										{command.label}
+									</span>
+									<span className="block truncate text-[12px] text-zinc-400">
+										{command.description}
+									</span>
+								</span>
+							</button>
+						))}
+					</div>
+				)}
+				<div
+					className={cn(
+						"flex shrink-0 items-center gap-1 rounded-t-xl border-b border-zinc-200 px-2",
+						shortPane ? "py-0.5" : "py-1.5 @sm:gap-2 @sm:px-3.5 @sm:py-2",
+					)}>
 					{isRemark ? (
-						<p className="text-[13px] text-zinc-500">
+						<p className="min-w-0 truncate text-[13px] text-zinc-500">
 							Internal remark · not sent to the customer
 						</p>
 					) : (
@@ -626,7 +682,7 @@ export function TicketReplyComposer({
 										setChannelOpen((open) => !open);
 										setActivePopover(null);
 									}}
-									className="inline-flex cursor-pointer items-center gap-0.5 rounded-md px-1 py-1 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
+									className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1 py-1 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-800"
 									aria-label="Select channel">
 									<Mail className="h-4 w-4" strokeWidth={1.75} />
 									<ChevronDown className="h-3 w-3" strokeWidth={2} />
@@ -666,11 +722,11 @@ export function TicketReplyComposer({
 								)}
 							</div>
 
-							<div className="flex min-w-0 items-center gap-2">
+							<div className="flex min-w-0 flex-1 items-center gap-1.5">
 								<span className="shrink-0 text-[13px] text-zinc-400">To</span>
 								{recipient ? (
-									<span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-0.5 text-[13px] text-zinc-700">
-										<span className="truncate">
+									<span className="inline-flex min-w-0 max-w-full flex-1 items-center gap-1 rounded-md bg-zinc-100 px-1.5 py-0.5 text-[13px] text-zinc-700 @sm:gap-1.5 @sm:px-2">
+										<span className="min-w-0 flex-1 truncate">
 											{recipient.name === recipient.email
 												? recipient.email
 												: `${recipient.name} (${recipient.email})`}
@@ -695,7 +751,7 @@ export function TicketReplyComposer({
 										}}
 										onBlur={addRecipient}
 										placeholder="Add email…"
-										className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400 sm:min-w-[180px] sm:flex-none"
+										className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
 									/>
 								)}
 							</div>
@@ -704,14 +760,22 @@ export function TicketReplyComposer({
 				</div>
 
 				{!isRemark && subject && (
-					<p className="truncate border-b border-zinc-100 px-3.5 py-1.5 text-[12px] text-zinc-500">
+					<p
+						className={cn(
+							"truncate border-b border-zinc-100 px-2 text-[12px] text-zinc-500",
+							shortPane ? "hidden" : "py-1 @sm:px-3.5 @sm:py-1.5",
+						)}>
 						Subject: {/^re:/i.test(subject) ? subject : `Re: ${subject}`}
 					</p>
 				)}
 
 				{!isRemark && (
 					<div className="relative shrink-0 border-b border-zinc-200">
-						<div className="flex items-center gap-2 px-3.5 py-2">
+						<div
+							className={cn(
+								"flex min-w-0 items-center gap-1.5 px-2",
+								shortPane ? "py-0.5" : "py-1.5 @sm:gap-2 @sm:px-3.5 @sm:py-2",
+							)}>
 							<Zap
 								className="h-4 w-4 shrink-0 text-zinc-400"
 								strokeWidth={1.75}
@@ -729,8 +793,8 @@ export function TicketReplyComposer({
 								onBlur={() => {
 									window.setTimeout(() => setMacrosOpen(false), 150);
 								}}
-								placeholder="Search macros by name, tags or body..."
-								className="w-full bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
+								placeholder="Search macros"
+								className="min-w-0 flex-1 bg-transparent text-[13px] text-zinc-700 outline-none placeholder:text-zinc-400"
 							/>
 							<button
 								ref={memosButtonRef}
@@ -791,7 +855,7 @@ export function TicketReplyComposer({
 								)
 							: null}
 						{macrosOpen && (
-							<div className="absolute inset-x-0 top-full z-20 max-h-56 overflow-y-auto border-b border-zinc-200 bg-surface shadow-lg">
+							<div className="absolute inset-x-0 top-full z-20 max-h-40 overflow-y-auto border-b border-zinc-200 bg-surface shadow-lg">
 								{filteredMacros.length === 0 ? (
 									<p className="px-3.5 py-3 text-[13px] text-zinc-400">
 										No macros match that search.
@@ -819,38 +883,18 @@ export function TicketReplyComposer({
 					</div>
 				)}
 
-				<div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
-					{!isRemark && slashOpen && (
-						<div className="absolute inset-x-3 bottom-full z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-surface shadow-lg">
-							<p className="border-b border-zinc-100 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-								Commands
-							</p>
-							{slashMatches.map((command, index) => (
-								<button
-									key={command.trigger}
-									type="button"
-									onMouseDown={(event) => event.preventDefault()}
-									onClick={() => applySlashCommand(command.body)}
-									className={`flex w-full cursor-pointer items-start gap-3 px-3 py-2 text-left ${
-										index === slashIndex ? "bg-zinc-100" : "hover:bg-zinc-50"
-									}`}>
-									<span className="mt-0.5 font-mono text-[12px] text-zinc-500">
-										/{command.trigger}
-									</span>
-									<span className="min-w-0">
-										<span className="block text-[13px] font-medium text-zinc-800">
-											{command.label}
-										</span>
-										<span className="block text-[12px] text-zinc-400">
-											{command.description}
-										</span>
-									</span>
-								</button>
-							))}
-						</div>
-					)}
+				<div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+					<div
+						className={cn(
+							"relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-2",
+							shortPane ? "py-0.5" : "py-2 @sm:px-3.5 @sm:py-3",
+						)}>
 					{!draft.trim() && (
-						<p className="pointer-events-none absolute left-3.5 top-3 text-[14px] leading-6 text-zinc-400">
+						<p
+							className={cn(
+								"pointer-events-none absolute text-[14px] leading-6 text-zinc-400",
+								shortPane ? "left-2 top-0.5" : "left-2 top-2 @sm:left-3.5 @sm:top-3",
+							)}>
 							{isRemark
 								? "Add a remark for the team…"
 								: "Type '/' for commands"}
@@ -865,7 +909,7 @@ export function TicketReplyComposer({
 						suppressContentEditableWarning
 						onInput={syncFromEditor}
 						onKeyDown={handleComposerKeyDown}
-						className="min-h-[80px] w-full flex-1 bg-transparent text-[14px] leading-6 text-zinc-800 outline-none [&_a]:text-blue-600 [&_a]:underline [&_b]:font-bold [&_em]:italic [&_i]:italic [&_strong]:font-bold [&_u]:underline"
+						className="min-h-0 w-full min-w-0 flex-1 bg-transparent text-[14px] leading-6 text-zinc-800 outline-none [&_a]:text-blue-600 [&_a]:underline [&_b]:font-bold [&_em]:italic [&_i]:italic [&_strong]:font-bold [&_u]:underline"
 					/>
 					{!isRemark && files.length > 0 && (
 						<ul className="mt-3 flex flex-wrap gap-2">
@@ -911,34 +955,39 @@ export function TicketReplyComposer({
 							event.target.value = "";
 						}}
 					/>
+					</div>
 				</div>
 
-				<div className="flex shrink-0 flex-wrap items-center gap-0.5 border-t border-zinc-200 px-2 py-1.5">
-					<button
-						type="button"
-						title="Bold"
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={() => execFormat("bold")}
-						className={`${iconBtnClass} ${formats.bold ? "bg-zinc-100 text-foreground" : ""}`}>
-						<Bold className="h-4 w-4" strokeWidth={1.75} />
-					</button>
-					<button
-						type="button"
-						title="Italic"
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={() => execFormat("italic")}
-						className={`${iconBtnClass} ${formats.italic ? "bg-zinc-100 text-foreground" : ""}`}>
-						<Italic className="h-4 w-4" strokeWidth={1.75} />
-					</button>
-					<button
-						type="button"
-						title="Underline"
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={() => execFormat("underline")}
-						className={`${iconBtnClass} ${formats.underline ? "bg-zinc-100 text-foreground" : ""}`}>
-						<Underline className="h-4 w-4" strokeWidth={1.75} />
-					</button>
-					<div className="relative">
+				<div className="relative shrink-0 border-t border-zinc-200">
+					<div
+						className={cn(
+							"flex items-center gap-0.5 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+							shortPane ? "py-0" : "py-1 @sm:px-2 @sm:py-1.5",
+						)}>
+						<button
+							type="button"
+							title="Bold"
+							onMouseDown={(event) => event.preventDefault()}
+							onClick={() => execFormat("bold")}
+							className={`${iconBtnClass} ${formats.bold ? "bg-zinc-100 text-foreground" : ""}`}>
+							<Bold className="h-4 w-4" strokeWidth={1.75} />
+						</button>
+						<button
+							type="button"
+							title="Italic"
+							onMouseDown={(event) => event.preventDefault()}
+							onClick={() => execFormat("italic")}
+							className={`${iconBtnClass} ${formats.italic ? "bg-zinc-100 text-foreground" : ""}`}>
+							<Italic className="h-4 w-4" strokeWidth={1.75} />
+						</button>
+						<button
+							type="button"
+							title="Underline"
+							onMouseDown={(event) => event.preventDefault()}
+							onClick={() => execFormat("underline")}
+							className={`${iconBtnClass} ${formats.underline ? "bg-zinc-100 text-foreground" : ""}`}>
+							<Underline className="h-4 w-4" strokeWidth={1.75} />
+						</button>
 						<button
 							type="button"
 							title="Insert link"
@@ -952,60 +1001,34 @@ export function TicketReplyComposer({
 							className={iconBtnClass}>
 							<Link className="h-4 w-4" strokeWidth={1.75} />
 						</button>
-						{activePopover === "link" && (
-							<ToolbarMenu onClose={() => setActivePopover(null)}>
-								<div className="flex items-center gap-2 px-2 py-2">
-									<input
-										value={linkUrl}
-										onChange={(event) => setLinkUrl(event.target.value)}
-										onKeyDown={(event) => {
-											if (event.key === "Enter") {
-												event.preventDefault();
-												applyLink();
-											}
-										}}
-										placeholder="https://"
-										className="w-44 rounded-md border border-zinc-200 px-2 py-1 text-[13px] text-zinc-800 outline-none focus:border-zinc-400"
-									/>
-									<button
-										type="button"
-										onClick={applyLink}
-										className="cursor-pointer rounded-md bg-zinc-900 px-2 py-1 text-[12px] font-medium text-white hover:bg-zinc-800">
-										Add
-									</button>
-								</div>
-							</ToolbarMenu>
+						{!isRemark && (
+							<>
+								<button
+									type="button"
+									title="Insert image"
+									onMouseDown={(event) => event.preventDefault()}
+									onClick={() => imageInputRef.current?.click()}
+									className={iconBtnClass}>
+									<ImageIcon className="h-4 w-4" strokeWidth={1.75} />
+								</button>
+								<button
+									type="button"
+									title="Insert video"
+									onMouseDown={(event) => event.preventDefault()}
+									onClick={() => videoInputRef.current?.click()}
+									className={iconBtnClass}>
+									<Video className="h-4 w-4" strokeWidth={1.75} />
+								</button>
+								<button
+									type="button"
+									title="Attach file"
+									onMouseDown={(event) => event.preventDefault()}
+									onClick={() => fileInputRef.current?.click()}
+									className={iconBtnClass}>
+									<Paperclip className="h-4 w-4" strokeWidth={1.75} />
+								</button>
+							</>
 						)}
-					</div>
-					{!isRemark && (
-						<>
-							<button
-								type="button"
-								title="Insert image"
-								onMouseDown={(event) => event.preventDefault()}
-								onClick={() => imageInputRef.current?.click()}
-								className={iconBtnClass}>
-								<ImageIcon className="h-4 w-4" strokeWidth={1.75} />
-							</button>
-							<button
-								type="button"
-								title="Insert video"
-								onMouseDown={(event) => event.preventDefault()}
-								onClick={() => videoInputRef.current?.click()}
-								className={iconBtnClass}>
-								<Video className="h-4 w-4" strokeWidth={1.75} />
-							</button>
-							<button
-								type="button"
-								title="Attach file"
-								onMouseDown={(event) => event.preventDefault()}
-								onClick={() => fileInputRef.current?.click()}
-								className={iconBtnClass}>
-								<Paperclip className="h-4 w-4" strokeWidth={1.75} />
-							</button>
-						</>
-					)}
-					<div className="relative">
 						<button
 							type="button"
 							title="Emoji"
@@ -1018,37 +1041,67 @@ export function TicketReplyComposer({
 							className={iconBtnClass}>
 							<Smile className="h-4 w-4" strokeWidth={1.75} />
 						</button>
-						{activePopover === "emoji" && (
-							<ToolbarMenu
-								className="min-w-max"
-								onClose={() => setActivePopover(null)}>
-								<div className="grid grid-cols-8 gap-2 p-2.5">
-									{EMOJIS.map((emoji) => (
-										<button
-											key={emoji}
-											type="button"
-											onMouseDown={(event) => event.preventDefault()}
-											onClick={() => {
-												insertPlainText(emoji);
-												setActivePopover(null);
-											}}
-											className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-base hover:bg-zinc-100">
-											{emoji}
-										</button>
-									))}
-								</div>
-							</ToolbarMenu>
-						)}
 					</div>
+					{activePopover === "link" && (
+						<ToolbarMenu
+							className="inset-x-2"
+							onClose={() => setActivePopover(null)}>
+							<div className="flex min-w-0 items-center gap-2 px-2 py-2">
+								<input
+									value={linkUrl}
+									onChange={(event) => setLinkUrl(event.target.value)}
+									onKeyDown={(event) => {
+										if (event.key === "Enter") {
+											event.preventDefault();
+											applyLink();
+										}
+									}}
+									placeholder="https://"
+									className="min-w-0 flex-1 rounded-md border border-zinc-200 px-2 py-1 text-[13px] text-zinc-800 outline-none focus:border-zinc-400"
+								/>
+								<button
+									type="button"
+									onClick={applyLink}
+									className="shrink-0 cursor-pointer rounded-md bg-zinc-900 px-2 py-1 text-[12px] font-medium text-white hover:bg-zinc-800">
+									Add
+								</button>
+							</div>
+						</ToolbarMenu>
+					)}
+					{activePopover === "emoji" && (
+						<ToolbarMenu
+							className="right-2"
+							onClose={() => setActivePopover(null)}>
+							<div className="grid grid-cols-4 gap-1 p-1.5">
+								{EMOJIS.map((emoji) => (
+									<button
+										key={emoji}
+										type="button"
+										onMouseDown={(event) => event.preventDefault()}
+										onClick={() => {
+											insertPlainText(emoji);
+											setActivePopover(null);
+										}}
+										className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-base hover:bg-zinc-100">
+										{emoji}
+									</button>
+								))}
+							</div>
+						</ToolbarMenu>
+					)}
 				</div>
 
-				<div className="flex shrink-0 items-center gap-2 rounded-b-xl border-t border-zinc-200 px-3 py-2.5">
+				<div
+					className={cn(
+						"flex shrink-0 flex-wrap items-center gap-1.5 rounded-b-xl border-t border-zinc-200 px-2",
+						shortPane ? "py-0.5" : "py-1.5 @sm:gap-2 @sm:px-3 @sm:py-2.5",
+					)}>
 					{isRemark ? (
 						<button
 							type="button"
 							onClick={handleAddRemark}
 							disabled={isPending || !canSend}
-							className="cursor-pointer rounded-md bg-zinc-900 px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
+							className="cursor-pointer whitespace-nowrap rounded-md bg-zinc-900 px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 @sm:px-3.5">
 							{isPending ? "Adding…" : "Add remark"}
 						</button>
 					) : (
@@ -1057,7 +1110,7 @@ export function TicketReplyComposer({
 								type="button"
 								onClick={() => handleSend(false)}
 								disabled={isPending || !canSend}
-								className="cursor-pointer rounded-md bg-zinc-900 px-3.5 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
+								className="cursor-pointer whitespace-nowrap rounded-md bg-zinc-900 px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40 @sm:px-3.5">
 								{isPending ? "Sending…" : "Send"}
 							</button>
 							{ticketId && canClose && (
@@ -1065,13 +1118,14 @@ export function TicketReplyComposer({
 									type="button"
 									onClick={() => handleSend(true)}
 									disabled={isPending || !canSend}
-									className="cursor-pointer rounded-md border border-zinc-200 bg-surface px-3.5 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40">
+									className="cursor-pointer whitespace-nowrap rounded-md border border-zinc-200 bg-surface px-3 py-1.5 text-[13px] font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40 @sm:px-3.5">
 									Send & Close
 								</button>
 							)}
 						</>
 					)}
 				</div>
+			</div>
 			</div>
 		</div>
 	);
@@ -1102,7 +1156,7 @@ function ComposerFileChip({
 
 	if (type.startsWith("video/") && item.previewUrl) {
 		return (
-			<div className="relative h-24 w-40 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
+			<div className="relative h-24 w-full max-w-40 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50">
 				<video
 					src={item.previewUrl}
 					className="h-full w-full object-cover"
@@ -1114,7 +1168,7 @@ function ComposerFileChip({
 	}
 
 	return (
-		<div className="relative flex max-w-[220px] items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2">
+		<div className="relative flex w-full max-w-[220px] items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-2">
 			<FileText className="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.75} />
 			<div className="min-w-0 pr-4">
 				<p className="truncate text-[12px] font-medium text-zinc-700">
@@ -1148,7 +1202,7 @@ function ToolbarMenu({
 }: {
 	children: ReactNode;
 	onClose: () => void;
-	className?: string;
+	className: string;
 }) {
 	return (
 		<>
@@ -1160,8 +1214,8 @@ function ToolbarMenu({
 			/>
 			<div
 				className={cn(
-					"absolute bottom-full left-0 z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-surface py-1 shadow-lg",
-					className ?? "min-w-[180px]",
+					"absolute bottom-full z-20 mb-1 overflow-hidden rounded-lg border border-zinc-200 bg-surface py-1 shadow-lg",
+					className,
 				)}>
 				{children}
 			</div>

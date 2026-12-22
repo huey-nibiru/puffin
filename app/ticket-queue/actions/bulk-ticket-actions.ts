@@ -31,6 +31,8 @@ export type BulkTicketResult = {
 	updated: number;
 	failed: number;
 	error: string | null;
+	/** Gmail threads whose section actually changed. */
+	movedThreadIds?: string[];
 };
 
 function ticketIds(ids: string[]): string[] {
@@ -120,23 +122,35 @@ export async function bulkSetTicketStatus(
 
 	let updated = 0;
 	let error: string | null = null;
-	for (const ticketId of knownTickets) {
-		const result = await setTicketStatus(
-			ticketId,
-			status as TicketStatusAction,
+	const movedThreadIds: string[] = [];
+	if (knownTickets.length > 0) {
+		const rows = await db
+			.select({ id: tickets.id, gmailThreadId: tickets.gmailThreadId })
+			.from(tickets)
+			.where(inArray(tickets.id, knownTickets));
+		const threadByTicket = new Map(
+			rows.map((row) => [row.id, row.gmailThreadId]),
 		);
-		if (result.ok) updated += 1;
-		else if (!error) error = result.error;
+		for (const ticketId of knownTickets) {
+			const result = await setTicketStatus(
+				ticketId,
+				status as TicketStatusAction,
+			);
+			if (result.ok) {
+				updated += 1;
+				const threadId = threadByTicket.get(ticketId);
+				if (threadId) movedThreadIds.push(threadId);
+			} else if (!error) error = result.error;
+		}
 	}
-	for (const threadId of threads) {
-		const result = await assignEmailThreadStatus(
-			threadId,
-			status as TicketStatusAction,
-			session.user.id,
-		);
-		if (result.ok) updated += 1;
-		else if (!error) error = result.error;
-	}
+	const filed = await fileEmailThreads(
+		threads,
+		status as TicketStatusAction,
+		session.user.id,
+	);
+	updated += filed.updated;
+	if (!error && filed.error) error = filed.error;
+	movedThreadIds.push(...filed.movedThreadIds);
 	revalidatePath("/main");
 	const attempted = knownTickets.length + threads.length;
 	return {
@@ -144,6 +158,7 @@ export async function bulkSetTicketStatus(
 		updated,
 		failed: attempted - updated,
 		error,
+		movedThreadIds,
 	};
 }
 
@@ -230,6 +245,101 @@ export async function bulkOpenNewTickets(
 		updated,
 		failed: threads.length - updated,
 		error,
+	};
+}
+
+/**
+ * Files conversations that are not tickets into a section in one write.
+ * A thread that already has a ticket follows the ticket status instead.
+ */
+async function fileEmailThreads(
+	threadIds: string[],
+	status: TicketStatusAction,
+	actorId: string,
+): Promise<{
+	updated: number;
+	failed: number;
+	error: string | null;
+	movedThreadIds: string[];
+}> {
+	const movedThreadIds: string[] = [];
+	if (threadIds.length === 0) {
+		return { updated: 0, failed: 0, error: null, movedThreadIds };
+	}
+
+	const existing = await db
+		.select({ id: tickets.id, gmailThreadId: tickets.gmailThreadId })
+		.from(tickets)
+		.where(inArray(tickets.gmailThreadId, threadIds));
+	const ticketThreads = new Set(
+		existing
+			.map((row) => row.gmailThreadId)
+			.filter((id): id is string => Boolean(id)),
+	);
+
+	let updated = 0;
+	let error: string | null = null;
+	for (const ticket of existing) {
+		const result = await setTicketStatus(ticket.id, status);
+		if (result.ok) {
+			updated += 1;
+			if (ticket.gmailThreadId) movedThreadIds.push(ticket.gmailThreadId);
+		} else if (!error) error = result.error;
+	}
+
+	const plain = threadIds.filter((id) => !ticketThreads.has(id));
+	if (plain.length === 0) {
+		return {
+			updated,
+			failed: threadIds.length - updated,
+			error,
+			movedThreadIds,
+		};
+	}
+
+	const latest = await db
+		.selectDistinctOn([emails.gmailThreadId], {
+			id: emails.id,
+			threadId: emails.gmailThreadId,
+		})
+		.from(emails)
+		.where(inArray(emails.gmailThreadId, plain))
+		.orderBy(emails.gmailThreadId, desc(emails.receivedAt));
+	const found = [
+		...new Map(latest.map((row) => [row.threadId, row.id])).entries(),
+	];
+	const foundIds = found.map(([threadId]) => threadId);
+	if (foundIds.length > 0) {
+		const now = new Date();
+		await db
+			.update(emails)
+			.set({ queueStatus: status, updatedAt: now })
+			.where(inArray(emails.gmailThreadId, foundIds));
+		await db.insert(auditLog).values(
+			found.map(([threadId, emailId]) => ({
+				entityType: "email" as const,
+				entityId: emailId,
+				event: "email.status_set",
+				actorType: "user" as const,
+				actorId,
+				metadata: { status, gmailThreadId: threadId },
+			})),
+		);
+		if (status === "spam") {
+			await Promise.all(foundIds.map((threadId) => markGmailThreadRead(threadId)));
+		}
+		updated += foundIds.length;
+		movedThreadIds.push(...foundIds);
+	}
+	if (foundIds.length < plain.length && !error) {
+		error = "That conversation could not be found.";
+	}
+
+	return {
+		updated,
+		failed: threadIds.length - updated,
+		error,
+		movedThreadIds,
 	};
 }
 
