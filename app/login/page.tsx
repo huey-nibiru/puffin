@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import Login from "@/app/auth/login";
 import { PuffinGraphic } from "@/app/home/graphics";
 import { auth } from "@/lib/auth";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 
 type LoginPageProps = {
 	searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -22,7 +23,7 @@ function devLocalLoginUrl(host: string | null): string | null {
 function callbackFrom(value: string | string[] | undefined): string {
 	const raw = Array.isArray(value) ? value[0] : value;
 	if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
-	return "/main/";
+	return DEFAULT_DESK_PATH;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
@@ -30,7 +31,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 	const session = await auth();
 
 	if (session?.user) {
-		redirect("/main/");
+		redirect(DEFAULT_DESK_PATH);
 	}
 
 	const error = Array.isArray(params.error) ? params.error[0] : params.error;

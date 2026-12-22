@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 
 function GoogleMark() {
 	return (
@@ -61,7 +62,7 @@ const fieldClass =
 	"h-12 w-full rounded-full border border-[#171513]/15 bg-white px-4 text-sm text-[#171513] outline-none placeholder:text-[#171513]/40 focus:border-[#F15A22]";
 
 export default function Login({
-	callbackUrl = "/main/",
+	callbackUrl = DEFAULT_DESK_PATH,
 	localLoginUrl = null,
 }: {
 	callbackUrl?: string;

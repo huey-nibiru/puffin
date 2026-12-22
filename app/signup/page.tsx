@@ -3,11 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PuffinGraphic } from "@/app/home/graphics";
 import { auth } from "@/lib/auth";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 import { SignupForm } from "./signup-form";
 
 export default async function SignupPage() {
 	const session = await auth();
-	if (session?.user) redirect("/main/");
+	if (session?.user) redirect(DEFAULT_DESK_PATH);
 
 	return (
 		<SignupShell>

@@ -6,6 +6,7 @@ import {
 	signedOutCookieName,
 	workspaceCookieName,
 } from "@/lib/shop-session";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
 	}
 
 	const secure = url.protocol === "https:";
-	const response = NextResponse.redirect(new URL("/main", url.origin));
+	const response = NextResponse.redirect(new URL(DEFAULT_DESK_PATH, url.origin));
 	const cookie = {
 		httpOnly: true,
 		sameSite: "lax" as const,

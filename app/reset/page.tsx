@@ -2,11 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PuffinGraphic } from "@/app/home/graphics";
 import { auth } from "@/lib/auth";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 import { ResetForm } from "./reset-form";
 
 export default async function ResetPage() {
 	const session = await auth();
-	if (session?.user) redirect("/main/");
+	if (session?.user) redirect(DEFAULT_DESK_PATH);
 
 	return (
 		<div className="flex min-h-screen flex-col bg-[#F4F1EA] font-sans text-[#171513]">

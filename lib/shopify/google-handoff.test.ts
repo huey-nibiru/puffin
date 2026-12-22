@@ -13,8 +13,10 @@ describe("google handoff", () => {
 	it("keeps a same-origin path and drops an external one", () => {
 		expect(safeNextPath("/main/")).toBe("/main/");
 		expect(safeNextPath("/ticket-queue?id=1")).toBe("/ticket-queue?id=1");
-		expect(safeNextPath("https://evil.example/main")).toBe("/main/");
-		expect(safeNextPath("//evil.example")).toBe("/main/");
+		expect(safeNextPath("https://evil.example/main")).toBe(
+			"/main?view=open&istatus=all",
+		);
+		expect(safeNextPath("//evil.example")).toBe("/main?view=open&istatus=all");
 	});
 
 	it("accepts Shopify's host param only", () => {

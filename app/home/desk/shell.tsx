@@ -15,7 +15,6 @@ import {
 	ChevronRight,
 	CircleCheck,
 	CircleHelp,
-	Home,
 	Inbox,
 	ListChecks,
 	LogOut,
@@ -574,15 +573,6 @@ export function HelpdeskShell({
 											badge={`${desk.onboarding.done}/${desk.onboarding.total}`}
 										/>
 									) : null}
-									{show("Home") ? (
-										<NavLink
-											href="/home"
-											label="Home"
-											hideLabel={collapsed}
-											icon={navIcon(Home)}
-											active={active === "home"}
-										/>
-									) : null}
 									{show("All conversations") ? (
 										<NavLink
 											href="/main?view=open&istatus=all"
@@ -590,24 +580,6 @@ export function HelpdeskShell({
 											hideLabel={collapsed}
 											icon={navIcon(MessagesSquare)}
 											active={active === "conversations" && !inboxChannel}
-										/>
-									) : null}
-									{show("Spam") ? (
-										<NavLink
-											href="/main?view=spam"
-											label="Spam"
-											hideLabel={collapsed}
-											icon={navIcon(TriangleAlert)}
-											active={active === "spam"}
-										/>
-									) : null}
-									{show("Trash") ? (
-										<NavLink
-											href="/main?view=trash"
-											label="Trash"
-											hideLabel={collapsed}
-											icon={navIcon(Trash2)}
-											active={active === "trash"}
 										/>
 									) : null}
 									<Folder
@@ -642,6 +614,15 @@ export function HelpdeskShell({
 												hideLabel={collapsed}
 												icon={navIcon(ChartColumn)}
 												active={active === "metrics"}
+											/>
+										) : null}
+										{show("Metrics") ? (
+											<NavLink
+												href="/home"
+												label="Metrics"
+												hideLabel={collapsed}
+												icon={navIcon(ChartColumn)}
+												active={active === "home"}
 											/>
 										) : null}
 										{show("Customers") ? (
@@ -684,6 +665,24 @@ export function HelpdeskShell({
 												hideLabel={collapsed}
 												icon={navIcon(CircleCheck)}
 												active={active === "resolved"}
+											/>
+										) : null}
+										{show("Spam") ? (
+											<NavLink
+												href="/main?view=spam"
+												label="Spam"
+												hideLabel={collapsed}
+												icon={navIcon(TriangleAlert)}
+												active={active === "spam"}
+											/>
+										) : null}
+										{show("Trash") ? (
+											<NavLink
+												href="/main?view=trash"
+												label="Trash"
+												hideLabel={collapsed}
+												icon={navIcon(Trash2)}
+												active={active === "trash"}
 											/>
 										) : null}
 										{savedViews

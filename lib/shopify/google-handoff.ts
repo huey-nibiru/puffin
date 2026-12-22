@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 import { isShopDomain } from "@/lib/shopify/frame";
 
 const HANDOFF_MAX_AGE = 120;
@@ -15,9 +16,9 @@ export type GoogleHandoff = {
 /** Relative path Auth.js will accept after Google returns. */
 export function safeNextPath(value: string | null | undefined): string {
 	if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
-		return "/main/";
+		return DEFAULT_DESK_PATH;
 	}
-	if (value.includes("://")) return "/main/";
+	if (value.includes("://")) return DEFAULT_DESK_PATH;
 	return value;
 }
 

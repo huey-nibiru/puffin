@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { HomeView } from "@/app/home/home-view";
 import { auth } from "@/lib/auth";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 import { shopifyLaunchShop } from "@/lib/shopify/install";
 
 export const metadata: Metadata = {
@@ -34,6 +35,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 	}
 
 	const session = await auth();
-	if (session?.user) redirect("/main/");
+	if (session?.user) redirect(DEFAULT_DESK_PATH);
 	return <HomeView />;
 }

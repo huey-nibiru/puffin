@@ -2,6 +2,7 @@
 
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { forgetMemberships, signIn } from "@/lib/auth";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 import { passwordError } from "@/lib/password";
 import { confirmSignupCode, sendSignupCode } from "@/lib/signup";
 
@@ -133,7 +134,7 @@ export async function confirmSignup(
 		await signIn("credentials", {
 			email: fields.email,
 			password: fields.password,
-			redirectTo: "/main/",
+			redirectTo: DEFAULT_DESK_PATH,
 		});
 	} catch (error) {
 		if (isRedirectError(error)) throw error;

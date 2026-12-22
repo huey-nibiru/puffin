@@ -2,6 +2,7 @@
 
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { forgetMemberships, signIn } from "@/lib/auth";
+import { DEFAULT_DESK_PATH } from "@/lib/desk-path";
 import { passwordError } from "@/lib/password";
 import { confirmPasswordReset, sendPasswordResetCode } from "@/lib/password-reset";
 
@@ -101,7 +102,7 @@ export async function confirmPasswordResetAction(
 		await signIn("credentials", {
 			email,
 			password,
-			redirectTo: "/main/",
+			redirectTo: DEFAULT_DESK_PATH,
 		});
 	} catch (error) {
 		if (isRedirectError(error)) throw error;
