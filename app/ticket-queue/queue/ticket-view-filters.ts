@@ -117,6 +117,19 @@ function isOneOf<T extends string>(
 	return values.includes(value as T);
 }
 
+/**
+ * Open and Unassigned list new mail before a ticket exists. Ticket-only
+ * filters such as Mine, priority, or category stay ticket-only.
+ */
+export function openViewIncludesUnfiledMail(
+	filter: TicketViewFilter | null | undefined,
+): boolean {
+	if (!filter) return false;
+	if (filter.status !== "open") return false;
+	if (filter.priority !== "any" || filter.category !== "any") return false;
+	return filter.assigned_to === "any" || filter.assigned_to === "unassigned";
+}
+
 export function isTicketViewFilter(value: unknown): value is TicketViewFilter {
 	if (!value || typeof value !== "object") return false;
 	const filter = value as TicketViewFilter;

@@ -4,7 +4,10 @@ import { tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { findOrderIdsByNumber } from "@/lib/shopify/orders";
 import { isTicketView, type QueueView } from "../_shared/queue-types";
-import type { TicketViewFilter } from "../queue/ticket-view-filters";
+import {
+	openViewIncludesUnfiledMail,
+	type TicketViewFilter,
+} from "../queue/ticket-view-filters";
 import { ticketViewWhere } from "../queue/ticket-view-query";
 
 /** Which ticket threads a queue view, saved view, or search should list. */
@@ -180,6 +183,16 @@ function threadsFor(predicate: SQL): SQL {
 	)`;
 }
 
+function unfiledOpenMail(keepThreadId?: string | null): SQL {
+	return sql`(
+		NOT EXISTS (
+			SELECT 1 FROM tickets
+			WHERE tickets.gmail_thread_id = e.gmail_thread_id
+		)
+		AND (${threadsInOpenSection(sql`e.gmail_thread_id`, keepThreadId)})
+	)`;
+}
+
 /**
  * Who an open thread belongs to, relative to the signed-in user.
  * `self` means they claimed an open ticket and should stay on it.
@@ -254,7 +267,8 @@ export function threadsInOpenSection(
 
 /**
  * SQL restriction for the mail list. Each status section lists threads whose
- * ticket has that status. Open also includes threads that are not tickets yet.
+ * ticket has that status. Open and Unassigned also include conversations that
+ * are not tickets yet, so a reload picks up newly ingested mail.
  * `keepThreadId` keeps a ticket the viewer assigned to themselves in Open.
  * Search matches any text in the thread's ticket, emails, or replies.
  * The fragment references the `e` emails alias.
@@ -349,7 +363,14 @@ export async function mailThreadScope(
 	if (filter) {
 		const userId =
 			filter.assigned_to === "me" ? ((await auth())?.user?.id ?? null) : null;
-		return finish(threadsFor(ticketViewWhere(filter, userId)));
+		const ticketsInView = threadsFor(ticketViewWhere(filter, userId));
+		if (openViewIncludesUnfiledMail(filter)) {
+			return finish(sql`(
+				(${ticketsInView})
+				OR ${unfiledOpenMail(options?.keepThreadId)}
+			)`);
+		}
+		return finish(ticketsInView);
 	}
 
 	if (view === "open") {
