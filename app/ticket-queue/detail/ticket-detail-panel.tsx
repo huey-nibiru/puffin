@@ -44,6 +44,9 @@ export function TicketDetailPanel({
 	const orderRefreshKey = ticket.orderResolutions
 		.map((row) => row.executedAt ?? row.id)
 		.join("|");
+	const profileFound = Boolean(
+		ticket.shopifyCustomerEmail?.trim() || ticket.customerProfile.shopifyAdminUrl,
+	);
 
 	return (
 		<DetailPanelShell
@@ -98,6 +101,8 @@ export function TicketDetailPanel({
 								shopifyCustomerEmail={ticket.shopifyCustomerEmail}
 								profileName={ticket.customerProfile.name ?? ticket.customerName}
 								profileEmail={ticket.customerProfile.email}
+								profileFound={profileFound}
+								recentOrders={ticket.customerProfile.recentOrders}
 							/>
 
 							<DetectedReasonCardClient
@@ -153,7 +158,16 @@ export function TicketDetailPanel({
 								orderId={ticket.shopifyOrderId}
 								refreshKey={orderRefreshKey}
 							/>
-							<CustomerProfileCard profile={ticket.customerProfile} />
+							{profileFound ? (
+								<CustomerProfileCard profile={ticket.customerProfile} />
+							) : (
+								<div>
+									<p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+										Customer
+									</p>
+									<p className="mt-2 text-sm text-zinc-600">No profile found</p>
+								</div>
+							)}
 						</div>
 					</div>
 

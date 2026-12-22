@@ -25,6 +25,8 @@ type LinkTicketRecordsProps = {
 	shopifyCustomerEmail: string | null;
 	profileName: string | null;
 	profileEmail: string;
+	profileFound: boolean;
+	recentOrders: CustomerRecentOrder[];
 };
 
 function looksLikeOrderNumber(value: string): boolean {
@@ -42,6 +44,8 @@ export function LinkTicketRecords({
 	shopifyCustomerEmail,
 	profileName,
 	profileEmail,
+	profileFound,
+	recentOrders,
 }: LinkTicketRecordsProps) {
 	const router = useRouter();
 	const [mode, setMode] = useState<LinkMode | null>(null);
@@ -55,7 +59,11 @@ export function LinkTicketRecords({
 		? "Only the assigned agent or an admin can change this ticket."
 		: "Assign this ticket before making changes.";
 	const linkedProfile = shopifyCustomerEmail?.trim() || null;
-	const profileLabel = profileName?.trim() || profileEmail;
+	const profileLabel = profileFound
+		? profileName?.trim() || profileEmail
+		: "No profile found";
+	const showHistoryPicker =
+		profileFound && !shopifyOrderId && recentOrders.length > 0;
 
 	useEffect(() => {
 		setMode(null);
@@ -153,7 +161,9 @@ export function LinkTicketRecords({
 				hint={
 					orderNumber
 						? "Linked to this email"
-						: "Search by order number"
+						: showHistoryPicker
+							? "Choose an order from this customer's history"
+							: "Search by order number"
 				}
 				actionLabel={orderNumber ? "Change" : "Link order"}
 				expanded={mode === "order"}
@@ -161,6 +171,19 @@ export function LinkTicketRecords({
 				title={canEdit ? undefined : editHint}
 				onAction={() => openMode("order")}
 			/>
+			{showHistoryPicker && mode !== "order" && (
+				<div className="border-b border-zinc-100 px-4 py-3">
+					<p className="text-[12px] text-zinc-500">
+						No order matched this conversation. Link one from the customer history.
+					</p>
+					<OrderChoiceList
+						orders={recentOrders}
+						shopifyOrderId={shopifyOrderId}
+						disabled={!canEdit || isPending}
+						onLink={handleLinkOrder}
+					/>
+				</div>
+			)}
 			{mode === "order" && (
 				<div className="border-b border-zinc-100 px-4 py-3">
 					<SearchForm
@@ -172,37 +195,25 @@ export function LinkTicketRecords({
 						pending={isPending}
 					/>
 					{orders && orders.length > 0 && (
-						<ul className="mt-2 space-y-1">
-							{orders.map((order) => (
-								<li key={order.id}>
-									<button
-										type="button"
-										disabled={isPending}
-										onClick={() => handleLinkOrder(order.id)}
-										className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-100 disabled:opacity-50">
-										<span className="min-w-0">
-											<span className="block truncate text-[13px] font-medium text-zinc-800">
-												{order.name}
-												{shopifyOrderId === order.id ? " · current" : ""}
-											</span>
-											<span className="block truncate text-[11px] text-zinc-400">
-												{formatShortDate(order.createdAt)}
-												{order.total ? ` · ${formatCurrency(order.total)}` : ""}
-												{order.email ? ` · ${order.email}` : ""}
-											</span>
-										</span>
-										<span className="shrink-0 text-[12px] font-medium text-zinc-500">
-											Link
-										</span>
-									</button>
-								</li>
-							))}
-						</ul>
+						<OrderChoiceList
+							orders={orders}
+							shopifyOrderId={shopifyOrderId}
+							disabled={isPending}
+							onLink={handleLinkOrder}
+						/>
 					)}
 					{orders && orders.length === 0 && (
 						<p className="mt-2 text-[12px] text-zinc-400">
 							No Shopify order found for that number.
 						</p>
+					)}
+					{showHistoryPicker && !orders && (
+						<OrderChoiceList
+							orders={recentOrders}
+							shopifyOrderId={shopifyOrderId}
+							disabled={!canEdit || isPending}
+							onLink={handleLinkOrder}
+						/>
 					)}
 					{shopifyOrderId && (
 						<button
@@ -322,6 +333,47 @@ function LinkRow({
 				{expanded ? "Close" : actionLabel}
 			</button>
 		</div>
+	);
+}
+
+function OrderChoiceList({
+	orders,
+	shopifyOrderId,
+	disabled,
+	onLink,
+}: {
+	orders: CustomerRecentOrder[];
+	shopifyOrderId: string | null;
+	disabled: boolean;
+	onLink: (orderId: string) => void;
+}) {
+	return (
+		<ul className="mt-2 space-y-1">
+			{orders.map((order) => (
+				<li key={order.id}>
+					<button
+						type="button"
+						disabled={disabled}
+						onClick={() => onLink(order.id)}
+						className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-100 disabled:opacity-50">
+						<span className="min-w-0">
+							<span className="block truncate text-[13px] font-medium text-zinc-800">
+								{order.name}
+								{shopifyOrderId === order.id ? " · current" : ""}
+							</span>
+							<span className="block truncate text-[11px] text-zinc-400">
+								{formatShortDate(order.createdAt)}
+								{order.total ? ` · ${formatCurrency(order.total)}` : ""}
+								{order.email ? ` · ${order.email}` : ""}
+							</span>
+						</span>
+						<span className="shrink-0 text-[12px] font-medium text-zinc-500">
+							Link
+						</span>
+					</button>
+				</li>
+			))}
+		</ul>
 	);
 }
 

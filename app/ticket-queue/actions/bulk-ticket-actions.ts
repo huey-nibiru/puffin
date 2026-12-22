@@ -1,23 +1,19 @@
 "use server";
 
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { attachments, auditLog, emails, tickets } from "@/db/schema";
+import { auditLog, emails, tickets } from "@/db/schema";
 import { auth } from "@/lib/auth";
-import { findCustomerByEmail } from "@/lib/shopify/customers";
-import { customerIdentityForEmail } from "@/lib/triage/contact-form";
-import { findCandidateOrders } from "@/lib/triage/find-candidate-orders";
 import { markGmailThreadRead } from "@/lib/gmail/mark-read";
-import { promoteEmailToTicket } from "@/lib/triage/promote-email-to-ticket";
-import { recordRemainingTicketEmails } from "@/lib/customer-context/record";
 import { assignTicket } from "./assign-ticket";
-import { revalidateTicketView } from "../_shared/ticket-read-cache";
+import {
+	ensureConversationTicket,
+} from "../open-mail/ensure-conversation-ticket";
 import {
 	setTicketStatus,
 	type TicketStatusAction,
 } from "./update-ticket-status";
-import { writeTicketRemark } from "./write-ticket-remark";
 
 const TICKET_UUID_RE =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -211,7 +207,7 @@ export async function applyConversationStatus(
 
 /**
  * Opens tickets for selected Gmail threads that are not already tickets.
- * Looks up each sender in Shopify and attaches the best order candidate.
+ * Looks up each sender in Shopify, then matches an order when a profile exists.
  */
 export async function bulkOpenNewTickets(
 	gmailThreadIds: string[],
@@ -234,7 +230,9 @@ export async function bulkOpenNewTickets(
 	let updated = 0;
 	let error: string | null = null;
 	for (const threadId of threads) {
-		const result = await openTicketFromThread(threadId, session.user.id);
+		const result = await ensureConversationTicket(threadId, {
+			source: "bulk_open_new_ticket",
+		});
 		if (result.ok) updated += 1;
 		else if (!error) error = result.error;
 	}
@@ -388,164 +386,4 @@ async function assignEmailThreadStatus(
 		await markGmailThreadRead(threadId);
 	}
 	return { ok: true, ticketId: null };
-}
-
-async function openTicketFromThread(
-	threadId: string,
-	actorId: string,
-	options: { ifExists?: "error" | "reuse" } = {},
-): Promise<{ ok: true; ticketId: string } | { ok: false; error: string }> {
-	const [latest] = await db
-		.select()
-		.from(emails)
-		.where(eq(emails.gmailThreadId, threadId))
-		.orderBy(desc(emails.receivedAt))
-		.limit(1);
-
-	if (!latest) {
-		return { ok: false, error: "That conversation could not be found." };
-	}
-
-	const [existingTicket] = await db
-		.select({ id: tickets.id })
-		.from(tickets)
-		.where(eq(tickets.gmailThreadId, threadId))
-		.limit(1);
-
-	const [linkedEmail] = await db
-		.select({ ticketId: emails.ticketId })
-		.from(emails)
-		.where(and(eq(emails.gmailThreadId, threadId), isNotNull(emails.ticketId)))
-		.limit(1);
-
-	const existingId =
-		existingTicket?.id ?? latest.ticketId ?? linkedEmail?.ticketId ?? null;
-	if (existingId) {
-		if (options.ifExists === "reuse") return { ok: true, ticketId: existingId };
-		return { ok: false, error: "That conversation is already a ticket." };
-	}
-
-	const customer = customerIdentityForEmail(latest);
-	const [shopifyCustomer, candidates] = await Promise.all([
-		findCustomerByEmail(customer.email).catch(() => null),
-		findCandidateOrders(latest),
-	]);
-
-	const bestOrderId =
-		latest.candidateOrderId?.trim() || candidates[0]?.shopifyOrderId || null;
-	const orderMatchConfidence =
-		latest.orderMatchConfidence ??
-		(bestOrderId ? (candidates.length === 1 ? "0.900" : "0.700") : null);
-
-	if (
-		bestOrderId &&
-		(latest.candidateOrderId !== bestOrderId ||
-			latest.orderMatchConfidence !== orderMatchConfidence)
-	) {
-		await db
-			.update(emails)
-			.set({
-				candidateOrderId: bestOrderId,
-				orderMatchConfidence,
-				updatedAt: new Date(),
-			})
-			.where(eq(emails.id, latest.id));
-	}
-
-	let ticket;
-	try {
-		ticket = await promoteEmailToTicket(latest.id);
-	} catch (err) {
-		console.error("[bulk-open-ticket]", threadId, err);
-		return {
-			ok: false,
-			error: "Couldn't open a ticket for that conversation.",
-		};
-	}
-
-	const now = new Date();
-	const shopifyCustomerEmail = shopifyCustomer ? customer.email : null;
-	const nextOrderId = ticket.orderId ?? bestOrderId;
-
-	if (shopifyCustomerEmail || (nextOrderId && nextOrderId !== ticket.orderId)) {
-		await db
-			.update(tickets)
-			.set({
-				...(shopifyCustomerEmail ? { shopifyCustomerEmail } : {}),
-				...(nextOrderId && !ticket.orderId
-					? {
-							orderId: nextOrderId,
-							orderMatchConfidence:
-								orderMatchConfidence ?? ticket.orderMatchConfidence,
-						}
-					: {}),
-				updatedAt: now,
-			})
-			.where(eq(tickets.id, ticket.id));
-	}
-
-	// Link every message in the thread so the conversation stays together.
-	const unlinked = await db
-		.select({ id: emails.id })
-		.from(emails)
-		.where(eq(emails.gmailThreadId, threadId));
-	const emailIds = unlinked.map((row) => row.id);
-	if (emailIds.length > 0) {
-		await db
-			.update(emails)
-			.set({
-				ticketId: ticket.id,
-				classificationStatus: "linked_to_ticket",
-				ignoreReason: null,
-				updatedAt: now,
-			})
-			.where(inArray(emails.id, emailIds));
-		await db
-			.update(attachments)
-			.set({ ticketId: ticket.id })
-			.where(inArray(attachments.emailId, emailIds));
-	}
-
-	await recordRemainingTicketEmails({
-		ticketId: ticket.id,
-		originEmailId: latest.id,
-		customerEmail: ticket.customerEmail,
-		category: ticket.category,
-	});
-
-	const orderLabel = candidates[0]?.orderName ?? nextOrderId;
-	const customerNote = shopifyCustomer
-		? `Shopify customer found (${customer.email}).`
-		: `No Shopify customer for ${customer.email}.`;
-	const orderNote = nextOrderId
-		? ` Order history loaded; linked ${orderLabel}.`
-		: candidates.length > 0
-			? ` Order history loaded (${candidates.length}).`
-			: " No Shopify orders found.";
-
-	await writeTicketRemark(
-		ticket.id,
-		actorId,
-		`Opened as a new ticket from email. ${customerNote}${orderNote}`,
-		now,
-	);
-	await db.insert(auditLog).values({
-		entityType: "ticket",
-		entityId: ticket.id,
-		event: "ticket.opened_from_email",
-		actorType: "user",
-		actorId,
-		metadata: {
-			source: "bulk_open_new_ticket",
-			gmailThreadId: threadId,
-			originatingEmailId: latest.id,
-			shopifyCustomerFound: Boolean(shopifyCustomer),
-			shopifyCustomerEmail,
-			orderId: nextOrderId,
-			orderCount: candidates.length,
-		},
-	});
-
-	revalidateTicketView(ticket.id);
-	return { ok: true, ticketId: ticket.id };
 }

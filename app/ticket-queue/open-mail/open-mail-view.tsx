@@ -49,6 +49,7 @@ import { TicketMobileProvider } from "../shell/ticket-mobile";
 import { TicketReplyComposer } from "../detail/ticket-reply-composer";
 import { TicketLiveRefresh } from "./ticket-live-refresh";
 import { TicketStatusMenu } from "../detail/ticket-status-menu";
+import { ensureConversationTicket } from "./ensure-conversation-ticket";
 
 const TICKET_UUID_RE =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -84,6 +85,13 @@ export async function OpenMailView({
 	const scope = await mailThreadScope(location, {
 		keepThreadId: claim === "self" ? params.thread : null,
 	});
+	if (params.thread) {
+		await ensureConversationTicket(params.thread, {
+			ifExists: "reuse",
+			source: "open_conversation",
+			revalidate: false,
+		});
+	}
 	const [inbox, thread, staff, session, selectedMailbox] = await Promise.all([
 		loadInbox({ ...params, page: 1 }, scope),
 		params.thread ? loadThread(params.thread) : Promise.resolve(null),

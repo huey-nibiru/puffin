@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
 	bulkAssignTickets,
-	bulkOpenNewTickets,
 	bulkSetTicketStatus,
 } from "../actions/bulk-ticket-actions";
 import { formatAssigneeName } from "../_shared/format";
@@ -132,17 +131,6 @@ export function TicketSelectionBar({
 		});
 	}
 
-	function openNewTickets() {
-		if (isPending || !hasOpenable) return;
-		setError(null);
-		startTransition(async () => {
-			finish(
-				await bulkOpenNewTickets(openableThreadIds),
-				"Those emails could not be opened as tickets.",
-			);
-		});
-	}
-
 	return (
 		<div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
 			<div ref={rootRef} className="pointer-events-auto flex flex-col items-center gap-2">
@@ -166,15 +154,6 @@ export function TicketSelectionBar({
 						className="relative z-20 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
 						{selectingAll ? "Selecting…" : allSelected ? "Deselect all" : "Select all"}
 					</button>
-					{hasOpenable && (
-						<button
-							type="button"
-							disabled={isPending}
-							onClick={openNewTickets}
-							className="relative z-20 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium text-foreground hover:bg-zinc-100 disabled:opacity-60">
-							Open New Ticket
-						</button>
-					)}
 					<div className="relative z-20">
 						<button
 							type="button"
