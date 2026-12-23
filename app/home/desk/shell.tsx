@@ -15,6 +15,7 @@ import {
 	ChevronRight,
 	CircleCheck,
 	CircleHelp,
+	Home,
 	Inbox,
 	ListChecks,
 	LogOut,
@@ -267,7 +268,7 @@ export function HelpdeskShell({
 	}
 
 	function closeSettings() {
-		let back = "/home";
+		let back = "/metrics/dashboard";
 		try {
 			const stored = sessionStorage.getItem(SETTINGS_RETURN_KEY);
 			sessionStorage.removeItem(SETTINGS_RETURN_KEY);
@@ -563,6 +564,15 @@ export function HelpdeskShell({
 								/>
 							) : (
 								<>
+									{show("Portal") ? (
+										<NavLink
+											href="/home"
+											label="Portal"
+											hideLabel={collapsed}
+											icon={navIcon(Home)}
+											active={active === "portal"}
+										/>
+									) : null}
 									{show("Getting started") ? (
 										<NavLink
 											href="/onboarding/getting-started"
@@ -618,11 +628,11 @@ export function HelpdeskShell({
 										) : null}
 										{show("Metrics") ? (
 											<NavLink
-												href="/home"
+												href="/metrics/dashboard"
 												label="Metrics"
 												hideLabel={collapsed}
 												icon={navIcon(ChartColumn)}
-												active={active === "home"}
+												active={active === "metrics-dashboard"}
 											/>
 										) : null}
 										{show("Customers") ? (

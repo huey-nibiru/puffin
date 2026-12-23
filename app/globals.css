@@ -486,6 +486,23 @@ body {
   opacity: 1;
 }
 
+@keyframes portal-ring {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.portal-ring {
+  transform-origin: 250px 250px;
+  animation: portal-ring 60s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-ring {
+    animation: none;
+  }
+}
+
 .hd {
   --hd-page: var(--background);
   --hd-sidebar: var(--background);

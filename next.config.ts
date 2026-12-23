@@ -18,12 +18,12 @@ const nextConfig: NextConfig = {
 		return [
 			{
 				source: "/marketing",
-				destination: "/home",
+				destination: "/metrics/dashboard",
 				permanent: false,
 			},
 			{
 				source: "/marketing/:path*",
-				destination: "/home",
+				destination: "/metrics/dashboard",
 				permanent: false,
 			},
 		];

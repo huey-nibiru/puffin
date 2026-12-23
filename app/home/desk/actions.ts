@@ -55,6 +55,7 @@ export async function createConversation(input: {
 		if (!ticket) return { ok: false, error: "The conversation could not be created." };
 		revalidatePath("/main");
 		revalidatePath("/home");
+		revalidatePath("/metrics/dashboard");
 		return { ok: true, ticketId: ticket.id };
 	} catch (error) {
 		console.error("[createConversation]", error);

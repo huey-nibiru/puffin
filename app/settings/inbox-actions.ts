@@ -43,4 +43,5 @@ export async function disconnectGmailInbox(): Promise<void> {
 	revalidatePath("/integrations");
 	revalidatePath("/main");
 	revalidatePath("/home");
+	revalidatePath("/metrics/dashboard");
 }

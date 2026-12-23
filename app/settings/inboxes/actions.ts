@@ -32,6 +32,7 @@ export async function deleteInboxAction(
 	revalidatePath("/settings/inboxes");
 	revalidatePath("/main");
 	revalidatePath("/home");
+	revalidatePath("/metrics/dashboard");
 	revalidatePath("/integrations");
 	return { ok: true };
 }
