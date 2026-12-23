@@ -497,6 +497,11 @@ body {
   animation: portal-ring 60s linear infinite;
 }
 
+.portal-segment {
+  transform-box: view-box;
+  transform-origin: 250px 250px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .portal-ring {
     animation: none;

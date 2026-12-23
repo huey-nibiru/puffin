@@ -1,7 +1,8 @@
 "use client";
 
+import { animate } from "animejs";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BC_DESK_PATH } from "@/lib/desk-path";
 import type { PortalData } from "@/lib/portal";
 
@@ -70,6 +71,10 @@ function formatCount(value: number): string {
 	return String(value);
 }
 
+function prefersReducedMotion(): boolean {
+	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function bcRows(data: PortalData): StatusRow[] {
 	if (!data.shopConnected || !data.bc) {
 		return [
@@ -101,6 +106,48 @@ export function PortalView({ data }: { data: PortalData }) {
 		if (section.id === "bc") return bcRows(data);
 		return [];
 	}, [data, section.id]);
+	const segmentRefs = useRef<Partial<Record<SectionId, SVGGElement | null>>>({});
+	const breatheRef = useRef<ReturnType<typeof animate> | null>(null);
+	const settleRef = useRef<ReturnType<typeof animate> | null>(null);
+	const hoveredIdRef = useRef<SectionId | null>(null);
+
+	useEffect(() => {
+		return () => {
+			breatheRef.current?.revert();
+			settleRef.current?.revert();
+		};
+	}, []);
+
+	function startBreathe(id: SectionId) {
+		const el = segmentRefs.current[id];
+		if (!el || prefersReducedMotion()) return;
+		if (hoveredIdRef.current === id && breatheRef.current) return;
+		stopBreathe();
+		hoveredIdRef.current = id;
+		settleRef.current?.pause();
+		settleRef.current = null;
+		breatheRef.current = animate(el, {
+			scale: [1, 1.018],
+			duration: 1100,
+			ease: "inOutSine",
+			loop: true,
+			alternate: true,
+		});
+	}
+
+	function stopBreathe() {
+		const id = hoveredIdRef.current;
+		const el = id ? segmentRefs.current[id] : null;
+		breatheRef.current?.pause();
+		breatheRef.current = null;
+		hoveredIdRef.current = null;
+		if (!el) return;
+		settleRef.current = animate(el, {
+			scale: 1,
+			duration: 320,
+			ease: "out(3)",
+		});
+	}
 
 	return (
 		<main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-5 py-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,420px)]">
@@ -138,12 +185,17 @@ export function PortalView({ data }: { data: PortalData }) {
 						return (
 							<g
 								key={item.id}
+								ref={(node) => {
+									segmentRefs.current[item.id] = node;
+								}}
 								role="button"
 								tabIndex={0}
 								aria-pressed={on}
 								aria-label={`${item.name} — ${item.sub}`}
-								className="cursor-pointer outline-none"
+								className="portal-segment cursor-pointer outline-none"
 								onClick={() => setSelected(item.id)}
+								onMouseEnter={() => startBreathe(item.id)}
+								onMouseLeave={stopBreathe}
 								onKeyDown={(event) => {
 									if (event.key === "Enter" || event.key === " ") {
 										event.preventDefault();
