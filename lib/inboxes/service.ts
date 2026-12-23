@@ -299,14 +299,16 @@ export async function createInbox(accountId: string, memberId: string | null): P
 	return row.id;
 }
 
-/** Removes the inbox. A mailbox inbox also drops its messages and must be disconnected. */
-export async function deleteInbox(accountId: string, inboxId: string): Promise<boolean> {
+export async function inboxRemovalPlan(
+	accountId: string,
+	inboxId: string,
+): Promise<{ exists: boolean; removeMailbox: boolean }> {
 	await ready();
 	const [inbox] = await unscopedQuery<{ channel_type: string; email_address: string | null }>(
 		`SELECT channel_type, email_address FROM inboxes WHERE id = $1 AND account_id = $2`,
 		[inboxId, accountId],
 	);
-	if (!inbox) return false;
+	if (!inbox) return { exists: false, removeMailbox: false };
 	const [workspace] = await unscopedQuery<{ gmail_mailbox: string | null }>(
 		`SELECT gmail_mailbox FROM workspaces WHERE id = $1`,
 		[accountId],
@@ -315,21 +317,35 @@ export async function deleteInbox(accountId: string, inboxId: string): Promise<b
 		`SELECT count(*)::text AS total FROM inboxes WHERE account_id = $1 AND channel_type = 'email'`,
 		[accountId],
 	);
-	const removeMailbox = inboxOwnsMailbox({
-		channelType: inbox.channel_type,
-		emailAddress: inbox.email_address,
-		gmailMailbox: workspace?.gmail_mailbox ?? null,
-		emailInboxCount: Number(count?.total ?? 0),
-	});
+	return {
+		exists: true,
+		removeMailbox: inboxOwnsMailbox({
+			channelType: inbox.channel_type,
+			emailAddress: inbox.email_address,
+			gmailMailbox: workspace?.gmail_mailbox ?? null,
+			emailInboxCount: Number(count?.total ?? 0),
+		}),
+	};
+}
+
+/** Removes the inbox. A mailbox inbox also drops its messages and must be disconnected. */
+export async function deleteInbox(
+	accountId: string,
+	inboxId: string,
+	removeMailbox?: boolean,
+): Promise<boolean> {
+	const plan = await inboxRemovalPlan(accountId, inboxId);
+	if (!plan.exists) return false;
+	const dropMailbox = removeMailbox ?? plan.removeMailbox;
 	await withUnscopedTransaction(async (query) => {
-		if (removeMailbox) await deleteMailboxMessages(query, accountId);
+		if (dropMailbox) await deleteMailboxMessages(query, accountId);
 		await query(`DELETE FROM conversations WHERE account_id = $1 AND inbox_id = $2`, [
 			accountId,
 			inboxId,
 		]);
 		await query(`DELETE FROM inboxes WHERE id = $1 AND account_id = $2`, [inboxId, accountId]);
 	});
-	return removeMailbox;
+	return dropMailbox;
 }
 
 /** Puts the connected mailbox back after it was deleted, or marks the matching inbox connected. */

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp, Filter, Mail, MoreHorizontal, Search, X } from "lucide-react";
@@ -248,8 +249,10 @@ function RowMenu({
 
 function DeleteInboxDialog({ inbox, onClose }: { inbox: InboxListRow; onClose: () => void }) {
 	const titleId = useId();
+	const router = useRouter();
 	const inputRef = useRef<HTMLInputElement>(null);
 	const [confirmation, setConfirmation] = useState("");
+	const [error, setError] = useState<string | null>(null);
 	const [pending, startTransition] = useTransition();
 	const confirmed = confirmation === "DELETE";
 
@@ -292,8 +295,14 @@ function DeleteInboxDialog({ inbox, onClose }: { inbox: InboxListRow; onClose: (
 						if (!confirmed || pending) return;
 						const formData = new FormData(event.currentTarget);
 						startTransition(async () => {
+							setError(null);
 							const result = await deleteInboxAction(inbox.id, formData);
-							if (result.ok) onClose();
+							if (result.ok) {
+								onClose();
+								router.refresh();
+								return;
+							}
+							setError(result.error ?? "Could not delete this inbox.");
 						});
 					}}>
 					<label className="text-sm font-medium text-zinc-900" htmlFor={`${titleId}-confirm`}>
@@ -308,6 +317,7 @@ function DeleteInboxDialog({ inbox, onClose }: { inbox: InboxListRow; onClose: (
 						autoComplete="off"
 						className="mt-2 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
 					/>
+					{error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
 					<div className="mt-5 flex justify-end gap-2">
 						<button
 							type="button"
