@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { actions, tickets } from "@/db/schema";
+import { actions, tickets, workspaces } from "@/db/schema";
 import { getTicketAlertSnapshot } from "@/app/ticket-queue/queue/queries";
 import { loadDesk } from "@/lib/analytics/service";
 import type { DeskData } from "@/lib/analytics/desk-types";
@@ -18,6 +18,7 @@ export type PortalBcCounts = {
 export type PortalData = {
 	desk: DeskData;
 	shopConnected: boolean;
+	shopDomain: string | null;
 	gmailConnected: boolean;
 	inboxLabel: string | null;
 	bc: PortalBcCounts | null;
@@ -39,6 +40,16 @@ async function pendingApprovalCount(): Promise<number> {
 	return row?.count ?? 0;
 }
 
+async function shopDomainForWorkspace(workspaceId: string): Promise<string | null> {
+	const [row] = await db
+		.select({ domain: workspaces.shopifyShopDomain })
+		.from(workspaces)
+		.where(eq(workspaces.id, workspaceId))
+		.limit(1);
+	const domain = row?.domain?.trim().toLowerCase() ?? "";
+	return domain || null;
+}
+
 /** Live portal identity and B-C counts for the active workspace. */
 export async function loadPortal(): Promise<PortalData | null> {
 	const session = await auth();
@@ -51,6 +62,9 @@ export async function loadPortal(): Promise<PortalData | null> {
 	}
 
 	const shopConnected = session.shopConnected === true;
+	const shopDomain = desk.accountId
+		? await shopDomainForWorkspace(desk.accountId)
+		: null;
 	const inboxLabel =
 		desk.gmailMailbox ?? desk.mailInboxes[0]?.label ?? null;
 	const gmailConnected = Boolean(desk.gmailMailbox) || desk.mailInboxes.length > 0;
@@ -59,6 +73,7 @@ export async function loadPortal(): Promise<PortalData | null> {
 		return {
 			desk,
 			shopConnected,
+			shopDomain,
 			gmailConnected,
 			inboxLabel,
 			bc: null,
@@ -75,6 +90,7 @@ export async function loadPortal(): Promise<PortalData | null> {
 	return {
 		desk,
 		shopConnected,
+		shopDomain,
 		gmailConnected,
 		inboxLabel,
 		bc: {

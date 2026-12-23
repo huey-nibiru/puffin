@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignOutButton } from "@/app/main/sign-out-button";
+import { PortalTheme } from "@/app/home/portal-theme";
 import type { DeskData } from "@/lib/analytics/desk-types";
 
 export function PortalChrome({
@@ -12,7 +13,7 @@ export function PortalChrome({
 	children: ReactNode;
 }) {
 	return (
-		<div className="flex min-h-dvh flex-col bg-background text-foreground">
+		<div className="flex min-h-dvh flex-col bg-background pb-20 text-foreground">
 			<header className="border-b border-zinc-200 bg-surface/90 backdrop-blur">
 				<div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5">
 					<Link href="/home" className="flex min-w-0 items-center gap-2">
@@ -39,6 +40,7 @@ export function PortalChrome({
 				</div>
 			</header>
 			{children}
+			<PortalTheme />
 		</div>
 	);
 }

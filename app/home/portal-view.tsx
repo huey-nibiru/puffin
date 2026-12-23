@@ -2,11 +2,14 @@
 
 import { animate } from "animejs";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { removeStore } from "@/app/settings/store/actions";
 import { BC_DESK_PATH } from "@/lib/desk-path";
 import type { PortalData } from "@/lib/portal";
 
 type SectionId = "bc" | "bb" | "operations";
+type PanelId = SectionId | "store";
 
 type StatusRow = { label: string; value: string };
 
@@ -75,6 +78,16 @@ function prefersReducedMotion(): boolean {
 	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function storeHref(shopDomain: string | null, shopConnected: boolean): string | null {
+	if (shopConnected && shopDomain) return `https://${shopDomain}`;
+	return null;
+}
+
+function connectHref(shopDomain: string | null): string {
+	if (!shopDomain) return "/api/shopify/install";
+	return `/api/shopify/install?shop=${encodeURIComponent(shopDomain)}`;
+}
+
 function bcRows(data: PortalData): StatusRow[] {
 	if (!data.shopConnected || !data.bc) {
 		return [
@@ -100,8 +113,15 @@ function bcRows(data: PortalData): StatusRow[] {
 }
 
 export function PortalView({ data }: { data: PortalData }) {
-	const [selected, setSelected] = useState<SectionId>("bc");
+	const router = useRouter();
+	const [selected, setSelected] = useState<PanelId>("bc");
 	const section = SECTIONS.find((item) => item.id === selected) ?? SECTIONS[0];
+	const storeSelected = selected === "store";
+	const storeUrl = storeHref(data.shopDomain, data.shopConnected);
+	const canManageStore = data.desk.user.role === "Administrator";
+	const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+	const [storePending, setStorePending] = useState(false);
+	const [storeError, setStoreError] = useState<string | null>(null);
 	const rows = useMemo(() => {
 		if (section.id === "bc") return bcRows(data);
 		return [];
@@ -149,6 +169,30 @@ export function PortalView({ data }: { data: PortalData }) {
 		});
 	}
 
+	function selectPanel(id: PanelId) {
+		setSelected(id);
+		setConfirmDisconnect(false);
+		setStoreError(null);
+	}
+
+	function startConnect() {
+		window.location.assign(connectHref(data.shopDomain));
+	}
+
+	async function disconnectStore() {
+		if (!data.desk.accountId) return;
+		setStorePending(true);
+		setStoreError(null);
+		const result = await removeStore(data.desk.accountId);
+		setStorePending(false);
+		if (result.error) {
+			setStoreError(result.error);
+			return;
+		}
+		setConfirmDisconnect(false);
+		router.refresh();
+	}
+
 	return (
 		<main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-5 py-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,420px)]">
 			<section>
@@ -193,13 +237,13 @@ export function PortalView({ data }: { data: PortalData }) {
 								aria-pressed={on}
 								aria-label={`${item.name} — ${item.sub}`}
 								className="portal-segment cursor-pointer outline-none"
-								onClick={() => setSelected(item.id)}
+								onClick={() => selectPanel(item.id)}
 								onMouseEnter={() => startBreathe(item.id)}
 								onMouseLeave={stopBreathe}
 								onKeyDown={(event) => {
 									if (event.key === "Enter" || event.key === " ") {
 										event.preventDefault();
-										setSelected(item.id);
+										selectPanel(item.id);
 									}
 								}}>
 								<path
@@ -245,60 +289,159 @@ export function PortalView({ data }: { data: PortalData }) {
 							</g>
 						);
 					})}
-					<circle cx={C} cy={C} r={86} fill="var(--foreground)" />
-					<text
-						x={C}
-						y={C + 4}
-						textAnchor="middle"
-						fill="var(--background)"
-						fontSize={22}
-						fontWeight={700}>
-						Puffin
-					</text>
-					<text
-						x={C}
-						y={C + 24}
-						textAnchor="middle"
-						fill="var(--background)"
-						opacity={0.7}
-						fontSize={11}>
-						{data.desk.accountName}
-					</text>
+					<g
+						role="button"
+						tabIndex={0}
+						aria-pressed={storeSelected}
+						aria-label={
+							data.shopConnected
+								? `${data.desk.accountName} Shopify store`
+								: "Connect a Shopify store"
+						}
+						className="cursor-pointer outline-none"
+						onClick={() => selectPanel("store")}
+						onKeyDown={(event) => {
+							if (event.key === "Enter" || event.key === " ") {
+								event.preventDefault();
+								selectPanel("store");
+							}
+						}}>
+						<circle
+							cx={C}
+							cy={C}
+							r={86}
+							fill="var(--foreground)"
+							stroke={storeSelected ? "var(--accent)" : "none"}
+							strokeWidth={storeSelected ? 3 : 0}
+						/>
+						<text
+							x={C}
+							y={C + 6}
+							textAnchor="middle"
+							fill="var(--background)"
+							fontSize={16}
+							fontWeight={700}>
+							{data.shopConnected ? data.desk.accountName : "Connect Store"}
+						</text>
+					</g>
 				</svg>
 			</section>
 			<aside
 				className="rounded-[18px] bg-surface-muted p-5 shadow-[0_1px_2px_rgba(24,24,27,0.04),0_8px_24px_rgba(48,40,80,0.06)]"
 				aria-live="polite">
-				<h2 className="text-xl font-semibold tracking-tight">{section.title}</h2>
-				<p className="mt-2 text-sm leading-6 text-zinc-600">{section.desc}</p>
-				{section.id === "bc" ? (
-					<div className="mt-4 space-y-2">
-						{!data.shopConnected ? (
-							<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
-								Connect a Shopify store to load ticket counts. You can still open
-								the desk and use Settings.
-							</p>
-						) : null}
-						{rows.map((row) => (
-							<div
-								key={row.label}
-								className="flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
-								<span className="text-sm">{row.label}</span>
-								<span className="text-base font-semibold">{row.value}</span>
+				{storeSelected ? (
+					<>
+						<h2 className="text-xl font-semibold tracking-tight">
+							{data.desk.accountName}
+						</h2>
+						<p className="mt-2 text-sm leading-6 text-zinc-600">
+							{data.shopConnected
+								? "Connected Shopify store for this desk."
+								: "Connect a Shopify store to load tickets, orders, and customers."}
+						</p>
+						<div className="mt-4 space-y-2">
+							<div className="flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
+								<span className="text-sm">Status</span>
+								<span className="text-base font-semibold">
+									{data.shopConnected ? "Connected" : "Not connected"}
+								</span>
 							</div>
-						))}
-					</div>
+							{data.shopDomain ? (
+								<div className="flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
+									<span className="text-sm">Store</span>
+									<span className="text-base font-semibold">{data.shopDomain}</span>
+								</div>
+							) : null}
+						</div>
+						{storeError ? (
+							<p className="mt-3 text-sm leading-6 text-red-700">{storeError}</p>
+						) : null}
+						{confirmDisconnect ? (
+							<div className="mt-4 rounded-xl bg-surface px-4 py-3">
+								<p className="text-sm leading-6 text-zinc-600">
+									Disconnect {data.desk.accountName}? The desk and its tickets stay.
+								</p>
+								<div className="mt-3 flex gap-2">
+									<button
+										type="button"
+										disabled={storePending}
+										onClick={() => setConfirmDisconnect(false)}
+										className="flex h-11 flex-1 items-center justify-center rounded-xl bg-surface-muted text-sm font-semibold hover:opacity-90">
+										Cancel
+									</button>
+									<button
+										type="button"
+										disabled={storePending}
+										onClick={() => void disconnectStore()}
+										className="flex h-11 flex-1 items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90 disabled:opacity-60">
+										{storePending ? "Disconnecting…" : "Disconnect"}
+									</button>
+								</div>
+							</div>
+						) : (
+							<div className="mt-4 space-y-2">
+								{storeUrl ? (
+									<a
+										href={storeUrl}
+										target="_blank"
+										rel="noreferrer"
+										className="flex h-11 items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90">
+										Open store
+									</a>
+								) : null}
+								{canManageStore && data.shopConnected ? (
+									<button
+										type="button"
+										onClick={() => setConfirmDisconnect(true)}
+										className="flex h-11 w-full items-center justify-center rounded-xl bg-surface text-sm font-semibold hover:opacity-90">
+										Disconnect store
+									</button>
+								) : null}
+								{canManageStore && !data.shopConnected ? (
+									<button
+										type="button"
+										onClick={startConnect}
+										className="flex h-11 w-full items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90">
+										{data.shopDomain ? "Reconnect store" : "Connect store"}
+									</button>
+								) : null}
+							</div>
+						)}
+					</>
 				) : (
-					<p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
-						This section is not built yet. No wholesale or operations data is
-						available.
-					</p>
+					<>
+						<h2 className="text-xl font-semibold tracking-tight">{section.title}</h2>
+						<p className="mt-2 text-sm leading-6 text-zinc-600">{section.desc}</p>
+						{section.id === "bc" ? (
+							<div className="mt-4 space-y-2">
+								{!data.shopConnected ? (
+									<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+										Connect a Shopify store to load ticket counts. You can still open
+										the desk and use Settings.
+									</p>
+								) : null}
+								{rows.map((row) => (
+									<div
+										key={row.label}
+										className="flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
+										<span className="text-sm">{row.label}</span>
+										<span className="text-base font-semibold">{row.value}</span>
+									</div>
+								))}
+							</div>
+						) : (
+							<p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+								This section is not built yet. No wholesale or operations data is
+								available.
+							</p>
+						)}
+						<Link
+							href={section.href}
+							className="mt-4 flex h-11 items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90">
+							{section.openLabel}
+						</Link>
+					</>
 				)}
-				<Link
-					href={section.href}
-					className="mt-4 flex h-11 items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90">
-					{section.openLabel}
-				</Link>
 			</aside>
 		</main>
 	);

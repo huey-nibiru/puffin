@@ -43,5 +43,6 @@ export async function removeStore(workspaceId: string): Promise<{ error?: string
 	}
 	revalidatePath("/settings/store");
 	revalidatePath("/onboarding/getting-started");
+	revalidatePath("/home");
 	return {};
 }
