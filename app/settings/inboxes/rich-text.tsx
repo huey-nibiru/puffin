@@ -69,14 +69,14 @@ export function RichText({
 	}
 
 	return (
-		<div className={`overflow-hidden rounded-md border border-zinc-200 bg-white ${disabled ? "opacity-50" : ""}`}>
+		<div className={`overflow-hidden rounded-md border border-zinc-200 bg-surface ${disabled ? "opacity-50" : ""}`}>
 			<div className="flex flex-wrap items-center gap-0.5 border-b border-zinc-100 px-1 py-1">
 				<div className="relative">
 					<button type="button" disabled={disabled} className="rounded px-1.5 py-1 text-[11px] hover:bg-zinc-100 disabled:opacity-40" onClick={() => setMenu(menu === "variables" ? null : "variables")}>
 						Variables (−)
 					</button>
 					{menu === "variables" ? (
-						<button type="button" className="absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded-md border border-zinc-200 bg-white px-2 py-1 text-left text-[11px] shadow" onClick={insertVariable}>
+						<button type="button" className="absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded-md border border-zinc-200 bg-surface px-2 py-1 text-left text-[11px] shadow" onClick={insertVariable}>
 							contact.first_name
 						</button>
 					) : null}
@@ -100,7 +100,7 @@ export function RichText({
 				<div className="relative">
 					<Tool label="Emoji" disabled={disabled} onClick={() => setMenu(menu === "emoji" ? null : "emoji")}><Smile className="h-3.5 w-3.5" /></Tool>
 					{menu === "emoji" ? (
-						<div className="absolute right-0 top-full z-10 mt-1 flex gap-1 rounded-md border border-zinc-200 bg-white p-1 shadow">
+						<div className="absolute right-0 top-full z-10 mt-1 flex gap-1 rounded-md border border-zinc-200 bg-surface p-1 shadow">
 							{EMOJIS.map((emoji) => (
 								<button key={emoji} type="button" className="px-1" onClick={() => { command("insertText", emoji); setMenu(null); }}>
 									{emoji}

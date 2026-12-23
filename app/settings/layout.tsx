@@ -33,7 +33,7 @@ export default async function SettingsLayout({
 
 	return (
 		<DeskFrame title="Settings" active="settings" fill showHeader={false} requiresStore={false}>
-			<main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#f6f6f7]">
+			<main className="settings-ui flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground">
 				<div className="flex items-center px-3 py-2 lg:hidden">
 					<MobileMenuButton />
 				</div>

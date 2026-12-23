@@ -122,7 +122,7 @@ export function AppsSection({
 												{card.subtitle}
 											</span>
 										</span>
-										<span className="shrink-0 rounded-lg bg-black px-2.5 py-1 text-[11px] font-semibold text-white">
+										<span className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-foreground">
 											{card.connected ? "Reconnect" : "Authorize Gmail"}
 										</span>
 									</a>

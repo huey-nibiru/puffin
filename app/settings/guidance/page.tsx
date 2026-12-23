@@ -359,8 +359,8 @@ function ToolSwitch({
 					disabled={disabled}
 					className="peer absolute inset-0 z-10 cursor-pointer opacity-0 disabled:cursor-not-allowed"
 				/>
-				<span className="pointer-events-none h-5 w-9 rounded-full bg-zinc-300 peer-checked:bg-black peer-disabled:opacity-50" />
-				<span className="pointer-events-none absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-all peer-checked:left-4" />
+				<span className="pointer-events-none h-5 w-9 rounded-full bg-zinc-300 peer-checked:bg-accent peer-disabled:opacity-50" />
+				<span className="pointer-events-none absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-[#ffffff] transition-all peer-checked:left-4" />
 			</span>
 		</label>
 	);

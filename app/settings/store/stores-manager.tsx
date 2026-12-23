@@ -86,7 +86,7 @@ export function StoresManager({
 		<div>
 			<div className="flex items-start justify-between gap-6">
 				<div>
-					<h1 className="text-xl font-semibold tracking-tight text-zinc-900">Stores</h1>
+					<h1 className="text-xl font-semibold tracking-tight text-foreground">Stores</h1>
 					<p className="mt-1 max-w-xl text-sm leading-6 text-zinc-500">
 						Connect and manage the Shopify stores linked to this account. Add a store,
 						reconnect one, or remove a store you no longer sell on.
@@ -95,7 +95,7 @@ export function StoresManager({
 				<a
 					href="/api/shopify/install"
 					target="_top"
-					className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-zinc-900 px-3.5 text-sm font-medium text-white hover:bg-zinc-800">
+					className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3.5 text-sm font-medium text-accent-foreground hover:bg-accent-hover">
 					<Plus className="h-4 w-4" />
 					Add store
 				</a>
@@ -109,7 +109,7 @@ export function StoresManager({
 						value={query}
 						onChange={(event) => setQuery(event.target.value)}
 						placeholder="Search by store domain"
-						className="h-9 w-64 rounded-full border border-zinc-200 bg-white pl-9 pr-3 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-400"
+						className="h-9 w-64 rounded-full border border-zinc-200 bg-surface pl-9 pr-3 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-400"
 					/>
 				</label>
 				<div className="relative">
@@ -118,11 +118,11 @@ export function StoresManager({
 						aria-expanded={filterOpen}
 						aria-label="Filter stores"
 						onClick={() => setFilterOpen((open) => !open)}
-						className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-500 hover:bg-zinc-50">
+						className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-surface text-zinc-500 hover:bg-zinc-50">
 						<Filter className="h-4 w-4" />
 					</button>
 					{filterOpen ? (
-						<div className="absolute right-0 z-10 mt-2 w-48 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg">
+						<div className="absolute right-0 z-10 mt-2 w-48 rounded-xl border border-zinc-200 bg-surface p-1 shadow-lg">
 							{(
 								[
 									["all", "All stores"],
@@ -148,7 +148,7 @@ export function StoresManager({
 				</div>
 			</div>
 
-			<div className="mt-3 rounded-xl border border-zinc-200 bg-white">
+			<div className="mt-3 rounded-xl border border-zinc-200 bg-surface">
 				<table className="w-full text-left text-sm">
 					<thead className="bg-zinc-50 text-zinc-500">
 						<tr>
@@ -181,7 +181,7 @@ export function StoresManager({
 								<tr key={store.id} className="border-t border-zinc-100">
 									<td className="px-4 py-3">
 										<div className="flex items-center gap-2">
-											<span className="font-medium text-zinc-900">{store.handle}</span>
+											<span className="font-medium text-foreground">{store.handle}</span>
 										</div>
 										<p className="text-[13px] text-zinc-500">{store.domain}</p>
 									</td>
@@ -224,7 +224,7 @@ export function StoresManager({
 													<MoreHorizontal className="h-4 w-4" />
 												</button>
 												{menuId === store.id ? (
-													<div className="absolute right-0 z-10 mt-1 w-40 rounded-xl border border-zinc-200 bg-white p-1 shadow-lg">
+													<div className="absolute right-0 z-10 mt-1 w-40 rounded-xl border border-zinc-200 bg-surface p-1 shadow-lg">
 														<button
 															type="button"
 															onClick={() => {
@@ -286,14 +286,14 @@ function Dialog({
 	children: React.ReactNode;
 }) {
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
+		<div className="settings-ui fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
 			<div
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
-				className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+				className="settings-ui w-full max-w-md rounded-2xl bg-surface p-5 text-foreground shadow-xl">
 				<div className="flex items-center justify-between">
-					<h2 className="text-base font-semibold text-zinc-900">{title}</h2>
+					<h2 className="text-base font-semibold text-foreground">{title}</h2>
 					<button
 						type="button"
 						onClick={onClose}

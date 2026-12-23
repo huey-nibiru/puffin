@@ -8,7 +8,7 @@ export default async function LabelsPage() {
 	if (!accountId) {
 		return (
 			<div>
-				<h1 className="text-xl font-semibold tracking-tight text-zinc-900">Labels</h1>
+				<h1 className="text-xl font-semibold tracking-tight text-foreground">Labels</h1>
 				<p className="mt-2 text-sm text-zinc-500">Sign in to manage labels for this desk.</p>
 			</div>
 		);
@@ -16,7 +16,7 @@ export default async function LabelsPage() {
 	const labels = await listLabels(accountId);
 	return (
 		<div>
-			<h1 className="text-xl font-semibold tracking-tight text-zinc-900">Labels</h1>
+			<h1 className="text-xl font-semibold tracking-tight text-foreground">Labels</h1>
 			<p className="mt-2 max-w-xl text-sm leading-6 text-zinc-500">
 				Labels group conversations. Create a label here, apply it on a ticket, then
 				open it from the sidebar to filter the queue.

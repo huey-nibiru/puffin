@@ -59,12 +59,12 @@ export function LabelsManager({
 					value={name}
 					onChange={(event) => setName(event.target.value)}
 					placeholder="New label"
-					className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 text-sm outline-none focus:border-zinc-400"
+					className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-surface px-3 text-sm text-foreground outline-none focus:border-zinc-400"
 				/>
 				<button
 					type="submit"
 					disabled={pending || !name.trim()}
-					className="h-10 rounded-full bg-zinc-900 px-4 text-sm font-medium text-white disabled:opacity-60">
+					className="h-10 rounded-full bg-accent px-4 text-sm font-medium text-accent-foreground disabled:opacity-60">
 					Add label
 				</button>
 			</form>

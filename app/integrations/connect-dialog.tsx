@@ -117,7 +117,7 @@ export function ConnectDialog({
 				margin: 0,
 				height: "fit-content",
 			}}
-			className="z-50 max-h-[calc(100vh-2rem)] w-[min(420px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-zinc-200 bg-surface p-0 text-foreground shadow-2xl backdrop:bg-zinc-950/40">
+			className="settings-ui z-50 max-h-[calc(100vh-2rem)] w-[min(420px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-zinc-200 bg-surface p-0 text-foreground shadow-2xl backdrop:bg-zinc-950/40">
 			<form onSubmit={handleSubmit}>
 				<div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-5 py-4">
 					<div>
@@ -261,7 +261,7 @@ export function ConnectDialog({
 							<button
 								type="submit"
 								disabled={pending || !secret.trim()}
-								className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">
+								className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">
 								{pending ? "Saving…" : "Save"}
 							</button>
 						)}

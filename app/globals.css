@@ -527,6 +527,43 @@ body {
   --hd-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.34);
 }
 
+/* Settings still paints a light canvas and a few inverted fills. */
+.settings-ui {
+  color: var(--foreground);
+}
+.settings-ui .bg-white,
+.hd .settings-ui .bg-white {
+  background-color: var(--surface);
+}
+.settings-ui .bg-\[\#f6f6f7\] {
+  background-color: var(--background);
+}
+.dark .settings-ui .bg-zinc-900.text-white,
+.dark .settings-ui .bg-black.text-white {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+.dark .settings-ui .hover\:bg-zinc-800:hover {
+  background-color: var(--accent-hover);
+}
+.dark .settings-ui .text-red-600,
+.dark .settings-ui .text-red-700 {
+  color: #f87171;
+}
+.dark .settings-ui .bg-red-50,
+.dark .settings-ui .hover\:bg-red-50:hover {
+  background-color: rgb(127 29 29 / 0.35);
+}
+.dark .settings-ui .bg-emerald-50 {
+  background-color: rgb(6 78 59 / 0.4);
+}
+.dark .settings-ui .text-emerald-800 {
+  color: #6ee7b7;
+}
+.dark .settings-ui .border-red-200 {
+  border-color: rgb(248 113 113 / 0.35);
+}
+
 /* The desk markup uses a fixed light palette. Remap it onto the app theme. */
 .hd .bg-white {
   background-color: var(--surface);

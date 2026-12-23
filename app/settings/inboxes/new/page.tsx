@@ -37,16 +37,16 @@ export default async function AddInboxPage() {
 				<Link
 					href="/settings/inboxes"
 					aria-label="Back to inboxes"
-					className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-600 hover:bg-white">
+					className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-600 hover:bg-surface">
 					<ChevronLeft className="h-4 w-4" />
 				</Link>
-				<span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
+				<span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-surface text-zinc-700">
 					<Inbox className="h-4 w-4" />
 				</span>
-				<h1 className="text-lg font-semibold text-zinc-900">Add inbox</h1>
+				<h1 className="text-lg font-semibold text-foreground">Add inbox</h1>
 			</div>
 			<div className="mt-6 grid items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-				<section className="rounded-2xl border border-zinc-200 bg-white p-4">
+				<section className="rounded-2xl border border-zinc-200 bg-surface p-4">
 					<p className="text-xs text-zinc-400">1 of {STEPS.length}</p>
 					<ol className="mt-4 space-y-4">
 						{STEPS.map((step, index) => {
@@ -56,13 +56,13 @@ export default async function AddInboxPage() {
 									<span
 										className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium ${
 											current
-												? "bg-zinc-900 text-white"
+												? "bg-accent text-accent-foreground"
 												: "border border-zinc-300 text-transparent"
 										}`}>
 										{index + 1}
 									</span>
 									<div>
-										<p className={`text-sm font-medium ${current ? "text-zinc-900" : "text-zinc-400"}`}>
+										<p className={`text-sm font-medium ${current ? "text-foreground" : "text-zinc-400"}`}>
 											{step.title}
 										</p>
 										<p className={`mt-0.5 text-xs leading-5 ${current ? "text-zinc-500" : "text-zinc-400"}`}>
@@ -74,17 +74,17 @@ export default async function AddInboxPage() {
 						})}
 					</ol>
 				</section>
-				<section className="rounded-2xl border border-zinc-200 bg-white p-5">
-					<h2 className="text-sm font-semibold text-zinc-900">Choose a channel</h2>
+				<section className="rounded-2xl border border-zinc-200 bg-surface p-5">
+					<h2 className="text-sm font-semibold text-foreground">Choose a channel</h2>
 					<ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
 						<li>
 							<a
 								href={GMAIL_CONNECT}
-								className="flex min-h-[132px] flex-col items-center justify-center gap-3 rounded-xl border border-zinc-200 bg-white px-3 py-5 text-center hover:border-zinc-300 hover:bg-zinc-50">
+								className="flex min-h-[132px] flex-col items-center justify-center gap-3 rounded-xl border border-zinc-200 bg-surface px-3 py-5 text-center hover:border-zinc-300 hover:bg-zinc-50">
 								<span className="flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-50 text-zinc-700">
 									<Mail className="h-5 w-5" />
 								</span>
-								<span className="text-sm font-medium text-zinc-900">Email</span>
+								<span className="text-sm font-medium text-foreground">Email</span>
 							</a>
 						</li>
 					</ul>

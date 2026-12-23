@@ -24,7 +24,7 @@ export default async function InboxesPage({ searchParams }: InboxesPageProps) {
 		<div>
 			<div className="flex items-start justify-between gap-3">
 				<div>
-					<h1 className="text-xl font-semibold leading-7 tracking-tight text-zinc-900">Inboxes</h1>
+					<h1 className="text-xl font-semibold leading-7 tracking-tight text-foreground">Inboxes</h1>
 					<p className="mt-1 text-xs text-zinc-500">
 						Connect any channel to create an inbox. Add as many as you need.
 					</p>
@@ -32,7 +32,7 @@ export default async function InboxesPage({ searchParams }: InboxesPageProps) {
 				{canEdit ? (
 					<Link
 						href="/settings/inboxes/new"
-						className="inline-flex items-center gap-1 rounded-full bg-black px-3 py-1.5 text-sm font-medium text-white">
+						className="inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-sm font-medium text-accent-foreground">
 						<Plus className="h-3.5 w-3.5" />
 						Add inbox
 					</Link>

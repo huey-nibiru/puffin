@@ -10,7 +10,7 @@ export default async function SettingsSectionPage({
 	if (section === "billing" || section === "subscription") {
 		return (
 			<div>
-				<h1 className="text-xl font-semibold tracking-tight text-zinc-900">
+				<h1 className="text-xl font-semibold tracking-tight text-foreground">
 					Puffin is free
 				</h1>
 				<p className="mt-2 max-w-xl text-sm leading-6 text-zinc-500">
@@ -26,7 +26,7 @@ export default async function SettingsSectionPage({
 
 	return (
 		<div>
-			<h1 className="text-xl font-semibold tracking-tight text-zinc-900">{title}</h1>
+			<h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
 			<p className="mt-2 text-sm text-zinc-500">Nothing to configure here yet.</p>
 		</div>
 	);

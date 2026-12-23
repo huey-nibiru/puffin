@@ -195,11 +195,11 @@ export function InboxForm({
 						Inboxes
 					</Link>
 					<div className="mt-2 flex flex-wrap items-center gap-2">
-						<h1 className="text-xl font-semibold leading-7 tracking-tight text-zinc-900">
+						<h1 className="text-xl font-semibold leading-7 tracking-tight text-foreground">
 							{values.name || "Inbox"}
 						</h1>
 						{status === "connected" ? (
-							<span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700">
+							<span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-surface px-2 py-0.5 text-[11px] font-medium text-zinc-700">
 								<span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
 								Connected
 							</span>
@@ -209,17 +209,17 @@ export function InboxForm({
 				<button
 					type="submit"
 					disabled={button.disabled}
-					className="inline-flex items-center gap-2 rounded-full bg-black px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">
+					className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-accent-foreground disabled:opacity-40">
 					{button.pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
 					Save
 				</button>
 			</div>
 			{error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
 
-			<section className="mt-5 rounded-lg border border-zinc-200 bg-white px-4 py-3 shadow-sm">
+			<section className="mt-5 rounded-lg border border-zinc-200 bg-surface px-4 py-3 shadow-sm">
 				<div className="flex items-start justify-between gap-4">
 					<div>
-						<p className="text-xs font-medium text-zinc-900">Pause outgoing messages</p>
+						<p className="text-xs font-medium text-foreground">Pause outgoing messages</p>
 						<p className="mt-1 max-w-md text-[11px] leading-4 text-zinc-500">
 							Replies from this inbox wait in the queue and go out when you turn this off
 						</p>
@@ -234,8 +234,8 @@ export function InboxForm({
 								aria-checked={field.value}
 								disabled={!canEdit}
 								onClick={() => field.onChange(!field.value)}
-								className={`relative h-5 w-9 shrink-0 rounded-full ${field.value ? "bg-black" : "bg-zinc-300"}`}>
-								<span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${field.value ? "left-4" : "left-0.5"}`} />
+								className={`relative h-5 w-9 shrink-0 rounded-full ${field.value ? "bg-accent" : "bg-zinc-300"}`}>
+								<span className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#ffffff] transition ${field.value ? "left-4" : "left-0.5"}`} />
 							</button>
 						)}
 					/>
@@ -253,7 +253,7 @@ export function InboxForm({
 					<Err message={errors.name?.message} />
 				</Row>
 				<div className="border-t border-zinc-100 px-4 py-3">
-					<p className="text-xs font-medium text-zinc-900">Sender name</p>
+					<p className="text-xs font-medium text-foreground">Sender name</p>
 					<p className="mt-1 text-[11px] text-zinc-500">
 						Choose the sender name customers see in emails from your agents.
 					</p>
@@ -291,7 +291,7 @@ export function InboxForm({
 					<Err message={errors.bccEmail?.message} />
 				</Row>
 				<div className="border-t border-zinc-100 px-4 py-3">
-					<p className="text-xs font-semibold text-zinc-900">Additional options</p>
+					<p className="text-xs font-semibold text-foreground">Additional options</p>
 					<CheckRow
 						checked={values.addBusinessName}
 						disabled={!canEdit}
@@ -300,7 +300,7 @@ export function InboxForm({
 					/>
 				</div>
 				<div className="border-t border-zinc-100 px-4 py-3">
-					<p className="text-xs font-semibold text-zinc-900">Signatures</p>
+					<p className="text-xs font-semibold text-foreground">Signatures</p>
 					<CheckRow
 						checked={values.agentSignaturesEnabled}
 						disabled={!canEdit}
@@ -315,7 +315,7 @@ export function InboxForm({
 						help="When off, AI agent replies from this inbox go out without a signature"
 						onChange={(checked) => setValue("aiSignatureEnabled", checked, { shouldDirty: true })}
 					/>
-					<label className="mt-3 block text-xs font-medium text-zinc-900">
+					<label className="mt-3 block text-xs font-medium text-foreground">
 						AI agent signature for this inbox (optional)
 						<textarea {...register("aiSignature")} disabled={!canEdit} className={`${inputClass} mt-1 min-h-20 w-full resize-y`} />
 					</label>
@@ -327,7 +327,7 @@ export function InboxForm({
 				title="Collaborators"
 				description="Choose which team members can access this inbox. Only selected agents will see and respond to its messages.">
 				<div className="px-4 py-3">
-					<p className="text-xs font-medium text-zinc-900">Agents</p>
+					<p className="text-xs font-medium text-foreground">Agents</p>
 					<AgentSelect
 						agents={agents}
 						value={values.memberIds}
@@ -339,7 +339,7 @@ export function InboxForm({
 					</p>
 				</div>
 				<div className="border-t border-zinc-100 px-4 py-3">
-					<p className="text-xs font-semibold text-zinc-900">Agent assignment</p>
+					<p className="text-xs font-semibold text-foreground">Agent assignment</p>
 					<p className="mt-1 text-[11px] text-zinc-500">Automatically route new conversations to your team members.</p>
 					<CheckRow
 						checked={values.autoAssignment}
@@ -371,7 +371,7 @@ export function InboxForm({
 					/>
 					{values.businessHoursEnabled ? (
 						<div className="mt-3 space-y-2">
-							<label className="block text-xs font-medium text-zinc-900">
+							<label className="block text-xs font-medium text-foreground">
 								Timezone
 								<select {...register("timezone")} disabled={!canEdit} className={`${inputClass} mt-1 w-full`}>
 									{zones.map((zone) => (
@@ -390,7 +390,7 @@ export function InboxForm({
 									}
 								/>
 							))}
-							<label className="block text-xs font-medium text-zinc-900">
+							<label className="block text-xs font-medium text-foreground">
 								Outside business hours reply
 								<div className="mt-1">
 									<RichText
@@ -446,7 +446,7 @@ export function InboxForm({
 								type="color"
 								value={/^#[0-9a-fA-F]{6}$/.test(values.brandColor) ? values.brandColor : "#000000"}
 								onChange={(event) => setValue("brandColor", event.target.value, { shouldDirty: true })}
-								className="h-7 w-7 cursor-pointer rounded border border-zinc-200 bg-white p-0.5"
+								className="h-7 w-7 cursor-pointer rounded border border-zinc-200 bg-surface p-0.5"
 								aria-label="Brand color"
 							/>
 							<input {...register("brandColor")} placeholder="#000000" className={`${inputClass} w-28`} />
@@ -457,14 +457,14 @@ export function InboxForm({
 						<input {...register("header")} placeholder="How did we do?" className={inputClass} />
 					</Row>
 					<div className="border-t border-zinc-100 px-4 py-3">
-						<p className="mb-1 text-xs font-medium text-zinc-900">CSAT message</p>
+						<p className="mb-1 text-xs font-medium text-foreground">CSAT message</p>
 						<RichText
 							value={values.messageHtml}
 							onChange={(html) => setValue("messageHtml", html, { shouldDirty: true })}
 						/>
 					</div>
 					<div className="border-t border-zinc-100 px-4 py-3">
-						<p className="text-xs font-medium text-zinc-900">Rating words</p>
+						<p className="text-xs font-medium text-foreground">Rating words</p>
 						<p className="mt-1 text-[11px] text-zinc-500">Shown with each star. Leave blank to use the default.</p>
 						<div className="mt-2 space-y-2">
 							{RATING_PLACEHOLDERS.map((placeholder, index) => (
@@ -528,7 +528,7 @@ export function InboxForm({
 						<Err message={errors.ratingChangeWindowMinutes?.message} />
 					</Row>
 					<div className="border-t border-zinc-100 px-4 py-3">
-						<p className="text-xs font-medium text-zinc-900">Labels that allow a survey (optional)</p>
+						<p className="text-xs font-medium text-foreground">Labels that allow a survey (optional)</p>
 						<p className="mt-1 text-[11px] text-zinc-500">
 							When you pick labels, only conversations with one of them get a survey. The labels are checked when the survey is sent.
 						</p>
@@ -539,7 +539,7 @@ export function InboxForm({
 						/>
 					</div>
 					<div className="border-t border-zinc-100 px-4 py-3">
-						<label className="text-xs font-medium text-zinc-900">
+						<label className="text-xs font-medium text-foreground">
 							Customers with no survey (optional)
 							<textarea {...register("excludedSenders")} placeholder="notifications@example.com" className={`${inputClass} mt-1 min-h-20 w-full`} />
 						</label>
@@ -549,7 +549,7 @@ export function InboxForm({
 						<Err message={errors.excludedSenders?.message} />
 					</div>
 					<div className="border-t border-zinc-100 px-4 py-3">
-						<p className="text-xs font-medium text-zinc-900">Preview</p>
+						<p className="text-xs font-medium text-foreground">Preview</p>
 						<div
 							className="mt-2 rounded-lg p-4"
 							style={{
@@ -557,11 +557,11 @@ export function InboxForm({
 								backgroundSize: "12px 12px",
 								backgroundColor: theme === "dark" ? "#18181b" : "#f4f4f5",
 							}}>
-							<div className="mb-3 inline-flex rounded-full bg-white/80 p-0.5 text-[11px]">
-								<button type="button" className={`rounded-full px-2 py-1 ${theme === "light" ? "bg-zinc-900 text-white" : ""}`} onClick={() => setTheme("light")}>☀ Light</button>
-								<button type="button" className={`rounded-full px-2 py-1 ${theme === "dark" ? "bg-zinc-900 text-white" : ""}`} onClick={() => setTheme("dark")}>☾ Dark</button>
+							<div className="mb-3 inline-flex rounded-full bg-white/80 p-0.5 text-[11px] text-[#18181b]">
+								<button type="button" className={`rounded-full px-2 py-1 ${theme === "light" ? "bg-[#18181b] text-white" : ""}`} onClick={() => setTheme("light")}>☀ Light</button>
+								<button type="button" className={`rounded-full px-2 py-1 ${theme === "dark" ? "bg-[#18181b] text-white" : ""}`} onClick={() => setTheme("dark")}>☾ Dark</button>
 							</div>
-							<div className={`rounded-xl border p-5 ${theme === "dark" ? "border-zinc-700 bg-zinc-900 text-zinc-100" : "border-zinc-200 bg-white text-zinc-900"}`}>
+							<div className={`rounded-xl border p-5 ${theme === "dark" ? "border-[#3f3f46] bg-[#18181b] text-[#f4f4f5]" : "border-[#e4e4e7] bg-[#ffffff] text-[#18181b]"}`}>
 								{values.logoUrl ? (
 									<Image src={values.logoUrl} alt="" width={32} height={32} unoptimized className="mb-3 h-8 w-8 rounded object-cover" />
 								) : null}
@@ -572,13 +572,13 @@ export function InboxForm({
 								/>
 								<div className="mt-4 grid grid-cols-5 gap-2">
 									{words.map((word, index) => (
-										<div key={RATING_PLACEHOLDERS[index]} className={`rounded-lg px-1 py-2 text-center text-[10px] ${theme === "dark" ? "bg-zinc-800" : "bg-zinc-100"}`}>
+										<div key={RATING_PLACEHOLDERS[index]} className={`rounded-lg px-1 py-2 text-center text-[10px] ${theme === "dark" ? "bg-[#27272a]" : "bg-[#f4f4f5]"}`}>
 											<Star className="mx-auto h-4 w-4" style={{ color: starColor }} />
 											<span className="mt-1 block">{word}</span>
 										</div>
 									))}
 								</div>
-								<p className={`mt-4 text-center text-[11px] ${theme === "dark" ? "text-zinc-400" : "text-zinc-500"}`}>
+								<p className={`mt-4 text-center text-[11px] ${theme === "dark" ? "text-[#a1a1aa]" : "text-[#71717a]"}`}>
 									One tap is all we need
 								</p>
 							</div>
@@ -589,7 +589,7 @@ export function InboxForm({
 
 			<Section title="Store" description="Select the store inbox is associated with">
 				<div className="px-4 py-3">
-					<p className="text-xs font-medium text-zinc-900">Store</p>
+					<p className="text-xs font-medium text-foreground">Store</p>
 					<StoreSelect
 						stores={stores}
 						value={values.storeId}
@@ -599,7 +599,7 @@ export function InboxForm({
 				</div>
 			</Section>
 			{toast ? (
-				<p className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-zinc-900 px-4 py-2 text-sm text-white shadow-lg">
+				<p className="settings-ui fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-accent px-4 py-2 text-sm text-accent-foreground shadow-lg">
 					{toast}
 				</p>
 			) : null}
@@ -608,14 +608,14 @@ export function InboxForm({
 }
 
 const inputClass =
-	"rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-xs text-zinc-900 outline-none focus:ring-1 focus:ring-black";
+	"rounded-md border border-zinc-300 bg-surface px-2 py-1.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent";
 
 function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
 	return (
 		<section className="mt-6">
-			<h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
+			<h2 className="text-sm font-semibold text-foreground">{title}</h2>
 			<p className="mt-1 text-xs text-zinc-500">{description}</p>
-			<div className="mt-3 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">{children}</div>
+			<div className="mt-3 overflow-hidden rounded-lg border border-zinc-200 bg-surface shadow-sm">{children}</div>
 		</section>
 	);
 }
@@ -624,7 +624,7 @@ function Row({ label, help, children }: { label: string; help?: string; children
 	return (
 		<div className="flex items-start justify-between gap-4 border-t border-zinc-100 px-4 py-3 first:border-t-0">
 			<div className="max-w-[55%]">
-				<p className="text-xs font-medium text-zinc-900">{label}</p>
+				<p className="text-xs font-medium text-foreground">{label}</p>
 				{help ? <p className="mt-1 text-[11px] leading-4 text-zinc-500">{help}</p> : null}
 			</div>
 			<div className="shrink-0 text-right">{children}</div>
@@ -653,11 +653,11 @@ function CheckRow({
 	return (
 		<label className={`mt-3 flex items-start gap-2 ${disabled ? "opacity-60" : ""}`}>
 			<input type="checkbox" className="sr-only" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-			<span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${checked ? "border-black bg-black text-white" : "border-zinc-400 bg-white"}`}>
+			<span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${checked ? "border-accent bg-accent text-accent-foreground" : "border-zinc-400 bg-surface"}`}>
 				{checked ? <Check className="h-2.5 w-2.5" /> : null}
 			</span>
 			<span>
-				<span className="text-xs font-medium text-zinc-900">{label}</span>
+				<span className="text-xs font-medium text-foreground">{label}</span>
 				{help ? <span className="mt-0.5 block text-[11px] leading-4 text-zinc-500">{help}</span> : null}
 			</span>
 		</label>
@@ -685,7 +685,7 @@ function SenderCard({
 			disabled={disabled}
 			onClick={onSelect}
 			className={`rounded-lg border p-3 text-left ${selected ? "border-2 border-zinc-900" : "border-zinc-200"}`}>
-			<span className="text-xs font-semibold text-zinc-900">{title}</span>
+			<span className="text-xs font-semibold text-foreground">{title}</span>
 			<span className="mt-1 block text-[11px] leading-4 text-zinc-500">{body}</span>
 			{children}
 		</button>
@@ -729,7 +729,7 @@ function AgentSelect({
 	const selected = agents.filter((agent) => value.includes(agent.id));
 	return (
 		<div className="relative mt-2">
-			<button type="button" disabled={disabled} onClick={() => setOpen((next) => !next)} className="flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-left">
+			<button type="button" disabled={disabled} onClick={() => setOpen((next) => !next)} className="flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-zinc-300 bg-surface px-2 py-1 text-left">
 				{selected.map((agent) => (
 					<span key={agent.id} className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-1.5 py-0.5 text-[11px]">
 						<span className="grid h-4 w-4 place-items-center rounded-full bg-[#e85aad] text-[9px] font-semibold text-white">
@@ -751,7 +751,7 @@ function AgentSelect({
 				<ChevronDown className="ml-auto h-3.5 w-3.5 text-zinc-400" />
 			</button>
 			{open ? (
-				<ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg">
+				<ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-zinc-200 bg-surface py-1 shadow-lg">
 					{agents.map((agent) => {
 						const on = value.includes(agent.id);
 						return (
@@ -760,7 +760,7 @@ function AgentSelect({
 									type="button"
 									className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs hover:bg-zinc-50"
 									onClick={() => onChange(on ? value.filter((id) => id !== agent.id) : [...value, agent.id])}>
-									<span className={`grid h-3.5 w-3.5 place-items-center rounded-full border ${on ? "border-black bg-black text-white" : "border-zinc-300"}`}>
+									<span className={`grid h-3.5 w-3.5 place-items-center rounded-full border ${on ? "border-accent bg-accent text-accent-foreground" : "border-zinc-300"}`}>
 										{on ? <Check className="h-2.5 w-2.5" /> : null}
 									</span>
 									{agent.name}
@@ -793,7 +793,7 @@ function LabelSelect({
 				<ChevronDown className="h-3.5 w-3.5" />
 			</button>
 			{open ? (
-				<div className="absolute z-20 mt-1 w-full rounded-md border border-zinc-200 bg-white p-2 shadow-lg">
+				<div className="absolute z-20 mt-1 w-full rounded-md border border-zinc-200 bg-surface p-2 shadow-lg">
 					<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className={`${inputClass} mb-2 w-full`} />
 					<ul className="max-h-40 overflow-auto">
 						{visible.map((label) => {
@@ -843,7 +843,7 @@ function StoreSelect({
 				<ChevronDown className="ml-auto h-3.5 w-3.5 text-zinc-400" />
 			</button>
 			{open ? (
-				<div className="absolute z-20 mt-1 w-64 rounded-md border border-zinc-200 bg-white p-2 shadow-lg">
+				<div className="absolute z-20 mt-1 w-64 rounded-md border border-zinc-200 bg-surface p-2 shadow-lg">
 					<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className={`${inputClass} mb-2 w-full`} />
 					<ul>
 						{visible.map((store) => (
@@ -891,8 +891,8 @@ function DayRow({
 				aria-checked={open}
 				disabled={disabled}
 				onClick={() => onChange(open ? [] : [{ start: "09:00", end: "17:00" }])}
-				className={`relative h-5 w-9 rounded-full ${open ? "bg-black" : "bg-zinc-300"}`}>
-				<span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white ${open ? "left-4" : "left-0.5"}`} />
+				className={`relative h-5 w-9 rounded-full ${open ? "bg-accent" : "bg-zinc-300"}`}>
+				<span className={`absolute top-0.5 h-4 w-4 rounded-full bg-[#ffffff] ${open ? "left-4" : "left-0.5"}`} />
 			</button>
 			{intervals.map((interval, index) => (
 				<span key={`${interval.start}-${index}`} className="flex items-center gap-1">
@@ -966,7 +966,7 @@ function RedirectFields({
 }) {
 	return (
 		<div>
-			<p className="text-xs font-medium text-zinc-900">
+			<p className="text-xs font-medium text-foreground">
 				{title}
 				{required ? <span className="text-red-500"> *</span> : null}
 			</p>

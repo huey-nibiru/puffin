@@ -118,7 +118,7 @@ export function SettingsNav({ isAdmin }: { isAdmin: boolean }) {
 				value={query}
 				onChange={(event) => setQuery(event.target.value)}
 				placeholder="Search settings"
-				className="mb-3 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:ring-1 focus:ring-black"
+				className="mb-3 w-full rounded-md border border-zinc-300 bg-surface px-2.5 py-1.5 text-[13px] text-foreground outline-none focus:ring-1 focus:ring-accent"
 			/>
 			{groups.map((group) => (
 				<div key={group.label} className="mb-4">
@@ -134,8 +134,8 @@ export function SettingsNav({ isAdmin }: { isAdmin: boolean }) {
 										aria-current={active ? "page" : undefined}
 										className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] ${
 											active
-												? "bg-zinc-200/80 font-medium text-zinc-900"
-												: "text-zinc-700 hover:bg-zinc-100"
+												? "bg-selected font-medium text-foreground"
+												: "text-foreground hover:bg-zinc-100"
 										}`}>
 										<Icon className="h-3.5 w-3.5 shrink-0" />
 										{item.label}

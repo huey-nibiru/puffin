@@ -1119,7 +1119,7 @@ function SettingsMenu({
 					value={settingsQuery}
 					onChange={(event) => setSettingsQuery(event.target.value)}
 					placeholder="Search settings"
-					className="mb-2 w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-[13px] outline-none focus:ring-1 focus:ring-black"
+					className="mb-2 w-full rounded-md border border-zinc-300 bg-surface px-2.5 py-1.5 text-[13px] text-foreground outline-none focus:ring-1 focus:ring-accent"
 				/>
 			)}
 			{SETTINGS_GROUPS.map((group) => {

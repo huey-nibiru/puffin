@@ -23,7 +23,7 @@ export function DeskForm({
 				<button
 					type="submit"
 					disabled={pending}
-					className="rounded-lg bg-black px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:opacity-50">
+					className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition-colors hover:bg-accent-hover disabled:opacity-50">
 					{pending ? "Saving…" : submitLabel}
 				</button>
 				{state.error && <p className="text-sm text-red-600">{state.error}</p>}

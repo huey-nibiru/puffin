@@ -55,8 +55,8 @@ export function InboxList({
 							onClick={() => setFilter(item.id)}
 							className={`rounded-full px-3 py-1 text-xs font-medium ${
 								active
-									? "bg-zinc-900 text-white"
-									: "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+									? "bg-accent text-accent-foreground"
+									: "border border-zinc-200 bg-surface text-foreground hover:bg-zinc-50"
 							}`}>
 							{item.label}
 							{count ? ` ${count}` : ""}
@@ -70,7 +70,7 @@ export function InboxList({
 							value={query}
 							onChange={(event) => setQuery(event.target.value)}
 							placeholder="Search inboxes"
-							className="h-8 w-40 rounded-md border border-zinc-300 px-2 text-xs outline-none focus:ring-1 focus:ring-black"
+							className="h-8 w-40 rounded-md border border-zinc-300 bg-surface px-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
 						/>
 					) : null}
 					<button type="button" aria-label="Search" className="rounded-md p-1.5 hover:bg-zinc-100" onClick={() => setSearching((open) => !open)}>
@@ -84,7 +84,7 @@ export function InboxList({
 					</button>
 				</div>
 			</div>
-			<div className="mt-3 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
+			<div className="mt-3 overflow-hidden rounded-lg border border-zinc-200 bg-surface shadow-sm">
 				<table className="w-full text-left text-[13px]">
 					<thead className="border-b border-zinc-100 text-[11px] font-medium text-zinc-500">
 						<tr>
@@ -111,7 +111,7 @@ export function InboxList({
 							visible.map((row) => (
 								<tr key={row.id} className="border-t border-zinc-100">
 									<td className="px-4 py-3">
-										<Link href={`/settings/inboxes/${row.id}`} className="font-medium text-zinc-900 hover:underline">
+										<Link href={`/settings/inboxes/${row.id}`} className="font-medium text-foreground hover:underline">
 											{row.name}
 										</Link>
 									</td>
@@ -225,17 +225,17 @@ function RowMenu({
 				? createPortal(
 						<div
 							ref={menuRef}
-							className="fixed z-50 w-40 rounded-lg border border-zinc-200 bg-white py-1 text-xs shadow-lg"
+							className="settings-ui fixed z-50 w-40 rounded-lg border border-zinc-200 bg-surface py-1 text-xs text-foreground shadow-lg"
 							style={{
 								top: coords?.top ?? 0,
 								left: coords?.left ?? 0,
 								visibility: coords ? "visible" : "hidden",
 							}}>
-							<Link href={`/settings/inboxes/${row.id}`} className="block px-3 py-1.5 hover:bg-zinc-50" onClick={onClose}>
+							<Link href={`/settings/inboxes/${row.id}`} className="block px-3 py-1.5 hover:bg-zinc-100" onClick={onClose}>
 								Inbox settings
 							</Link>
 							{canEdit ? (
-								<button type="button" className="block w-full px-3 py-1.5 text-left text-red-600 hover:bg-zinc-50" onClick={onDelete}>
+								<button type="button" className="block w-full px-3 py-1.5 text-left text-red-600 hover:bg-zinc-100" onClick={onDelete}>
 									Delete
 								</button>
 							) : null}
@@ -266,15 +266,15 @@ function DeleteInboxDialog({ inbox, onClose }: { inbox: InboxListRow; onClose: (
 	}, [onClose, pending]);
 
 	return createPortal(
-		<div className="fixed inset-0 z-[70] flex items-center justify-center bg-zinc-500/45 p-4" onMouseDown={onClose}>
+		<div className="settings-ui fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4" onMouseDown={onClose}>
 			<div
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
-				className="w-full max-w-[440px] rounded-xl bg-white p-5 shadow-xl"
+				className="w-full max-w-[440px] rounded-xl bg-surface p-5 text-foreground shadow-xl"
 				onMouseDown={(event) => event.stopPropagation()}>
 				<div className="flex items-start justify-between gap-3">
-					<h2 id={titleId} className="text-sm font-semibold text-zinc-900">
+					<h2 id={titleId} className="text-sm font-semibold text-foreground">
 						Delete inbox
 					</h2>
 					<button
@@ -305,7 +305,7 @@ function DeleteInboxDialog({ inbox, onClose }: { inbox: InboxListRow; onClose: (
 							setError(result.error ?? "Could not delete this inbox.");
 						});
 					}}>
-					<label className="text-sm font-medium text-zinc-900" htmlFor={`${titleId}-confirm`}>
+					<label className="text-sm font-medium text-foreground" htmlFor={`${titleId}-confirm`}>
 						Type &quot;DELETE&quot; to confirm
 					</label>
 					<input
@@ -315,7 +315,7 @@ function DeleteInboxDialog({ inbox, onClose }: { inbox: InboxListRow; onClose: (
 						value={confirmation}
 						onChange={(event) => setConfirmation(event.target.value)}
 						autoComplete="off"
-						className="mt-2 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
+						className="mt-2 w-full rounded-lg border border-zinc-300 bg-surface px-3 py-2 text-sm text-foreground outline-none focus:border-accent"
 					/>
 					{error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
 					<div className="mt-5 flex justify-end gap-2">

@@ -60,7 +60,7 @@ export default async function GettingStartedPage() {
 							<span
 								className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
 									task.done
-										? "bg-accent text-white"
+										? "bg-accent text-accent-foreground"
 										: "border border-zinc-300 text-zinc-500"
 								}`}>
 								{task.done ? "✓" : index + 1}
