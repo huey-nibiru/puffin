@@ -45,7 +45,7 @@ const SECTIONS: {
 		name: "B-B",
 		sub: "Wholesale",
 		title: "B-B wholesale",
-		desc: "Retail accounts, wholesale orders, and invoices.",
+		desc: "Account map, pipeline, shipments, and Shopify customer sync.",
 		href: "/wholesale",
 		openLabel: "Open B-B",
 	},
@@ -429,10 +429,14 @@ export function PortalView({ data }: { data: PortalData }) {
 									</div>
 								))}
 							</div>
+						) : section.id === "bb" ? (
+							<p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+								Open the wholesale CRM to track accounts, shipments, and Shopify
+								customers.
+							</p>
 						) : (
 							<p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
-								This section is not built yet. No wholesale or operations data is
-								available.
+								This section is not built yet. No operations data is available.
 							</p>
 						)}
 						<Link

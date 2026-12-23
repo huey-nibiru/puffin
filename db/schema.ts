@@ -1448,6 +1448,121 @@ export const onboardingTasks = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*  WHOLESALE CRM                                                              */
+/* -------------------------------------------------------------------------- */
+
+export const wholesaleCustomers = pgTable(
+	"wholesale_customers",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		externalId: varchar("external_id", { length: 320 }).notNull(),
+		shopifyCustomerId: varchar("shopify_customer_id", { length: 64 }),
+		email: varchar("email", { length: 320 }).notNull().default(""),
+		name: varchar("name", { length: 255 }).notNull().default(""),
+		company: varchar("company", { length: 255 }).notNull().default(""),
+		tags: text("tags").notNull().default(""),
+		orders: integer("orders").notNull().default(0),
+		orderIds: jsonb("order_ids").$type<string[]>().notNull().default([]),
+		spent: numeric("spent", { precision: 12, scale: 2 }).notNull().default("0"),
+		stage: varchar("stage", { length: 64 }).notNull().default("Outreach sent"),
+		waitingOn: varchar("waiting_on", { length: 16 }).notNull().default("them"),
+		owner: varchar("owner", { length: 255 }).notNull().default(""),
+		city: varchar("city", { length: 64 }).notNull().default("Other"),
+		area: varchar("area", { length: 255 }).notNull().default(""),
+		address: text("address").notNull().default(""),
+		lat: numeric("lat", { precision: 10, scale: 6 }),
+		lng: numeric("lng", { precision: 10, scale: 6 }),
+		approx: boolean("approx").notNull().default(true),
+		nextStep: text("next_step").notNull().default(""),
+		notes: text("notes").notNull().default(""),
+		lastTouch: varchar("last_touch", { length: 16 }).notNull().default(""),
+		firstContact: varchar("first_contact", { length: 16 }).notNull().default(""),
+		source: varchar("source", { length: 64 }).notNull().default(""),
+		orderedAt: varchar("ordered_at", { length: 16 }).notNull().default(""),
+		thread: text("thread").notNull().default(""),
+		log: jsonb("log").$type<unknown[]>().notNull().default([]),
+		verified: boolean("verified"),
+		wholesale: boolean("wholesale"),
+		wholesaleManual: boolean("wholesale_manual").notNull().default(false),
+		wholesaleWhy: text("wholesale_why").notNull().default(""),
+		updatedBy: varchar("updated_by", { length: 255 }).notNull().default(""),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("wholesale_customers_workspace_external_idx").on(
+			table.workspaceId,
+			table.externalId,
+		),
+		index("wholesale_customers_workspace_email_idx").on(
+			table.workspaceId,
+			table.email,
+		),
+	],
+);
+
+export const wholesaleShipments = pgTable("wholesale_shipments", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	workspaceId: tenantWorkspaceId(),
+	fromPlace: jsonb("from_place").$type<Record<string, unknown> | null>(),
+	toPlace: jsonb("to_place").$type<Record<string, unknown> | null>(),
+	carrier: varchar("carrier", { length: 255 }).notNull().default(""),
+	mode: varchar("mode", { length: 64 }).notNull().default("LTL"),
+	ref: varchar("ref", { length: 128 }).notNull().default(""),
+	pallets: varchar("pallets", { length: 32 }).notNull().default(""),
+	contents: text("contents").notNull().default(""),
+	pickupAt: timestamp("pickup_at", { withTimezone: true }),
+	etaAt: timestamp("eta_at", { withTimezone: true }),
+	deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+	status: varchar("status", { length: 64 }).notNull().default("Booked"),
+	trackUrl: text("track_url").notNull().default(""),
+	notes: text("notes").notNull().default(""),
+	checkins: jsonb("checkins").$type<unknown[]>().notNull().default([]),
+	updatedBy: varchar("updated_by", { length: 255 }).notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const wholesaleSites = pgTable("wholesale_sites", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	workspaceId: tenantWorkspaceId(),
+	name: varchar("name", { length: 255 }).notNull(),
+	short: varchar("short", { length: 64 }).notNull().default(""),
+	kind: varchar("kind", { length: 64 }).notNull().default("Warehouse"),
+	contact: varchar("contact", { length: 255 }).notNull().default(""),
+	address: text("address").notNull().default(""),
+	lat: numeric("lat", { precision: 10, scale: 6 }),
+	lng: numeric("lng", { precision: 10, scale: 6 }),
+	approx: boolean("approx").notNull().default(false),
+	updatedBy: varchar("updated_by", { length: 255 }).notNull().default(""),
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const wholesaleSyncState = pgTable("wholesale_sync_state", {
+	workspaceId: uuid("workspace_id")
+		.primaryKey()
+		.references(() => workspaces.id, { onDelete: "cascade" }),
+	lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+	lastError: text("last_error"),
+	status: varchar("status", { length: 32 }).notNull().default("idle"),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const wholesaleWebhookReceipts = pgTable(
+	"wholesale_webhook_receipts",
+	{
+		id: varchar("id", { length: 128 }).primaryKey(),
+		workspaceId: uuid("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, { onDelete: "cascade" }),
+		topic: varchar("topic", { length: 64 }).notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+);
+
+/* -------------------------------------------------------------------------- */
 /*  INFERRED TYPES                                                            */
 /* -------------------------------------------------------------------------- */
 
