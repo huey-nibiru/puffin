@@ -8,9 +8,10 @@ import {
 	useRef,
 	useState,
 	type FormEvent,
-	type MouseEvent,
 	type ReactNode,
 } from "react";
+import { AddressField } from "./address-field";
+import { WholesaleLeafletMap } from "./leaflet-map";
 import { UserMenu } from "@/app/home/desk/user-menu";
 import {
 	PREFS_EVENT,
@@ -29,18 +30,11 @@ import {
 	SSTAT,
 	STAG,
 	STAGES,
-	VIEWS,
 	WARM,
 	type MapView,
 } from "@/lib/wholesale/constants";
 import { pad, today } from "@/lib/wholesale/dates";
 import { hasCoords, haversineKm } from "@/lib/wholesale/geo";
-import {
-	CA,
-	LACOAST,
-	MAP_COLORS as M,
-	US,
-} from "@/lib/wholesale/map-data";
 import {
 	currentMonthWins,
 	goalStatus,
@@ -114,13 +108,6 @@ function tm(ms: number) {
 		minute: "2-digit",
 	});
 }
-function esc(s: string) {
-	return s
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;");
-}
 function fmtD(s: string) {
 	if (!s) return "";
 	const [y, m, d] = s.split("-").map(Number);
@@ -155,7 +142,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 	return data;
 }
 
-type DialogKind = "account" | "ship" | "check" | "site" | "mail" | "welcome" | null;
+type DialogKind = "account" | "ship" | "check" | "site" | "mail" | null;
 
 export type WholesaleAccount = {
 	name: string;
@@ -175,6 +162,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	const [toast, setToast] = useState("");
 	const [view, setView] = useState<MapView>("USA");
 	const [mode, setMode] = useState<"pins" | "den">("pins");
+	const [mapStages, setMapStages] = useState<string[]>([...STAGES]);
 	const [showShips, setShowShips] = useState(true);
 	const [placing, setPlacing] = useState<((pos: { lat: number; lng: number }) => void) | null>(null);
 	const [route, setRoute] = useState<Set<string>>(new Set());
@@ -196,7 +184,6 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	);
 	const [scanning, setScanning] = useState(false);
 	const [syncing, setSyncing] = useState(false);
-	const [asked, setAsked] = useState(false);
 	const [dialog, setDialog] = useState<DialogKind>(null);
 	const [account, setAccount] = useState<WholesaleCustomer | null>(null);
 	const [accountPos, setAccountPos] = useState<{ lat: number; lng: number } | null>(null);
@@ -209,7 +196,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
 	const [presence, setPresence] = useState<Presence>("online");
 	const userMenuRef = useRef<HTMLDivElement | null>(null);
-	const mapRef = useRef<SVGSVGElement | null>(null);
+	const mapRef = useRef<HTMLDivElement | null>(null);
 	const toastTimer = useRef<number | null>(null);
 	const playTimer = useRef<number | null>(null);
 	const csvRef = useRef<HTMLInputElement | null>(null);
@@ -248,8 +235,6 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	useEffect(() => {
 		try {
 			setRoute(new Set(JSON.parse(localStorage.getItem("wcrm-route") || "[]")));
-			const saved = localStorage.getItem("wcrm-view") as MapView | null;
-			if (saved && VIEWS[saved]) setView(saved);
 			setMe(user.name);
 		} catch {
 			/* ignore */
@@ -321,14 +306,6 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 		};
 	}, [playing]);
 
-	useEffect(() => {
-		if (asked || !state) return;
-		if (customers.some((r) => typeof r.wholesale === "boolean" && !r.wholesaleManual))
-			return;
-		setAsked(true);
-		setDialog("welcome");
-	}, [asked, customers, state]);
-
 	const won = currentMonthWins(all);
 	const goal = goalStatus(won.length);
 	const warm = warmAccounts(all);
@@ -358,160 +335,12 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 		mapRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
 	}
 
-	function onMapClick(e: MouseEvent<SVGSVGElement>) {
-		const svg = mapRef.current;
-		if (!svg) return;
-		const W = svg.clientWidth;
-		const H = svg.clientHeight;
-		const B = VIEWS[view];
-		const kx = Math.cos(((B.n + B.s) / 2) * (Math.PI / 180));
-		const sx = (B.e - B.w) * kx;
-		const sy = B.n - B.s;
-		const s = Math.min(W / sx, H / sy);
-		const ox = (W - sx * s) / 2;
-		const oy = (H - sy * s) / 2;
-		const inv = (x: number, y: number) =>
-			[B.n - (y - oy) / s, B.w + (x - ox) / (kx * s)] as const;
-		if (placing) {
-			const b = svg.getBoundingClientRect();
-			const [lat, lng] = inv(e.clientX - b.left, e.clientY - b.top);
-			const pos = { lat: +lat.toFixed(4), lng: +lng.toFixed(4) };
-			const cb = placing;
-			setPlacing(null);
-			cb(pos);
-			return;
-		}
-		const target = e.target as Element;
-		const pin = target.closest(".pin") as HTMLElement | null;
-		if (pin?.dataset.id) {
-			setSel(pin.dataset.id);
-			const row = all.find((r) => r.id === pin.dataset.id) || null;
-			setAccount(row);
-			setAccountPos(null);
-			setDialog("account");
-			return;
-		}
-		const truck = target.closest(".truck") as HTMLElement | null;
-		if (truck?.dataset.sid) {
-			setShipment(ships.find((s) => s.id === truck.dataset.sid) || null);
-			setDialog("ship");
-			return;
-		}
-		const sitepin = target.closest(".sitepin") as HTMLElement | null;
-		if (sitepin?.dataset.tid) {
-			setSite(sites.find((s) => s.id === sitepin.dataset.tid) || null);
-			setSitePos(null);
-			setDialog("site");
-		}
+	function placeFromMap(pos: { lat: number; lng: number }) {
+		if (!placing) return;
+		const cb = placing;
+		setPlacing(null);
+		cb(pos);
 	}
-
-	const mapHtml = useMemo(() => {
-		const svg = mapRef.current;
-		const W = svg?.clientWidth || 800;
-		const H = svg?.clientHeight || 680;
-		const B = VIEWS[view];
-		const kx = Math.cos(((B.n + B.s) / 2) * (Math.PI / 180));
-		const sx = (B.e - B.w) * kx;
-		const sy = B.n - B.s;
-		const s = Math.min(W / sx, H / sy);
-		const ox = (W - sx * s) / 2;
-		const oy = (H - sy * s) / 2;
-		const p = (lat: number, lng: number) =>
-			[ox + (lng - B.w) * kx * s, oy + (B.n - lat) * s] as const;
-		const poly = (pts: Array<[number, number]>) =>
-			pts.map(([a, b]) => p(a, b).map((v) => v.toFixed(1)).join(",")).join(" ");
-		const small = W < 520;
-		let h = `<rect width="${W}" height="${H}" fill="${M.sea}"/>`;
-		h += `<polygon points="${poly(US)}" fill="${M.land}" stroke="${view === "LA" ? "none" : M.coast}" stroke-width="1"/>`;
-		if (view !== "USA")
-			h += `<polygon points="${poly(CA)}" fill="none" stroke="${M.cab}" stroke-width="1" stroke-dasharray="3 3"/>`;
-		if (view === "LA") {
-			h += `<polygon points="${poly([[34.04, -119], ...LACOAST, [33.4, -117.85], [33.4, -119]])}" fill="${M.sea}"/>`;
-			h += `<polyline points="${poly(LACOAST)}" fill="none" stroke="${M.coast}" stroke-width="1.5"/>`;
-		}
-		const la = all.filter(hasCoords);
-		const cities = new Map<string, { lat: number; lng: number; n: number }>();
-		la.forEach((r) => {
-			const name = (r.area || "").trim();
-			if (!name) return;
-			const cur = cities.get(name) || { lat: 0, lng: 0, n: 0 };
-			cur.lat += r.lat;
-			cur.lng += r.lng;
-			cur.n += 1;
-			cities.set(name, cur);
-		});
-		cities.forEach((c, name) => {
-			const lat = c.lat / c.n;
-			const lng = c.lng / c.n;
-			if (lat < B.s || lat > B.n || lng < B.w || lng > B.e) return;
-			const [x, y] = p(lat, lng);
-			h += `<circle cx="${x}" cy="${y}" r="2" fill="${M.dot}"/><text x="${x + 5}" y="${y - 5}" fill="${M.lbl}" font-size="${small ? 10 : 11}">${esc(name)}</text>`;
-		});
-		if (mode === "den") {
-			const km =
-				view === "LA" ? 4 : view === "SoCal" ? 10 : view === "California" ? 30 : 120;
-			const step = km / 111;
-			const ck = Math.cos(0.6);
-			const bins: Record<string, number> = {};
-			la.forEach((r) => {
-				const k = `${Math.floor(r.lat / step)}:${Math.floor((r.lng * ck) / step)}`;
-				bins[k] = (bins[k] || 0) + 1;
-			});
-			const mx = Math.max(1, ...Object.values(bins));
-			Object.entries(bins).forEach(([k, c]) => {
-				const [i, j] = k.split(":").map(Number);
-				const lat = i * step;
-				const lng = (j * step) / ck;
-				const [x1, y1] = p(lat + step, lng);
-				const [x2, y2] = p(lat, lng + step / ck);
-				h += `<rect x="${x1}" y="${y1}" width="${Math.max(6, x2 - x1)}" height="${Math.max(6, y2 - y1)}" rx="3" fill="#3b82f6" fill-opacity="${0.2 + (0.55 * c) / mx}"/><text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="#0b2a6b">${c}</text>`;
-			});
-		}
-		if (stops.length) {
-			h += `<polyline points="${[warehouse(sites), ...stops].map((r) => p(r.lat, r.lng).join(",")).join(" ")}" fill="none" stroke="${M.laneOn}" stroke-width="1.6" stroke-dasharray="6 5"/>`;
-		}
-		if (mode === "pins") {
-			la.forEach((r) => {
-				const [x, y] = p(r.lat, r.lng);
-				const c = SC[r.stage as keyof typeof SC] || "#999";
-				const on = sel === r.id;
-				const lbl = view === "LA" && (on || !small);
-				h += `<g class="pin" data-id="${r.id}" style="cursor:pointer">${r.approx && view === "LA" ? `<circle cx="${x}" cy="${y}" r="${on ? 13 : 10}" fill="none" stroke="${c}" stroke-opacity=".5"/>` : ""}<circle cx="${x}" cy="${y}" r="${view === "LA" ? (on ? 8 : 6) : 4}" fill="${c}" stroke="${on ? "#111" : M.pin}" stroke-width="${view === "LA" ? 2 : 1}"/>${lbl ? `<text x="${x + 11}" y="${y + 4}" fill="${M.txt}" font-size="11.5" font-weight="${on ? 700 : 500}" paint-order="stroke" stroke="${M.halo}" stroke-width="3">${r.name}</text>` : ""}<circle cx="${x}" cy="${y}" r="16" fill="transparent"/></g>`;
-			});
-		}
-		if (showShips) {
-			ships.forEach((s) => {
-				if (!hasCoords(s.from) || !hasCoords(s.to)) return;
-				const [x1, y1] = p(s.from.lat, s.from.lng);
-				const [x2, y2] = p(s.to.lat, s.to.lng);
-				const act = onRoad(s, nowClock);
-				if (!act && shipF === "active" && !(s.pickupAt && s.pickupAt > nowClock))
-					return;
-				h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${act ? "#2563eb" : M.laneOff}" stroke-width="${act ? 2 : 1.2}" stroke-opacity="${act ? 0.9 : 0.7}" stroke-dasharray="${act ? "" : "4 4"}"/>`;
-				if (act) {
-					const pos = shipPos(s, nowClock);
-					if (pos) {
-						const [x, y] = p(pos.lat, pos.lng);
-						h += `<g class="truck" data-sid="${s.id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="15" fill="#2563eb" fill-opacity=".14"/><rect x="${x - 9}" y="${y - 6}" width="13" height="10" rx="2" fill="#2563eb" stroke="#fff" stroke-width="1.5"/><rect x="${x + 4}" y="${y - 3}" width="6" height="7" rx="1.5" fill="#2563eb" stroke="#fff" stroke-width="1.5"/><text x="${x + 14}" y="${y - 8}" fill="${M.txt}" font-size="11.5" font-weight="600" paint-order="stroke" stroke="${M.halo}" stroke-width="3">${s.ref || s.mode || "Truck"} · ${Math.round(pos.f * 100)}%</text></g>`;
-					}
-				}
-			});
-		}
-		sites.filter(hasCoords).forEach((st) => {
-			const [x, y] = p(st.lat, st.lng);
-			const c = KIND[st.kind as keyof typeof KIND] || "#a3a39e";
-			h += `<g class="sitepin" data-tid="${st.id}" style="cursor:pointer"><rect x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" fill="${c}" stroke="${M.halo}" stroke-width="2" transform="rotate(45 ${x} ${y})"/><text x="${x + 11}" y="${y + 4}" fill="${M.txt}" font-size="11.5" font-weight="600" paint-order="stroke" stroke="${M.halo}" stroke-width="3">${st.short || st.name}</text><circle cx="${x}" cy="${y}" r="16" fill="transparent"/></g>`;
-		});
-		return h;
-	}, [all, mode, nowClock, sel, shipF, ships, showShips, sites, stops, view]);
-
-	useEffect(() => {
-		const svg = mapRef.current;
-		if (!svg) return;
-		const ro = new ResizeObserver(() => setClockMs(Date.now()));
-		ro.observe(svg);
-		return () => ro.disconnect();
-	}, []);
 
 	const monthName = new Date().toLocaleDateString("en-US", { month: "long" });
 	const hist = [3, 2, 1].map((k) => {
@@ -555,7 +384,19 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	const lastDelivery = ships
 		.filter((s) => s.deliveredAt)
 		.sort((a, b) => (b.deliveredAt || 0) - (a.deliveredAt || 0))[0];
-	const laList = [...all].sort(
+	const mapAccounts = useMemo(
+		() =>
+			all.filter((row) =>
+				mapStages.includes(
+					(STAGES as readonly string[]).includes(row.stage)
+						? row.stage
+						: "Outreach sent",
+				),
+			),
+		[all, mapStages],
+	);
+	const allMapStagesOn = mapStages.length === STAGES.length;
+	const laList = [...mapAccounts].sort(
 		(a, b) =>
 			STAGES.indexOf(a.stage as (typeof STAGES)[number]) -
 				STAGES.indexOf(b.stage as (typeof STAGES)[number]) ||
@@ -578,7 +419,6 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 		);
 		setState(result.state);
 		showToast(`${result.imported} customers imported`);
-		setAsked(false);
 	}
 
 	return (
@@ -918,36 +758,43 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 						<section className="sec" id="sec-map">
 							<div className="sechd">
 								<h2>Map</h2>
-								<span className="note">LA, SoCal, California or the whole US</span>
+								<span className="note">Accounts, sites and shipments</span>
 							</div>
 							<div className="mgrid">
 								<div className="card mapcard">
-									<div className="mapbox">
-										<svg
-											ref={mapRef}
-											role="img"
-											aria-label="Map of accounts, sites and shipments"
-											onClick={onMapClick}
-											style={{ cursor: placing ? "crosshair" : "default" }}
-											dangerouslySetInnerHTML={{ __html: mapHtml }}
+									<div className="mapbox" ref={mapRef}>
+										<WholesaleLeafletMap
+											view={view}
+											mode={mode}
+											accounts={mapAccounts}
+											sites={sites}
+											ships={ships}
+											showShips={showShips}
+											shipF={shipF}
+											nowClock={nowClock}
+											sel={sel}
+											stops={stops}
+											warehouse={warehouse(sites)}
+											placing={Boolean(placing)}
+											onPlace={placeFromMap}
+											onSelectAccount={(id) => {
+												setSel(id);
+												setAccount(all.find((row) => row.id === id) || null);
+												setAccountPos(null);
+												setDialog("account");
+											}}
+											onSelectShip={(id) => {
+												setShipment(ships.find((ship) => ship.id === id) || null);
+												setDialog("ship");
+											}}
+											onSelectSite={(id) => {
+												setSite(sites.find((site) => site.id === id) || null);
+												setSitePos(null);
+												setDialog("site");
+											}}
 										/>
 									</div>
 									<div className="mtools">
-										<span className="seg">
-											{(Object.keys(VIEWS) as MapView[]).map((v) => (
-												<button
-													key={v}
-													className={view === v ? "on" : ""}
-													aria-pressed={view === v}
-													onClick={() => {
-														setView(v);
-														localStorage.setItem("wcrm-view", v);
-													}}
-												>
-													{v}
-												</button>
-											))}
-										</span>
 										<span className="chips">
 											<button
 												className="chip"
@@ -988,30 +835,38 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 										</span>
 									</div>
 									<div className="legend">
-										{STAGES.map((s) => (
-											<span key={s}>
-												<i style={{ background: SC[s] }} />
-												{s}
-											</span>
-										))}
-										{Object.entries(KIND)
-											.slice(0, 3)
-											.map(([k, c]) => (
-												<span key={k}>
-													<i
-														style={{
-															background: c,
-															borderRadius: 2,
-															transform: "rotate(45deg)",
-														}}
-													/>
-													{k}
-												</span>
-											))}
-										<span>
-											<i style={{ background: "#2563eb", borderRadius: 2 }} />
-											Truck (estimated)
-										</span>
+										<button
+											type="button"
+											className={allMapStagesOn ? "on" : ""}
+											aria-pressed={allMapStagesOn}
+											onClick={() =>
+												setMapStages(allMapStagesOn ? [] : [...STAGES])
+											}
+										>
+											All <b>{all.length}</b>
+										</button>
+										{STAGES.map((s) => {
+											const on = mapStages.includes(s);
+											return (
+												<button
+													type="button"
+													key={s}
+													className={on ? "on" : "off"}
+													aria-pressed={on}
+													onClick={() =>
+														setMapStages((prev) =>
+															prev.includes(s)
+																? prev.filter((stage) => stage !== s)
+																: [...prev, s],
+														)
+													}
+												>
+													<i style={{ background: SC[s] }} />
+													{s}{" "}
+													<b>{all.filter((r) => r.stage === s).length}</b>
+												</button>
+											);
+										})}
 									</div>
 									<p className="hint">
 										{placing
@@ -1781,7 +1636,6 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 				account={account}
 				pos={accountPos}
 				live={live}
-				me={me}
 				route={route}
 				onClose={() => setDialog(null)}
 				onMail={() => {
@@ -1917,41 +1771,6 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 				}}
 				toast={showToast}
 			/>
-			{dialog === "welcome" ? (
-				<dialog open className="wcrm-dialog">
-					<div className="dlg">
-						<h3>Find your wholesale accounts</h3>
-						<p>
-							{customers.length
-								? `Claude can check your ${customers.length} customers and mark the wholesale accounts.`
-								: "Import your Shopify customer export, then Claude can mark the wholesale accounts."}
-						</p>
-						<div className="btns">
-							{customers.length ? (
-								<button
-									className="pri"
-									onClick={() => {
-										setDialog(null);
-										document.getElementById("sec-cust")?.scrollIntoView();
-										document.getElementById("scan")?.click();
-									}}
-								>
-									Scan customers
-								</button>
-							) : null}
-							<button
-								onClick={() => {
-									setDialog(null);
-									csvRef.current?.click();
-								}}
-							>
-								Import Shopify CSV
-							</button>
-							<button onClick={() => setDialog(null)}>Not now</button>
-						</div>
-					</div>
-				</dialog>
-			) : null}
 			<div className={`toast${toast ? " on" : ""}`}>{toast}</div>
 		</div>
 	);
@@ -1995,7 +1814,6 @@ function AccountDialog({
 	account,
 	pos,
 	live,
-	me,
 	route,
 	onClose,
 	onMail,
@@ -2007,7 +1825,6 @@ function AccountDialog({
 	account: WholesaleCustomer | null;
 	pos: { lat: number; lng: number } | null;
 	live: boolean;
-	me: string;
 	route: Set<string>;
 	onClose: () => void;
 	onMail: () => void;
@@ -2016,9 +1833,9 @@ function AccountDialog({
 	onSave: (rec: WholesaleCustomer, who: string) => Promise<void>;
 }) {
 	const d = account || {
-		stage: "Outreach sent",
-		waitingOn: "them",
-		city: "LA",
+		stage: "",
+		waitingOn: "",
+		city: "",
 		approx: true,
 	};
 	const [err, setErr] = useState("");
@@ -2047,7 +1864,7 @@ function AccountDialog({
 							stage: "Outreach sent",
 							waitingOn: "them",
 							owner: "",
-							city: "LA",
+							city: "",
 							area: "",
 							address: "",
 							lat: null,
@@ -2073,7 +1890,7 @@ function AccountDialog({
 						stage: String(fd.get("stage") || "Outreach sent"),
 						waitingOn: String(fd.get("wait") || "them"),
 						owner: who,
-						city: String(fd.get("city") || "LA"),
+						city: String(fd.get("city") || "").trim(),
 						area: String(fd.get("area") || "").trim(),
 						address: String(fd.get("addr") || "").trim(),
 						lat: Number.isNaN(lat) ? null : lat,
@@ -2143,6 +1960,7 @@ function AccountDialog({
 					<label>
 						Stage
 						<select name="stage" defaultValue={d.stage}>
+							{account ? null : <option value=""> </option>}
 							{STAGES.map((s) => (
 								<option key={s}>{s}</option>
 							))}
@@ -2150,52 +1968,38 @@ function AccountDialog({
 					</label>
 					<label>
 						Whose move
-						<select name="wait" defaultValue={d.waitingOn || "them"}>
+						<select name="wait" defaultValue={d.waitingOn || (account ? "them" : "")}>
+							{account ? null : <option value=""> </option>}
 							<option value="them">Theirs</option>
 							<option value="us">Ours</option>
 						</select>
 					</label>
 				</div>
-				<div className="f2">
-					<label>
-						Owner
-						<input name="owner" defaultValue={account?.owner || me} />
-					</label>
-					<label>
-						City
-						<select name="city" defaultValue={d.city || "LA"}>
-							{CITIES.map((c) => (
-								<option key={c}>{c}</option>
-							))}
-						</select>
-					</label>
-				</div>
 				<label>
-					Neighborhood
-					<input name="area" defaultValue={account?.area || ""} />
+					Owner
+					<input name="owner" defaultValue={account?.owner || ""} />
 				</label>
+				<AddressField
+					name="addr"
+					label="Street address"
+					defaultValue={account?.address || ""}
+					fillPlace
+				/>
 				<label>
-					Street address
-					<input name="addr" defaultValue={account?.address || ""} />
+					City
+					<input name="city" defaultValue={account?.city || ""} />
 				</label>
-				<div className="f2">
-					<label>
-						Latitude
-						<input
-							name="lat"
-							inputMode="decimal"
-							defaultValue={pos ? pos.lat : hasCoords(account) ? account!.lat : ""}
-						/>
-					</label>
-					<label>
-						Longitude
-						<input
-							name="lng"
-							inputMode="decimal"
-							defaultValue={pos ? pos.lng : hasCoords(account) ? account!.lng : ""}
-						/>
-					</label>
-				</div>
+				<input type="hidden" name="area" defaultValue={account?.area || ""} />
+				<input
+					type="hidden"
+					name="lat"
+					defaultValue={pos ? pos.lat : hasCoords(account) ? account!.lat : ""}
+				/>
+				<input
+					type="hidden"
+					name="lng"
+					defaultValue={pos ? pos.lng : hasCoords(account) ? account!.lng : ""}
+				/>
 				<label>
 					Next step
 					<input name="next" defaultValue={account?.nextStep || ""} />
@@ -2646,10 +2450,11 @@ function SiteDialog({
 						<input name="contact" defaultValue={site?.contact || ""} />
 					</label>
 				</div>
-				<label>
-					Address
-					<input name="address" defaultValue={site?.address || ""} />
-				</label>
+				<AddressField
+					name="address"
+					label="Address"
+					defaultValue={site?.address || ""}
+				/>
 				<div className="f2">
 					<label>
 						Latitude
