@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
 	useCallback,
 	useEffect,
@@ -8,7 +9,14 @@ import {
 	useState,
 	type FormEvent,
 	type MouseEvent,
+	type ReactNode,
 } from "react";
+import { UserMenu } from "@/app/home/desk/user-menu";
+import {
+	PREFS_EVENT,
+	readPresence,
+	type Presence,
+} from "@/app/home/desk/desk-prefs";
 import {
 	CITIES,
 	GOAL,
@@ -31,7 +39,6 @@ import {
 	CA,
 	LACOAST,
 	MAP_COLORS as M,
-	PLACES,
 	US,
 } from "@/lib/wholesale/map-data";
 import {
@@ -107,6 +114,13 @@ function tm(ms: number) {
 		minute: "2-digit",
 	});
 }
+function esc(s: string) {
+	return s
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
+}
 function fmtD(s: string) {
 	if (!s) return "";
 	const [y, m, d] = s.split("-").map(Number);
@@ -143,7 +157,16 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 type DialogKind = "account" | "ship" | "check" | "site" | "mail" | "welcome" | null;
 
-export function WholesaleCrm() {
+export type WholesaleAccount = {
+	name: string;
+	email: string;
+	role: string;
+	accountId: string;
+	accountName: string;
+	workspaces: Array<{ id: string; name: string; role: string }>;
+};
+
+export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	const [state, setState] = useState<WholesaleState | null>(null);
 	const [live, setLive] = useState(false);
 	const [banner, setBanner] = useState("");
@@ -181,8 +204,11 @@ export function WholesaleCrm() {
 	const [site, setSite] = useState<WholesaleSite | null>(null);
 	const [sitePos, setSitePos] = useState<{ lat: number; lng: number } | null>(null);
 	const [mailKind, setMailKind] = useState("reply");
-	const [me, setMe] = useState("team");
+	const [me, setMe] = useState(user.name);
 	const [navOn, setNavOn] = useState("");
+	const [userMenuOpen, setUserMenuOpen] = useState(false);
+	const [presence, setPresence] = useState<Presence>("online");
+	const userMenuRef = useRef<HTMLDivElement | null>(null);
 	const mapRef = useRef<SVGSVGElement | null>(null);
 	const toastTimer = useRef<number | null>(null);
 	const playTimer = useRef<number | null>(null);
@@ -224,7 +250,7 @@ export function WholesaleCrm() {
 			setRoute(new Set(JSON.parse(localStorage.getItem("wcrm-route") || "[]")));
 			const saved = localStorage.getItem("wcrm-view") as MapView | null;
 			if (saved && VIEWS[saved]) setView(saved);
-			setMe(localStorage.getItem("wcrm-me") || "team");
+			setMe(user.name);
 		} catch {
 			/* ignore */
 		}
@@ -243,7 +269,29 @@ export function WholesaleCrm() {
 			window.clearInterval(poll);
 			window.clearInterval(clock);
 		};
-	}, [reload]);
+	}, [user.name, reload]);
+
+	useEffect(() => {
+		function syncPresence() {
+			setPresence(readPresence());
+		}
+		syncPresence();
+		window.addEventListener(PREFS_EVENT, syncPresence);
+		window.addEventListener("storage", syncPresence);
+		return () => {
+			window.removeEventListener(PREFS_EVENT, syncPresence);
+			window.removeEventListener("storage", syncPresence);
+		};
+	}, []);
+
+	useEffect(() => {
+		function close(event: globalThis.MouseEvent) {
+			if (!userMenuRef.current?.contains(event.target as Node))
+				setUserMenuOpen(false);
+		}
+		document.addEventListener("mousedown", close);
+		return () => document.removeEventListener("mousedown", close);
+	}, []);
 
 	useEffect(() => {
 		try {
@@ -381,38 +429,24 @@ export function WholesaleCrm() {
 			h += `<polygon points="${poly([[34.04, -119], ...LACOAST, [33.4, -117.85], [33.4, -119]])}" fill="${M.sea}"/>`;
 			h += `<polyline points="${poly(LACOAST)}" fill="none" stroke="${M.coast}" stroke-width="1.5"/>`;
 		}
-		const tier = {
-			LA: ["LA"],
-			SoCal: ["W", "S", "LA"],
-			California: ["W", "C", "S"],
-			USA: ["U", "W"],
-		}[view];
-		PLACES.filter(
-			(place) =>
-				tier.includes(place[3]) &&
-				!(
-					view === "SoCal" &&
-					place[3] === "LA" &&
-					![
-						"Downtown LA",
-						"Santa Monica",
-						"Long Beach",
-						"Anaheim",
-						"Chatsworth",
-						"Pasadena",
-					].includes(place[0])
-				),
-		).forEach(([n, a, b]) => {
-			if (
-				small &&
-				view === "LA" &&
-				["Culver City", "Koreatown", "Inglewood", "Glendale"].includes(n)
-			)
-				return;
-			const [x, y] = p(a, b);
-			h += `<circle cx="${x}" cy="${y}" r="2" fill="${M.dot}"/><text x="${x + 5}" y="${y - 5}" fill="${M.lbl}" font-size="${small ? 10 : 11}">${n}</text>`;
-		});
 		const la = all.filter(hasCoords);
+		const cities = new Map<string, { lat: number; lng: number; n: number }>();
+		la.forEach((r) => {
+			const name = (r.area || "").trim();
+			if (!name) return;
+			const cur = cities.get(name) || { lat: 0, lng: 0, n: 0 };
+			cur.lat += r.lat;
+			cur.lng += r.lng;
+			cur.n += 1;
+			cities.set(name, cur);
+		});
+		cities.forEach((c, name) => {
+			const lat = c.lat / c.n;
+			const lng = c.lng / c.n;
+			if (lat < B.s || lat > B.n || lng < B.w || lng > B.e) return;
+			const [x, y] = p(lat, lng);
+			h += `<circle cx="${x}" cy="${y}" r="2" fill="${M.dot}"/><text x="${x + 5}" y="${y - 5}" fill="${M.lbl}" font-size="${small ? 10 : 11}">${esc(name)}</text>`;
+		});
 		if (mode === "den") {
 			const km =
 				view === "LA" ? 4 : view === "SoCal" ? 10 : view === "California" ? 30 : 120;
@@ -558,18 +592,79 @@ export function WholesaleCrm() {
 							<small>Account and inventory map</small>
 						</div>
 					</div>
+					<Link href="/home" className="ni home">
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M4 11.5 12 4l8 7.5" />
+							<path d="M6.5 10.2V20h11V10.2" />
+						</svg>
+						Home
+					</Link>
 					<nav className="navgrp" id="nav">
 						{(
 							[
-								["sec-cust", "Customers", customers.length],
-								["sec-goal", "Monthly goal", `${won.length}/${GOAL}`, won.length < goal.expected],
-								["sec-map", "Map", all.filter(hasCoords).length],
-								["moves", "Shipments", road],
-								["sec-route", "Delivery route", route.size],
-								["sec-todo", "Team to-do", todoList.length, todoList.length > 0],
-								["sec-accounts", "All accounts", all.length],
-							] as Array<[string, string, number | string, boolean?]>
-						).map(([id, label, count, hot]) => (
+								[
+									"sec-cust",
+									"Customers",
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<circle cx="12" cy="8" r="4" />
+										<path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+									</svg>,
+								],
+								[
+									"sec-goal",
+									"Monthly goal",
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<circle cx="12" cy="12" r="9" />
+										<circle cx="12" cy="12" r="5" />
+										<circle cx="12" cy="12" r="1.2" fill="currentColor" />
+									</svg>,
+									`${won.length}/${GOAL}`,
+									won.length < goal.expected,
+								],
+								[
+									"sec-map",
+									"Map",
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z" />
+										<path d="M9 4v14M15 6v14" />
+									</svg>,
+								],
+								[
+									"moves",
+									"Shipments",
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" />
+										<circle cx="7" cy="18" r="1.6" />
+										<circle cx="17" cy="18" r="1.6" />
+									</svg>,
+								],
+								[
+									"sec-route",
+									"Delivery route",
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<circle cx="6" cy="18" r="2" />
+										<circle cx="18" cy="6" r="2" />
+										<path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" />
+									</svg>,
+								],
+								[
+									"sec-todo",
+									"Team to-do",
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<path d="M9 6h11M9 12h11M9 18h11" />
+										<path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17" />
+									</svg>,
+								],
+								[
+									"sec-accounts",
+									"All accounts",
+									<svg viewBox="0 0 24 24" aria-hidden="true">
+										<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
+										<path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3" />
+									</svg>,
+								],
+							] as Array<[string, string, ReactNode, string?, boolean?]>
+						).map(([id, label, icon, count, hot]) => (
 							<button
 								key={id}
 								className={`ni${navOn === id ? " on" : ""}`}
@@ -581,8 +676,11 @@ export function WholesaleCrm() {
 									});
 								}}
 							>
+								{icon}
 								{label}
-								<span className={`ct${hot ? " hot" : ""}`}>{count || ""}</span>
+								{count ? (
+									<span className={`ct${hot ? " hot" : ""}`}>{count}</span>
+								) : null}
 							</button>
 						))}
 					</nav>
@@ -604,12 +702,41 @@ export function WholesaleCrm() {
 							<span className="ct">{road}</span>
 						</div>
 					</div>
-					<div className="me">
-						<div className="av">{(me === "team" ? "T" : me[0] || "T").toUpperCase()}</div>
-						<div>
-							<b>{me === "team" ? "Team" : me}</b>
-							<small>Sales team</small>
-						</div>
+					<div className="me" ref={userMenuRef}>
+						<button
+							type="button"
+							className="mebtn"
+							aria-haspopup="menu"
+							aria-expanded={userMenuOpen}
+							onClick={() => setUserMenuOpen((open) => !open)}
+						>
+							<span className="av">
+								{(user.name || "U").slice(0, 1).toUpperCase()}
+								<span className={`pres ${presence}`} />
+							</span>
+							<span className="who">
+								<b>{user.name}</b>
+								<small>{user.role}</small>
+							</span>
+						</button>
+						{userMenuOpen ? (
+							<UserMenu
+								name={user.name}
+								email={user.email}
+								accountId={user.accountId}
+								accountName={user.accountName}
+								workspaces={user.workspaces}
+								agentCount={user.workspaces.length || 1}
+								onClose={() => setUserMenuOpen(false)}
+								onPresence={setPresence}
+							/>
+						) : null}
+						<Link href="/settings" className="meico" aria-label="Settings">
+							<svg viewBox="0 0 24 24" aria-hidden="true">
+								<circle cx="12" cy="12" r="3" />
+								<path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+							</svg>
+						</Link>
 					</div>
 				</aside>
 				<main>
@@ -2032,7 +2159,7 @@ function AccountDialog({
 				<div className="f2">
 					<label>
 						Owner
-						<input name="owner" defaultValue={account?.owner || (me === "team" ? "" : me)} />
+						<input name="owner" defaultValue={account?.owner || me} />
 					</label>
 					<label>
 						City
@@ -2599,7 +2726,7 @@ function MailDialog({
 }) {
 	const [err, setErr] = useState("");
 	if (!open || !account) return null;
-	const w = me === "team" ? "Sales team" : me;
+	const w = me;
 	const tpl = TPL[kind as keyof typeof TPL] || TPL.reply;
 	async function send(draft: boolean, form: HTMLFormElement) {
 		const fd = new FormData(form);
