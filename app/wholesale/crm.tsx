@@ -19,7 +19,6 @@ import {
 	type Presence,
 } from "@/app/home/desk/desk-prefs";
 import {
-	CITIES,
 	GOAL,
 	KIND,
 	SC,
@@ -287,6 +286,17 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	}, [route]);
 
 	useEffect(() => {
+		if (!dialog) return;
+		function onKeyDown(event: KeyboardEvent) {
+			if (event.key !== "Escape" || event.defaultPrevented || event.isComposing)
+				return;
+			setDialog(null);
+		}
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [dialog]);
+
+	useEffect(() => {
 		if (!playing) return;
 		playTimer.current = window.setInterval(() => {
 			setClockT((prev) => {
@@ -314,6 +324,9 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	const summary = routeSummary(stops, sites);
 	const road = ships.filter((s) => onRoad(s, Date.now())).length;
 	const owners = [...new Set(all.map((r) => r.owner).filter(Boolean))].sort();
+	const cities = [
+		...new Set(all.map((r) => r.city.trim()).filter(Boolean)),
+	].sort((a, b) => a.localeCompare(b));
 
 	async function saveAccount(rec: WholesaleCustomer, msg?: string) {
 		const saved = await api<WholesaleCustomer>("/api/wholesale/customers", {
@@ -1371,18 +1384,18 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 									<span className="note">accounts per stage</span>
 								</div>
 								<div className="card pcard">
-									<span className="seg">
-										{["LA", "NYC", "SF", "All"].map((c) => (
-											<button
-												key={c}
-												className={cityP === c ? "on" : ""}
-												aria-pressed={cityP === c}
-												onClick={() => setCityP(c)}
-											>
+									<select
+										aria-label="Pipeline city"
+										value={cityP}
+										onChange={(e) => setCityP(e.target.value)}
+									>
+										<option value="All">All cities</option>
+										{cities.map((c) => (
+											<option key={c} value={c}>
 												{c}
-											</button>
+											</option>
 										))}
-									</span>
+									</select>
 									<div className="pipe">
 										{STAGES.map((s) => {
 											const n = pipeSet.filter((r) => r.stage === s).length;
@@ -1425,7 +1438,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 									onChange={(e) => setFcity(e.target.value)}
 								>
 									<option value="">All cities</option>
-									{CITIES.map((c) => (
+									{cities.map((c) => (
 										<option key={c}>{c}</option>
 									))}
 								</select>

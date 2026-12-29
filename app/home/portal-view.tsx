@@ -33,7 +33,7 @@ const SECTIONS: {
 	},
 	{
 		id: "operations",
-		name: "Operations",
+		name: "OPS",
 		sub: "Fulfillment",
 		title: "Operations",
 		desc: "Inventory, production, and shipping.",
@@ -57,7 +57,10 @@ const R0 = 118;
 const GAP = 7;
 
 function pt(r: number, a: number): [number, number] {
-	return [C + r * Math.cos((a * Math.PI) / 180), C + r * Math.sin((a * Math.PI) / 180)];
+	return [
+		C + r * Math.cos((a * Math.PI) / 180),
+		C + r * Math.sin((a * Math.PI) / 180),
+	];
 }
 
 function segmentPath(index: number): string {
@@ -78,7 +81,10 @@ function prefersReducedMotion(): boolean {
 	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function storeHref(shopDomain: string | null, shopConnected: boolean): string | null {
+function storeHref(
+	shopDomain: string | null,
+	shopConnected: boolean,
+): string | null {
 	if (shopConnected && shopDomain) return `https://${shopDomain}`;
 	return null;
 }
@@ -94,7 +100,9 @@ function bcRows(data: PortalData): StatusRow[] {
 			{ label: "Shopify store", value: "Not connected" },
 			{
 				label: "Inbox",
-				value: data.gmailConnected ? data.inboxLabel ?? "Connected" : "Not connected",
+				value: data.gmailConnected
+					? (data.inboxLabel ?? "Connected")
+					: "Not connected",
 			},
 		];
 	}
@@ -103,11 +111,16 @@ function bcRows(data: PortalData): StatusRow[] {
 		{ label: "Unassigned", value: formatCount(data.bc.unassigned) },
 		{ label: "Assigned to me", value: formatCount(data.bc.assignedToMe) },
 		{ label: "Pending", value: formatCount(data.bc.pending) },
-		{ label: "Pending approvals", value: formatCount(data.bc.pendingApprovals) },
+		{
+			label: "Pending approvals",
+			value: formatCount(data.bc.pendingApprovals),
+		},
 		{ label: "Shopify store", value: "Connected" },
 		{
 			label: "Inbox",
-			value: data.gmailConnected ? data.inboxLabel ?? "Connected" : "Not connected",
+			value: data.gmailConnected
+				? (data.inboxLabel ?? "Connected")
+				: "Not connected",
 		},
 	];
 }
@@ -126,7 +139,9 @@ export function PortalView({ data }: { data: PortalData }) {
 		if (section.id === "bc") return bcRows(data);
 		return [];
 	}, [data, section.id]);
-	const segmentRefs = useRef<Partial<Record<SectionId, SVGGElement | null>>>({});
+	const segmentRefs = useRef<Partial<Record<SectionId, SVGGElement | null>>>(
+		{},
+	);
 	const breatheRef = useRef<ReturnType<typeof animate> | null>(null);
 	const settleRef = useRef<ReturnType<typeof animate> | null>(null);
 	const hoveredIdRef = useRef<SectionId | null>(null);
@@ -349,17 +364,22 @@ export function PortalView({ data }: { data: PortalData }) {
 							{data.shopDomain ? (
 								<div className="flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
 									<span className="text-sm">Store</span>
-									<span className="text-base font-semibold">{data.shopDomain}</span>
+									<span className="text-base font-semibold">
+										{data.shopDomain}
+									</span>
 								</div>
 							) : null}
 						</div>
 						{storeError ? (
-							<p className="mt-3 text-sm leading-6 text-red-700">{storeError}</p>
+							<p className="mt-3 text-sm leading-6 text-red-700">
+								{storeError}
+							</p>
 						) : null}
 						{confirmDisconnect ? (
 							<div className="mt-4 rounded-xl bg-surface px-4 py-3">
 								<p className="text-sm leading-6 text-zinc-600">
-									Disconnect {data.desk.accountName}? The desk and its tickets stay.
+									Disconnect {data.desk.accountName}? The desk and its tickets
+									stay.
 								</p>
 								<div className="mt-3 flex gap-2">
 									<button
@@ -410,14 +430,18 @@ export function PortalView({ data }: { data: PortalData }) {
 					</>
 				) : (
 					<>
-						<h2 className="text-xl font-semibold tracking-tight">{section.title}</h2>
-						<p className="mt-2 text-sm leading-6 text-zinc-600">{section.desc}</p>
+						<h2 className="text-xl font-semibold tracking-tight">
+							{section.title}
+						</h2>
+						<p className="mt-2 text-sm leading-6 text-zinc-600">
+							{section.desc}
+						</p>
 						{section.id === "bc" ? (
 							<div className="mt-4 space-y-2">
 								{!data.shopConnected ? (
 									<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
-										Connect a Shopify store to load ticket counts. You can still open
-										the desk and use Settings.
+										Connect a Shopify store to load ticket counts. You can still
+										open the desk and use Settings.
 									</p>
 								) : null}
 								{rows.map((row) => (

@@ -108,6 +108,7 @@ export function AddressField({
 			event.preventDefault();
 			pick(hits[active] || hits[0]);
 		} else if (event.key === "Escape") {
+			event.preventDefault();
 			setOpen(false);
 		}
 	}
