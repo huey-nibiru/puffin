@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { removeStore } from "@/app/settings/store/actions";
 import { BC_DESK_PATH } from "@/lib/desk-path";
-import type { PortalData } from "@/lib/portal";
+import type { PortalData, PortalNotice } from "@/lib/portal";
 
 type SectionId = "bc" | "bb" | "operations";
 type PanelId = SectionId | "store";
@@ -36,7 +36,7 @@ const SECTIONS: {
 		name: "OPS",
 		sub: "Fulfillment",
 		title: "Operations",
-		desc: "Inventory, production, and shipping.",
+		desc: "Inventory, batch planning, purchase orders, and shipments.",
 		href: "/operations",
 		openLabel: "Open Operations",
 	},
@@ -89,21 +89,25 @@ function storeHref(
 	return null;
 }
 
-function connectHref(shopDomain: string | null): string {
-	if (!shopDomain) return "/api/shopify/install";
-	return `/api/shopify/install?shop=${encodeURIComponent(shopDomain)}`;
+function connectHref(shopDomain: string | null, next?: string): string {
+	const params = new URLSearchParams();
+	if (shopDomain) params.set("shop", shopDomain);
+	if (next) params.set("next", next);
+	const query = params.toString();
+	return query ? `/api/shopify/install?${query}` : "/api/shopify/install";
+}
+
+function inboxValue(data: PortalData): string {
+	return data.gmailConnected
+		? (data.inboxLabel ?? "Connected")
+		: "Not connected";
 }
 
 function bcRows(data: PortalData): StatusRow[] {
 	if (!data.shopConnected || !data.bc) {
 		return [
 			{ label: "Shopify store", value: "Not connected" },
-			{
-				label: "Inbox",
-				value: data.gmailConnected
-					? (data.inboxLabel ?? "Connected")
-					: "Not connected",
-			},
+			{ label: "Inbox", value: inboxValue(data) },
 		];
 	}
 	return [
@@ -116,13 +120,62 @@ function bcRows(data: PortalData): StatusRow[] {
 			value: formatCount(data.bc.pendingApprovals),
 		},
 		{ label: "Shopify store", value: "Connected" },
-		{
-			label: "Inbox",
-			value: data.gmailConnected
-				? (data.inboxLabel ?? "Connected")
-				: "Not connected",
-		},
+		{ label: "Inbox", value: inboxValue(data) },
 	];
+}
+
+function bbRows(data: PortalData): StatusRow[] {
+	if (!data.bb) return [];
+	return [
+		{ label: "Wholesale accounts", value: formatCount(data.bb.accounts) },
+		{ label: "Closest to closing", value: formatCount(data.bb.warm) },
+		{
+			label: "Monthly goal",
+			value: `${formatCount(data.bb.monthWins)}/${formatCount(data.bb.goal)} · ${data.bb.goalLabel}`,
+		},
+		{ label: "Reply owed", value: formatCount(data.bb.replyOwed) },
+		{ label: "Follow-ups due", value: formatCount(data.bb.followUps) },
+		{ label: "On the road", value: formatCount(data.bb.onRoad) },
+		{ label: "Delayed shipments", value: formatCount(data.bb.delayed) },
+		{
+			label: "Shopify store",
+			value: data.shopConnected ? "Connected" : "Not connected",
+		},
+		{ label: "Inbox", value: inboxValue(data) },
+	];
+}
+
+function opsRows(data: PortalData): StatusRow[] {
+	if (!data.operations) return [];
+	return [
+		{ label: "Items tracked", value: formatCount(data.operations.items) },
+		{ label: "Out of stock", value: formatCount(data.operations.outOfStock) },
+		{
+			label: "Short for plan",
+			value: formatCount(data.operations.shortForPlan),
+		},
+		{
+			label: "Waiting for sign-off",
+			value: formatCount(data.operations.needSignOff),
+		},
+		{
+			label: "Ready to email",
+			value: formatCount(data.operations.readyToSend),
+		},
+		{ label: "Open purchase orders", value: formatCount(data.operations.openPos) },
+		{ label: "In transit", value: formatCount(data.operations.inTransit) },
+		{
+			label: "Shopify store",
+			value: data.shopConnected ? "Connected" : "Not connected",
+		},
+		{ label: "Inbox", value: inboxValue(data) },
+	];
+}
+
+function sectionNotices(data: PortalData, id: "bc" | "bb" | "operations"): PortalNotice[] {
+	if (id === "bb") return data.bb?.notices ?? [];
+	if (id === "operations") return data.operations?.notices ?? [];
+	return [];
 }
 
 export function PortalView({ data }: { data: PortalData }) {
@@ -137,8 +190,13 @@ export function PortalView({ data }: { data: PortalData }) {
 	const [storeError, setStoreError] = useState<string | null>(null);
 	const rows = useMemo(() => {
 		if (section.id === "bc") return bcRows(data);
-		return [];
+		if (section.id === "bb") return bbRows(data);
+		return opsRows(data);
 	}, [data, section.id]);
+	const notices = useMemo(
+		() => sectionNotices(data, section.id),
+		[data, section.id],
+	);
 	const segmentRefs = useRef<Partial<Record<SectionId, SVGGElement | null>>>(
 		{},
 	);
@@ -190,8 +248,8 @@ export function PortalView({ data }: { data: PortalData }) {
 		setStoreError(null);
 	}
 
-	function startConnect() {
-		window.location.assign(connectHref(data.shopDomain));
+	function startConnect(next?: string) {
+		window.location.assign(connectHref(data.shopDomain, next));
 	}
 
 	async function disconnectStore() {
@@ -420,7 +478,7 @@ export function PortalView({ data }: { data: PortalData }) {
 								{canManageStore && !data.shopConnected ? (
 									<button
 										type="button"
-										onClick={startConnect}
+										onClick={() => startConnect()}
 										className="flex h-11 w-full items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90">
 										{data.shopDomain ? "Reconnect store" : "Connect store"}
 									</button>
@@ -436,33 +494,62 @@ export function PortalView({ data }: { data: PortalData }) {
 						<p className="mt-2 text-sm leading-6 text-zinc-600">
 							{section.desc}
 						</p>
-						{section.id === "bc" ? (
-							<div className="mt-4 space-y-2">
-								{!data.shopConnected ? (
-									<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
-										Connect a Shopify store to load ticket counts. You can still
-										open the desk and use Settings.
-									</p>
-								) : null}
-								{rows.map((row) => (
+						<div className="mt-4 space-y-2">
+							{section.id === "bc" && !data.shopConnected ? (
+								<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+									Connect a Shopify store to load ticket counts. You can still
+									open the desk and use Settings.
+								</p>
+							) : null}
+							{(section.id === "operations" || section.id === "bb") &&
+							!data.shopConnected ? (
+								<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+									Connect a Shopify store to load this section’s catalog,
+									orders, and customers.
+								</p>
+							) : null}
+							{notices.map((notice) => (
+								<p
+									key={notice.text}
+									className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+									{notice.text}
+								</p>
+							))}
+							{rows.length ? (
+								rows.map((row) => (
 									<div
 										key={row.label}
 										className="flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
 										<span className="text-sm">{row.label}</span>
 										<span className="text-base font-semibold">{row.value}</span>
 									</div>
-								))}
-							</div>
-						) : section.id === "bb" ? (
-							<p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
-								Open the wholesale CRM to track accounts, shipments, and Shopify
-								customers.
-							</p>
-						) : (
-							<p className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
-								This section is not built yet. No operations data is available.
-							</p>
-						)}
+								))
+							) : section.id === "bb" ? (
+								<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+									Open the wholesale CRM to track accounts, shipments, and
+									Shopify customers.
+								</p>
+							) : section.id === "operations" ? (
+								<p className="rounded-xl bg-surface px-4 py-3 text-sm leading-6 text-zinc-600">
+									Open the operations planner to track inventory, plan units,
+									raise purchase orders, and follow inbound shipments.
+								</p>
+							) : null}
+						</div>
+						{(section.id === "operations" || section.id === "bb") &&
+						!data.shopConnected &&
+						canManageStore ? (
+							<button
+								type="button"
+								onClick={() =>
+									startConnect(
+										section.id === "operations" ? "/operations" : "/wholesale",
+									)
+								}
+								className="mt-4 flex h-11 w-full items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90">
+								Connect Shopify
+							</button>
+						) : null}
 						<Link
 							href={section.href}
 							className="mt-4 flex h-11 items-center justify-center rounded-xl bg-foreground text-sm font-semibold text-background hover:opacity-90">

@@ -172,6 +172,50 @@ export function installStateMatches(cookieValue: string, shop: string, state: st
 	return value === `*.${state}` || value === `${shop}.${state}`;
 }
 
+export const SHOPIFY_NEXT_COOKIE = "puffin_shopify_next";
+
+/** Relative path to open after Shopify OAuth. Defaults to store settings. */
+export function safeShopifyNextPath(value: string | null | undefined): string {
+	if (
+		!value ||
+		!value.startsWith("/") ||
+		value.startsWith("//") ||
+		value.includes("\\") ||
+		value.includes("://")
+	) {
+		return "/settings/store";
+	}
+	return value;
+}
+
+export function shopifyNextFromCookie(cookieHeader: string | null): string {
+	const raw =
+		(cookieHeader ?? "")
+			.split(";")
+			.map((part) => part.trim())
+			.find((part) => part.startsWith(`${SHOPIFY_NEXT_COOKIE}=`))
+			?.slice(SHOPIFY_NEXT_COOKIE.length + 1) ?? "";
+	if (!raw) return "/settings/store";
+	try {
+		return safeShopifyNextPath(decodeURIComponent(raw));
+	} catch {
+		return "/settings/store";
+	}
+}
+
+async function requestOperationsCatalog(workspaceId: string): Promise<void> {
+	try {
+		await unscopedQuery(
+			`UPDATE ops_sync_state
+			 SET last_imported_at = NULL, updated_at = now()
+			 WHERE workspace_id = $1`,
+			[workspaceId],
+		);
+	} catch {
+		// Operations tables are created the first time the planner loads.
+	}
+}
+
 /**
  * Validates the merchant session, stores an offline token on the shop's
  * workspace, and signs the browser into that workspace.
@@ -204,6 +248,7 @@ export async function connectShopFromIdToken(idToken: string): Promise<{
 		expiresIn: offline.expires_in,
 		attachWorkspaceId: await shopLessWorkspaceId(),
 	});
+	await requestOperationsCatalog(workspace.id);
 	const person = await ensureMember({
 		workspaceId: workspace.id,
 		email: staff?.email || profile.email,
@@ -269,6 +314,7 @@ async function connectShopWithToken(
 		expiresIn: token.expires_in,
 		attachWorkspaceId: await shopLessWorkspaceId(),
 	});
+	await requestOperationsCatalog(workspace.id);
 	await clearSignedOut();
 	const signedIn = await ensureSignedInAdmin(workspace.id);
 	const person = signedIn

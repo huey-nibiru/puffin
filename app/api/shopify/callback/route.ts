@@ -3,6 +3,8 @@ import {
 	connectShopFromCode,
 	installStateMatches,
 	isShopDomain,
+	SHOPIFY_NEXT_COOKIE,
+	shopifyNextFromCookie,
 	verifyShopifyHmac,
 } from "@/lib/shopify/install";
 
@@ -29,8 +31,10 @@ export async function GET(request: Request) {
 	}
 	try {
 		await connectShopFromCode({ shop, code });
-		const response = NextResponse.redirect(new URL("/settings/store", url.origin));
+		const next = shopifyNextFromCookie(request.headers.get("cookie"));
+		const response = NextResponse.redirect(new URL(next, url.origin));
 		response.cookies.set("puffin_shopify_state", "", { path: "/", maxAge: 0 });
+		response.cookies.set(SHOPIFY_NEXT_COOKIE, "", { path: "/", maxAge: 0 });
 		return response;
 	} catch (error) {
 		console.error("[shopify/callback]", error);

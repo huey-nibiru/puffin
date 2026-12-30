@@ -1563,6 +1563,119 @@ export const wholesaleWebhookReceipts = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*  STORE OPERATIONS PLANNER                                                   */
+/* -------------------------------------------------------------------------- */
+
+export const opsConfig = pgTable("ops_config", {
+	workspaceId: uuid("workspace_id")
+		.primaryKey()
+		.references(() => workspaces.id, { onDelete: "cascade" }),
+	data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const opsPlan = pgTable("ops_plan", {
+	workspaceId: uuid("workspace_id")
+		.primaryKey()
+		.references(() => workspaces.id, { onDelete: "cascade" }),
+	data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const opsSuppliers = pgTable(
+	"ops_suppliers",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		externalId: varchar("external_id", { length: 128 }).notNull(),
+		data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("ops_suppliers_workspace_external_idx").on(
+			table.workspaceId,
+			table.externalId,
+		),
+	],
+);
+
+export const opsIngredients = pgTable(
+	"ops_ingredients",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		externalId: varchar("external_id", { length: 128 }).notNull(),
+		data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("ops_ingredients_workspace_external_idx").on(
+			table.workspaceId,
+			table.externalId,
+		),
+	],
+);
+
+export const opsFlavors = pgTable(
+	"ops_flavors",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		externalId: varchar("external_id", { length: 128 }).notNull(),
+		data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("ops_flavors_workspace_external_idx").on(
+			table.workspaceId,
+			table.externalId,
+		),
+	],
+);
+
+export const opsPos = pgTable(
+	"ops_pos",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		externalId: varchar("external_id", { length: 128 }).notNull(),
+		data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("ops_pos_workspace_external_idx").on(
+			table.workspaceId,
+			table.externalId,
+		),
+	],
+);
+
+export const opsLedger = pgTable(
+	"ops_ledger",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		workspaceId: tenantWorkspaceId(),
+		externalId: varchar("external_id", { length: 128 }).notNull(),
+		data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("ops_ledger_workspace_external_idx").on(
+			table.workspaceId,
+			table.externalId,
+		),
+	],
+);
+
+export const opsSyncState = pgTable("ops_sync_state", {
+	workspaceId: uuid("workspace_id")
+		.primaryKey()
+		.references(() => workspaces.id, { onDelete: "cascade" }),
+	lastImportedAt: timestamp("last_imported_at", { withTimezone: true }),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* -------------------------------------------------------------------------- */
 /*  INFERRED TYPES                                                            */
 /* -------------------------------------------------------------------------- */
 
