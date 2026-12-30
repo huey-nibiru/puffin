@@ -279,7 +279,7 @@ export function PortalView({ data }: { data: PortalData }) {
 					{data.desk.user.role}
 				</p>
 				<h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-					Planning Portal
+					Where do you want to work today?
 				</h1>
 				<p className="mt-3 max-w-xl text-base leading-7 text-zinc-600">
 					Choose B-C, B-B, or Operations. B-C is the current ticket desk.
