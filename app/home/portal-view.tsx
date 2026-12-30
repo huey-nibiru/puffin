@@ -162,7 +162,10 @@ function opsRows(data: PortalData): StatusRow[] {
 			label: "Ready to email",
 			value: formatCount(data.operations.readyToSend),
 		},
-		{ label: "Open purchase orders", value: formatCount(data.operations.openPos) },
+		{
+			label: "Open purchase orders",
+			value: formatCount(data.operations.openPos),
+		},
 		{ label: "In transit", value: formatCount(data.operations.inTransit) },
 		{
 			label: "Shopify store",
@@ -172,7 +175,10 @@ function opsRows(data: PortalData): StatusRow[] {
 	];
 }
 
-function sectionNotices(data: PortalData, id: "bc" | "bb" | "operations"): PortalNotice[] {
+function sectionNotices(
+	data: PortalData,
+	id: "bc" | "bb" | "operations",
+): PortalNotice[] {
 	if (id === "bb") return data.bb?.notices ?? [];
 	if (id === "operations") return data.operations?.notices ?? [];
 	return [];
@@ -273,7 +279,7 @@ export function PortalView({ data }: { data: PortalData }) {
 					{data.desk.user.role}
 				</p>
 				<h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-					Where do you want to work today?
+					Planning Portal
 				</h1>
 				<p className="mt-3 max-w-xl text-base leading-7 text-zinc-600">
 					Choose B-C, B-B, or Operations. B-C is the current ticket desk.
