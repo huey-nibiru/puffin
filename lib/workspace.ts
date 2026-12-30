@@ -13,6 +13,11 @@ import {
 	type SignedWorkspace,
 } from "@/lib/shop-session";
 import {
+	ensureTestShopConnection,
+	testShopConnectionWrites,
+} from "@/lib/shopify/test-store";
+import { createTtlCache } from "@/lib/ttl-cache";
+import {
 	parseAgentToolConfig,
 	type AgentToolConfig,
 } from "@/lib/triage/agent-tool";
@@ -127,6 +132,23 @@ export async function runWithWorkspace<T>(
 ): Promise<T> {
 	const brand = await prepareWorkspace(workspaceId);
 	return storage.run({ workspaceId, brand }, fn);
+}
+
+/** Reuse the workspace already bound by `auth()` instead of loading it again. */
+export async function runWithBoundWorkspace<T>(
+	workspaceId: string,
+	userId: string | undefined,
+	fn: () => Promise<T>,
+): Promise<T> {
+	const current = storage.getStore();
+	if (current?.workspaceId === workspaceId && current.brand) {
+		if (userId && current.userId !== userId) {
+			return storage.run({ ...current, userId }, fn);
+		}
+		return fn();
+	}
+	const brand = await prepareWorkspace(workspaceId);
+	return storage.run({ workspaceId, userId, brand }, fn);
 }
 
 export async function bindRequestWorkspace(
@@ -261,26 +283,62 @@ export async function listGmailWorkspaceIds(): Promise<string[]> {
 	return legacy[0] ? [legacy[0].id] : [];
 }
 
-export async function membershipsForUser(userId: string): Promise<
-	Array<{ workspaceId: string; slug: string; name: string; role: "admin" | "agent" }>
-> {
-	return unscopedQuery(
-		`SELECT m.workspace_id AS "workspaceId", w.slug, w.name, m.role
-		 FROM memberships m
-		 JOIN workspaces w ON w.id = m.workspace_id
-		 WHERE m.user_id = $1 AND m.status IN ('invited', 'active')
-		 ORDER BY w.name`,
-		[userId],
+type UserMembership = {
+	workspaceId: string;
+	slug: string;
+	name: string;
+	role: "admin" | "agent";
+};
+
+const membershipsByUser = createTtlCache<UserMembership[]>(5 * 60_000, 100);
+const brandCache = createTtlCache<WorkspaceBrand>(5 * 60_000, 50);
+let seenTestShopWrites = -1;
+
+export function forgetWorkspaceBrand(workspaceId?: string) {
+	if (workspaceId) brandCache.drop(workspaceId);
+	else brandCache.clear();
+}
+
+export function forgetMembershipsForUser(userId?: string) {
+	if (userId) membershipsByUser.drop(userId);
+	else membershipsByUser.clear();
+}
+
+export async function membershipsForUser(
+	userId: string,
+): Promise<UserMembership[]> {
+	return membershipsByUser.get(userId, () =>
+		unscopedQuery<UserMembership>(
+			`SELECT m.workspace_id AS "workspaceId", w.slug, w.name, m.role
+			 FROM memberships m
+			 JOIN workspaces w ON w.id = m.workspace_id
+			 WHERE m.user_id = $1 AND m.status IN ('invited', 'active')
+			 ORDER BY w.name`,
+			[userId],
+		),
 	);
 }
 
 const WORKSPACE_COLUMNS = `id, slug, name, support_from_name, support_from_email, ticket_prefix, signature, playbook, general_rules, agent_config, catalog, shopify_shop_domain, gmail_mailbox, gmail_connected`;
 
 async function prepareWorkspace(workspaceId: string): Promise<WorkspaceBrand> {
-	const row = await fetchRow(workspaceId);
-	const brand = toBrand(row);
-	await storage.run({ workspaceId, brand }, () => ensureLegacyDefaults(row));
-	return toBrand(await fetchRow(workspaceId));
+	try {
+		await ensureTestShopConnection();
+	} catch (error) {
+		console.error("[shopify] test store connection failed", error);
+	}
+	const writes = testShopConnectionWrites();
+	if (writes !== seenTestShopWrites) {
+		brandCache.clear();
+		seenTestShopWrites = writes;
+	}
+	return brandCache.get(workspaceId, async () => {
+		const row = await fetchRow(workspaceId);
+		const brand = toBrand(row);
+		await storage.run({ workspaceId, brand }, () => ensureLegacyDefaults(row));
+		if (row.slug !== "puffin") return brand;
+		return toBrand(await fetchRow(workspaceId));
+	});
 }
 
 async function fetchRow(workspaceId: string): Promise<WorkspaceRow> {

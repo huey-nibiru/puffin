@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { unscopedQuery } from "@/db";
 import { auth } from "@/lib/auth";
+import { forgetShopConnection } from "@/lib/store-access";
+import { forgetWorkspaceBrand } from "@/lib/workspace";
 
 /** Unlinks a Shopify store from a desk this admin belongs to. The desk stays. */
 export async function removeStore(workspaceId: string): Promise<{ error?: string }> {
@@ -41,6 +43,8 @@ export async function removeStore(workspaceId: string): Promise<{ error?: string
 			shop.domain,
 		]);
 	}
+	forgetWorkspaceBrand(workspaceId);
+	forgetShopConnection(workspaceId);
 	revalidatePath("/settings/store");
 	revalidatePath("/onboarding/getting-started");
 	revalidatePath("/home");

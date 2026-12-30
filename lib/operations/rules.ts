@@ -584,6 +584,114 @@ export function mergeShopifyImport(input: {
 	return { ings, flavors, sups, cfg, imported: active.length };
 }
 
+export function isShopifyIngredient(
+	item: OpsIngredient | undefined,
+	id?: string,
+): boolean {
+	return Boolean(item?.shopifyVariantId) || Boolean(id && /^v\d+$/.test(id));
+}
+
+function referencedSupplierIds(
+	ings: Record<string, OpsIngredient>,
+	pos: Record<string, { sup?: string }>,
+): Set<string> {
+	const ids = new Set<string>();
+	for (const item of Object.values(ings)) {
+		if (item.sup) ids.add(item.sup);
+	}
+	for (const po of Object.values(pos)) {
+		if (po.sup) ids.add(po.sup);
+	}
+	return ids;
+}
+
+function keepReferencedSuppliers(
+	sups: Record<string, OpsSupplier>,
+	ings: Record<string, OpsIngredient>,
+	pos: Record<string, { sup?: string }>,
+): Record<string, OpsSupplier> {
+	const keep = referencedSupplierIds(ings, pos);
+	const next: Record<string, OpsSupplier> = {};
+	for (const [id, supplier] of Object.entries(sups)) {
+		if (keep.has(id)) next[id] = supplier;
+	}
+	return next;
+}
+
+function keepFlavorsForItems(
+	flavors: Record<string, OpsFlavor>,
+	ings: Record<string, OpsIngredient>,
+): Record<string, OpsFlavor> {
+	const next: Record<string, OpsFlavor> = {};
+	for (const [id, flavor] of Object.entries(flavors)) {
+		const recipe = flavor.recipe || [];
+		if (recipe.length && recipe.every((line) => ings[line.ing])) {
+			next[id] = flavor;
+		}
+	}
+	return next;
+}
+
+/** Drop Shopify catalog rows that were saved locally. Live reads replace them. */
+export function localOperationsCatalog(input: {
+	ings: Record<string, OpsIngredient>;
+	flavors: Record<string, OpsFlavor>;
+	sups: Record<string, OpsSupplier>;
+	pos: Record<string, { sup?: string }>;
+}): {
+	ings: Record<string, OpsIngredient>;
+	flavors: Record<string, OpsFlavor>;
+	sups: Record<string, OpsSupplier>;
+} {
+	const ings: Record<string, OpsIngredient> = {};
+	for (const [id, item] of Object.entries(input.ings)) {
+		if (!isShopifyIngredient(item, id)) ings[id] = item;
+	}
+	const flavors = keepFlavorsForItems(input.flavors, ings);
+	return {
+		ings,
+		flavors,
+		sups: keepReferencedSuppliers(input.sups, ings, input.pos),
+	};
+}
+
+/** Build the operations catalog from the connected shop, keeping local edits. */
+export function catalogFromShopify(input: {
+	variants: ShopifyVariantImport[];
+	ings: Record<string, OpsIngredient>;
+	flavors: Record<string, OpsFlavor>;
+	sups: Record<string, OpsSupplier>;
+	cfg: OpsConfig;
+	pos: Record<string, { sup?: string }>;
+	shopName?: string;
+	currency?: string;
+}): {
+	ings: Record<string, OpsIngredient>;
+	flavors: Record<string, OpsFlavor>;
+	sups: Record<string, OpsSupplier>;
+	cfg: OpsConfig;
+	imported: number;
+} {
+	const merged = mergeShopifyImport(input);
+	const liveIds = new Set(
+		input.variants
+			.filter((row) => row.status === "ACTIVE")
+			.map((row) => variantItemId(row.id)),
+	);
+	const ings: Record<string, OpsIngredient> = {};
+	for (const [id, item] of Object.entries(merged.ings)) {
+		if (!isShopifyIngredient(item, id) || liveIds.has(id)) ings[id] = item;
+	}
+	const flavors = keepFlavorsForItems(merged.flavors, ings);
+	return {
+		ings,
+		flavors,
+		sups: keepReferencedSuppliers(merged.sups, ings, input.pos),
+		cfg: merged.cfg,
+		imported: merged.imported,
+	};
+}
+
 export function applySalesPlan(
 	flavors: Record<string, OpsFlavor>,
 	lines: SalesLine[],

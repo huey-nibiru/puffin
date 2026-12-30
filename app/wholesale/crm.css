@@ -161,12 +161,14 @@ div.ni{cursor:default}div.ni:hover{background:none}
 .filters input,.filters select{border:1px solid var(--line2);border-radius:8px;padding:6px 10px;background:var(--panel);color:var(--ink);font-weight:500;box-shadow:var(--sh)}
 .filters input{flex:1 1 220px;font-weight:400}
 .scroll{overflow-x:auto}
+.acctlist{overflow:auto;max-height:calc(36px + 10 * 55px)}
+.acctlist thead th{position:sticky;top:0;z-index:1}
 .wcrm table{border-collapse:collapse;width:100%;font-size:12.5px}
 .wcrm th,.wcrm td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .wcrm th{font-size:12px;font-weight:500;color:var(--mute);white-space:nowrap;background:var(--panel)}
 .wcrm tbody tr{cursor:pointer}.wcrm tbody tr:hover td{background:var(--hover)}.wcrm tbody tr:last-child td{border-bottom:0}
 td.d{white-space:nowrap;font-variant-numeric:tabular-nums}
-@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.4em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.4em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.acctlist{max-height:calc(10 * 137px + 4px)}}
 
 .wcrm dialog{position:fixed;inset:12px 12px 12px auto;margin:0;width:min(520px,94vw);height:auto;max-height:none;border:1px solid var(--line);border-radius:16px;padding:0;background:var(--panel);color:var(--ink);box-shadow:0 20px 50px rgb(0 0 0 / .28);overflow:auto;z-index:50}
 .wcrm dialog[open]{animation:dIn .25s cubic-bezier(.2,.8,.2,1)}@keyframes dIn{from{transform:translateX(110%)}}

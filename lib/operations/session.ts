@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { runWithWorkspace } from "@/lib/workspace";
+import { runWithBoundWorkspace } from "@/lib/workspace";
 import type { OpsState } from "./types";
 
 export type OpsActor = OpsState["me"];
@@ -19,7 +19,7 @@ export async function withOperationsSession<T>(
 			.trim()
 			.toLowerCase(),
 	};
-	return runWithWorkspace(session.activeWorkspaceId, () =>
+	return runWithBoundWorkspace(session.activeWorkspaceId, session.user.id, () =>
 		fn(session.activeWorkspaceId as string, me),
 	);
 }

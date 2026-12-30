@@ -1,8 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { unscopedQuery } from "@/db";
 import { auth, forgetMemberships } from "@/lib/auth";
+import { forgetShopConnection } from "@/lib/store-access";
 import {
 	clearSignedOut,
+	forgetWorkspaceBrand,
 	genericPlaybook,
 	issueWorkspaceCookie,
 } from "@/lib/workspace";
@@ -350,6 +352,8 @@ export async function disconnectShop(shop: string): Promise<void> {
 		 WHERE shopify_shop_domain = $1`,
 		[shop],
 	);
+	forgetWorkspaceBrand();
+	forgetShopConnection();
 }
 
 async function staffFromOnlineToken(
@@ -459,6 +463,8 @@ async function upsertShopWorkspace(input: {
 				expiresAt,
 			],
 		);
+		forgetWorkspaceBrand(existing[0].id);
+		forgetShopConnection(existing[0].id);
 		return existing[0];
 	}
 	if (input.attachWorkspaceId) {
@@ -481,7 +487,11 @@ async function upsertShopWorkspace(input: {
 				expiresAt,
 			],
 		);
-		if (attached[0]) return attached[0];
+		if (attached[0]) {
+			forgetWorkspaceBrand(attached[0].id);
+			forgetShopConnection(attached[0].id);
+			return attached[0];
+		}
 	}
 	const slug = await uniqueSlug(input.shop.replace(/\.myshopify\.com$/i, ""));
 	const fromEmail = input.email || `support@${slug}.example`;
@@ -507,6 +517,8 @@ async function upsertShopWorkspace(input: {
 	);
 	const created = rows[0];
 	if (!created) throw new Error("Could not create the workspace");
+	forgetWorkspaceBrand();
+	forgetShopConnection();
 	return created;
 }
 

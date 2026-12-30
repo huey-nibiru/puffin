@@ -6,6 +6,8 @@ import {
 	buildPurchaseOrders,
 	bySup,
 	calc,
+	catalogFromShopify,
+	localOperationsCatalog,
 	mergeShopifyImport,
 	nextPoNumber,
 	receivePo,
@@ -451,5 +453,104 @@ describe("Shopify import and sales plan", () => {
 			],
 		);
 		expect(plan.bottles).toEqual({ v11: 5, v99: 0 });
+	});
+
+	it("drops saved Shopify catalog rows when the workspace has no shop", () => {
+		const local = localOperationsCatalog({
+			ings: {
+				leaf: { name: "Leaf", sup: "farm", unit: "kg", price: 2, onHand: 4 },
+				v11: {
+					name: "Tea",
+					sup: "s-farm-co",
+					onHand: 8,
+				},
+			},
+			flavors: {
+				leaf: {
+					name: "Leaf",
+					sku: "",
+					order: 1,
+					active: true,
+					recipe: [{ ing: "leaf", q: 1 }],
+				},
+				v11: {
+					name: "Tea",
+					sku: "TEA",
+					order: 2,
+					active: true,
+					recipe: [{ ing: "v11", q: 1 }],
+				},
+			},
+			sups: {
+				farm: {
+					name: "Farm",
+					code: "FRM",
+					emails: [],
+					city: "",
+					lat: "",
+					lng: "",
+				},
+				"s-farm-co": {
+					name: "Farm Co",
+					code: "FAR",
+					emails: [],
+					city: "",
+					lat: "",
+					lng: "",
+				},
+			},
+			pos: {},
+		});
+		expect(Object.keys(local.ings)).toEqual(["leaf"]);
+		expect(Object.keys(local.flavors)).toEqual(["leaf"]);
+		expect(Object.keys(local.sups)).toEqual(["farm"]);
+	});
+
+	it("rebuilds inventory from the live shop and drops stale saved variants", () => {
+		const live = catalogFromShopify({
+			variants: [
+				{
+					id: "gid://shopify/ProductVariant/11",
+					productId: "gid://shopify/Product/1",
+					title: "Default Title",
+					sku: "TEA",
+					inventoryQuantity: 12,
+					productTitle: "Tea",
+					vendor: "Farm Co",
+					status: "ACTIVE",
+					unitCost: 3,
+				},
+			],
+			ings: {
+				v11: {
+					name: "Old tea",
+					sup: "local",
+					unit: "box",
+					price: 9,
+					onHand: 1,
+					shopifyVariantId: "gid://shopify/ProductVariant/11",
+				},
+				v99: {
+					name: "Other shop item",
+					sup: "s-other",
+					onHand: 4,
+					shopifyVariantId: "gid://shopify/ProductVariant/99",
+				},
+			},
+			flavors: {},
+			sups: {},
+			cfg: defaultConfig(),
+			pos: {},
+			shopName: "Nooly",
+			currency: "USD",
+		});
+		expect(live.ings.v11).toMatchObject({
+			name: "Tea",
+			unit: "box",
+			price: 9,
+			onHand: 12,
+		});
+		expect(live.ings.v99).toBeUndefined();
+		expect(live.flavors.v11.recipe).toEqual([{ ing: "v11", q: 1 }]);
 	});
 });

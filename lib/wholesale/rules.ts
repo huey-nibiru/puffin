@@ -3,6 +3,7 @@ import { daysAgo, monthKey, today } from "./dates";
 import { haversineKm, hasCoords, roadMiles, type LatLng } from "./geo";
 import type {
 	Place,
+	ShopifyWholesaleCustomer,
 	WholesaleCustomer,
 	WholesaleShipment,
 	WholesaleSite,
@@ -402,6 +403,162 @@ export function emptyCustomer(email: string): WholesaleCustomer {
 
 export function csvCustomerId(email: string): string {
 	return `c_${email.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
+}
+
+const WHOLESALE_TAG = /\b(wholesale|b2b|reseller|distributor|trade)\b/i;
+const EMPTY_COMPANY =
+	/^(none|n\/a|na|n\.a\.|null|undefined|-|\.|select|please select|- select -)$/i;
+
+function companyName(value: string | null | undefined): string {
+	const name = (value || "").trim();
+	if (!name || EMPTY_COMPANY.test(name)) return "";
+	return name;
+}
+
+export function isShopifyWholesaleCustomer(
+	customer: WholesaleCustomer,
+): boolean {
+	return (
+		Boolean(customer.shopifyCustomerId) ||
+		/shopify/i.test(customer.source) ||
+		/@shopify\.invalid$/i.test(customer.email)
+	);
+}
+
+export function detectWholesaleFromShopify(input: {
+	tags?: string[] | string;
+	company?: string;
+	taxExempt?: boolean;
+	companyNames?: string[];
+}): { wholesale: boolean; why: string } {
+	const tags = Array.isArray(input.tags)
+		? input.tags
+		: (input.tags || "")
+				.split(",")
+				.map((tag) => tag.trim())
+				.filter(Boolean);
+	const tagged = tags.find((tag) => WHOLESALE_TAG.test(tag));
+	if (tagged) return { wholesale: true, why: `Shopify tag ${tagged}` };
+	const company =
+		(input.companyNames || []).map((name) => companyName(name)).find(Boolean) ||
+		companyName(input.company);
+	if (company) return { wholesale: true, why: `Shopify company ${company}` };
+	if (input.taxExempt) return { wholesale: true, why: "Shopify tax exempt" };
+	return {
+		wholesale: false,
+		why: "No wholesale signals on the Shopify customer",
+	};
+}
+
+export function localWholesaleCustomers(
+	customers: WholesaleCustomer[],
+): WholesaleCustomer[] {
+	return customers.filter((customer) => !isShopifyWholesaleCustomer(customer));
+}
+
+/** Shopify wholesale accounts that belong in this workspace's schema. */
+export function shopifyAccountsToStore(
+	customers: WholesaleCustomer[],
+): WholesaleCustomer[] {
+	return customers.filter(
+		(customer) =>
+			isShopifyWholesaleCustomer(customer) &&
+			(customer.wholesale === true || customer.wholesaleManual),
+	);
+}
+
+/** Accounts the desk can show from the workspace schema without waiting on Shopify. */
+export function visibleWholesaleCustomers(
+	customers: WholesaleCustomer[],
+	shopConnected: boolean,
+): WholesaleCustomer[] {
+	const scoped = shopConnected
+		? customers
+		: localWholesaleCustomers(customers);
+	return scoped.filter(
+		(customer) =>
+			customer.wholesale === true ||
+			customer.wholesaleManual ||
+			!isShopifyWholesaleCustomer(customer),
+	);
+}
+
+function shopifyNumericId(gid: string): string {
+	return gid.split("/").pop()?.trim() || gid;
+}
+
+function overlayShopifyCustomer(
+	live: ShopifyWholesaleCustomer,
+	saved: WholesaleCustomer | undefined,
+): WholesaleCustomer {
+	const shopifyCustomerId = shopifyNumericId(live.id);
+	const email = live.email || saved?.email || `${shopifyCustomerId}@shopify.invalid`;
+	const base = saved ?? emptyCustomer(email);
+	const detected = detectWholesaleFromShopify({
+		tags: live.tags,
+		company: live.company,
+		taxExempt: live.taxExempt,
+		companyNames: live.companyNames,
+	});
+	const next: WholesaleCustomer = {
+		...base,
+		id: saved?.id || shopifyCustomerId || csvCustomerId(email),
+		email,
+		name: live.name || live.company || email,
+		company: live.company,
+		tags: live.tags.join(", "),
+		orders: live.orders,
+		spent: live.spent,
+		area: live.city || base.area,
+		address: live.address || base.address,
+		source: "Shopify",
+		shopifyCustomerId,
+		wholesale: detected.wholesale,
+		wholesaleWhy: detected.why,
+	};
+	if (saved?.wholesaleManual) {
+		next.wholesale = saved.wholesale;
+		next.wholesaleManual = true;
+		next.wholesaleWhy = saved.wholesaleWhy;
+	}
+	if (!saved && live.orders > 0) {
+		next.stage = "Ordering";
+		next.orderedAt = next.orderedAt || "2000-01-01";
+	}
+	return next;
+}
+
+export function customersFromShopify(input: {
+	live: ShopifyWholesaleCustomer[];
+	saved: WholesaleCustomer[];
+}): WholesaleCustomer[] {
+	const byShopifyId = new Map<string, WholesaleCustomer>();
+	const byEmail = new Map<string, WholesaleCustomer>();
+	for (const customer of input.saved) {
+		if (customer.shopifyCustomerId) {
+			byShopifyId.set(customer.shopifyCustomerId, customer);
+		}
+		if (customer.email) byEmail.set(customer.email.toLowerCase(), customer);
+	}
+	const used = new Set<string>();
+	const live = input.live.map((row) => {
+		const shopifyCustomerId = shopifyNumericId(row.id);
+		const saved =
+			byShopifyId.get(shopifyCustomerId) ||
+			(row.email ? byEmail.get(row.email.toLowerCase()) : undefined);
+		if (saved) used.add(saved.id);
+		return overlayShopifyCustomer(row, saved);
+	});
+	const local = input.saved.filter(
+		(customer) =>
+			!used.has(customer.id) && !isShopifyWholesaleCustomer(customer),
+	);
+	return [...live, ...local].filter(
+		(customer) =>
+			customer.wholesale === true ||
+			customer.wholesaleManual ||
+			!isShopifyWholesaleCustomer(customer),
+	);
 }
 
 export function currentMonthWins(accounts: WholesaleCustomer[], now = new Date()) {

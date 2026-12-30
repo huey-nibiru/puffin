@@ -96,8 +96,23 @@ export type WholesaleSyncState = {
 	lastError: string | null;
 	status: string;
 	shopConnected: boolean;
+	shopDomain: string | null;
 	gmailConnected: boolean;
 	gmailMailbox: string | null;
+};
+
+export type ShopifyWholesaleCustomer = {
+	id: string;
+	email: string;
+	name: string;
+	company: string;
+	tags: string[];
+	orders: number;
+	spent: number;
+	city: string;
+	address: string;
+	taxExempt: boolean;
+	companyNames: string[];
 };
 
 export type WholesaleState = {

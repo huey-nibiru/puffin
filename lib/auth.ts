@@ -15,6 +15,7 @@ import { createTtlCache } from "./ttl-cache";
 import {
 	bindRequestWorkspace,
 	clearSignedOut,
+	forgetMembershipsForUser,
 	isSignedOut,
 	issueWorkspaceCookie,
 	markSignedOut,
@@ -39,11 +40,25 @@ type Membership = {
 	name: string | null;
 };
 
-const membershipCache = createTtlCache<Membership[]>(30_000, 100);
+const membershipCache = createTtlCache<Membership[]>(5 * 60_000, 100);
+const userIdCache = createTtlCache<string | null>(5 * 60_000, 100);
+
+async function userIdForEmail(email: string): Promise<string | null> {
+	return userIdCache.get(email, async () => {
+		const [account] = await unscopedQuery<{ id: string }>(
+			`SELECT id FROM users WHERE email = $1 LIMIT 1`,
+			[email],
+		);
+		return account?.id ?? null;
+	});
+}
 
 /** Drop the short-lived membership list so the next request sees a new desk. */
 export function forgetMemberships(email: string) {
-	membershipCache.drop(email.trim().toLowerCase());
+	const key = email.trim().toLowerCase();
+	membershipCache.drop(key);
+	userIdCache.drop(key);
+	forgetMembershipsForUser();
 }
 
 const nextAuth = NextAuth({
@@ -161,10 +176,8 @@ const nextAuth = NextAuth({
 			).toLowerCase();
 			if (!email) return token;
 
-			const [account] = await unscopedQuery<{ id: string }>(
-				`SELECT id FROM users WHERE email = $1 LIMIT 1`,
-				[email],
-			);
+			const accountId = await userIdForEmail(email);
+			const account = accountId ? { id: accountId } : null;
 			const rows = account
 				? await membershipCache.get(email, () => loadMemberships(email), {
 						bust: Boolean(user || profile),
@@ -185,9 +198,7 @@ const nextAuth = NextAuth({
 			token.role = row?.role ?? null;
 			token.hasAccess = Boolean(account);
 			token.activeWorkspaceId = row?.workspaceId ?? null;
-			token.shopConnected = row
-				? await shopConnectionForWorkspace(row.workspaceId)
-				: false;
+			token.shopConnected = Boolean(row);
 			return token;
 		},
 
@@ -307,6 +318,15 @@ async function bindLiveDesk(
 	role: "admin" | "agent",
 ) {
 	await bindRequestWorkspace(workspaceId, userId);
+	const signed = await signedWorkspaceFromCookies();
+	if (
+		signed &&
+		signed.workspaceId === workspaceId &&
+		signed.userId === userId &&
+		signed.role === role
+	) {
+		return;
+	}
 	await issueWorkspaceCookie({
 		workspaceId,
 		userId,
@@ -326,12 +346,9 @@ export const auth = cache(async () => {
 	}
 	if (session?.user?.email) {
 		const email = session.user.email.trim().toLowerCase();
-		const [account] = await unscopedQuery<{ id: string }>(
-			`SELECT id FROM users WHERE email = $1 LIMIT 1`,
-			[email],
-		);
+		const accountId = await userIdForEmail(email);
 		// The account was removed. Drop the leftover session so login can start again.
-		if (!account) return null;
+		if (!accountId) return null;
 	}
 	if (session?.user?.id) {
 		const live = await membershipsForUser(session.user.id);

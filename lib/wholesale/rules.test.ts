@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyCustomer, applyManualWholesale, applyWholesaleScan, goalStatus, monthWins, onRoad, routeOrder, shipPos, stampOrder, todos } from "./rules";
+import { emptyCustomer, applyManualWholesale, applyWholesaleScan, customersFromShopify, detectWholesaleFromShopify, goalStatus, localWholesaleCustomers, monthWins, onRoad, routeOrder, shipPos, shopifyAccountsToStore, stampOrder, todos, visibleWholesaleCustomers } from "./rules";
 import { mergeShopifyCsv } from "./csv";
 import type { WholesaleCustomer, WholesaleShipment, WholesaleSite } from "./types";
 
@@ -164,6 +164,160 @@ describe("wholesale flags", () => {
 			false,
 		);
 		expect(applyWholesaleScan(manual, true, "looks wholesale")).toBeNull();
+	});
+
+	it("detects wholesale from Shopify tags, company, and tax exemption", () => {
+		expect(
+			detectWholesaleFromShopify({ tags: ["VIP", "Wholesale"] }).wholesale,
+		).toBe(true);
+		expect(
+			detectWholesaleFromShopify({ company: "Harbor Cafe" }).why,
+		).toContain("Harbor Cafe");
+		expect(detectWholesaleFromShopify({ taxExempt: true }).wholesale).toBe(
+			true,
+		);
+		expect(
+			detectWholesaleFromShopify({ tags: ["clothes"], company: "None" })
+				.wholesale,
+		).toBe(false);
+		expect(
+			detectWholesaleFromShopify({ company: "N/A" }).wholesale,
+		).toBe(false);
+		expect(
+			detectWholesaleFromShopify({ company: "Please select" }).wholesale,
+		).toBe(false);
+	});
+
+	it("drops saved Shopify customers when the shop is disconnected", () => {
+		const local = localWholesaleCustomers([
+			account({
+				id: "local",
+				name: "Local",
+				source: "Added in portal",
+				shopifyCustomerId: null,
+			}),
+			account({
+				id: "1039",
+				name: "Shop",
+				source: "Shopify sync",
+				shopifyCustomerId: "1039",
+			}),
+		]);
+		expect(local.map((row) => row.id)).toEqual(["local"]);
+	});
+
+	it("rebuilds the customer list from live Shopify accounts", () => {
+		const saved = [
+			applyManualWholesale(
+				{
+					...emptyCustomer("buyer@shop.com"),
+					id: "c_buyer_shop_com",
+					name: "Kept Name",
+					shopifyCustomerId: "11",
+					source: "Shopify sync",
+					notes: "Call Friday",
+				},
+				true,
+			),
+			account({
+				id: "stale",
+				name: "Stale shop",
+				source: "Shopify sync",
+				shopifyCustomerId: "99",
+			}),
+			account({
+				id: "local",
+				name: "Local",
+				source: "Added in portal",
+				shopifyCustomerId: null,
+			}),
+		];
+		const live = customersFromShopify({
+			saved,
+			live: [
+				{
+					id: "gid://shopify/Customer/11",
+					email: "buyer@shop.com",
+					name: "Pat Lee",
+					company: "Harbor Cafe",
+					tags: ["wholesale"],
+					orders: 3,
+					spent: 120,
+					city: "Austin",
+					address: "1 Main, Austin, TX",
+					taxExempt: false,
+					companyNames: [],
+				},
+			],
+		});
+		expect(live.map((row) => row.id).sort()).toEqual(
+			["c_buyer_shop_com", "local"].sort(),
+		);
+		const buyer = live.find((row) => row.id === "c_buyer_shop_com");
+		expect(buyer?.name).toBe("Pat Lee");
+		expect(buyer?.notes).toBe("Call Friday");
+		expect(buyer?.wholesale).toBe(true);
+		expect(buyer?.wholesaleManual).toBe(true);
+		expect(buyer?.orders).toBe(3);
+	});
+
+	it("stores only Shopify wholesale accounts for the active workspace", () => {
+		const stored = shopifyAccountsToStore([
+			account({
+				id: "11",
+				name: "Harbor Cafe",
+				source: "Shopify",
+				shopifyCustomerId: "11",
+				wholesale: true,
+			}),
+			account({
+				id: "12",
+				name: "Retail",
+				source: "Shopify",
+				shopifyCustomerId: "12",
+				wholesale: false,
+			}),
+			account({
+				id: "local",
+				name: "Local",
+				source: "Added in portal",
+				shopifyCustomerId: null,
+				wholesale: true,
+			}),
+		]);
+		expect(stored.map((row) => row.id)).toEqual(["11"]);
+	});
+
+	it("shows stored wholesale accounts without waiting on a live Shopify crawl", () => {
+		const rows = [
+			account({
+				id: "11",
+				name: "Harbor Cafe",
+				source: "Shopify",
+				shopifyCustomerId: "11",
+				wholesale: true,
+			}),
+			account({
+				id: "12",
+				name: "Retail",
+				source: "Shopify",
+				shopifyCustomerId: "12",
+				wholesale: false,
+			}),
+			account({
+				id: "local",
+				name: "Local",
+				source: "Added in portal",
+				shopifyCustomerId: null,
+				wholesale: true,
+			}),
+		];
+		expect(
+			visibleWholesaleCustomers(rows, true).map((row) => row.id),
+		).toEqual(["11", "local"]);
+		expect(
+			visibleWholesaleCustomers(rows, false).map((row) => row.id),
+		).toEqual(["local"]);
 	});
 });
 

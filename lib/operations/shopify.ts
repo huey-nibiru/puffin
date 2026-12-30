@@ -3,17 +3,14 @@ import {
 	isShopifyConnected,
 	shopifyGraphQL,
 } from "@/lib/shopify/client";
+import { currentWorkspaceId } from "@/lib/workspace";
 import { daysAgoIso } from "./dates";
-import { applySalesPlan, mergeShopifyImport } from "./rules";
 import {
-	loadOpsState,
-	markImported,
-	saveConfig,
-	saveFlavors,
-	saveIngredients,
-	savePlan,
-	saveSuppliers,
-} from "./store";
+	applySalesPlan,
+	catalogFromShopify,
+	localOperationsCatalog,
+} from "./rules";
+import { loadOpsState, savePlan } from "./store";
 import type { OpsActor } from "./session";
 import type {
 	OpsIngredient,
@@ -134,11 +131,19 @@ async function requireShop() {
 	}
 }
 
-export async function importShopifyCatalog(me: OpsActor): Promise<{
-	state: OpsState;
-	imported: number;
-}> {
-	await requireShop();
+type ShopifyCatalog = {
+	variants: ShopifyVariantImport[];
+	shopName: string;
+	currency: string;
+};
+
+const catalogCache = new Map<
+	string,
+	{ at: number; catalog: ShopifyCatalog }
+>();
+const CATALOG_TTL_MS = 30_000;
+
+async function fetchShopifyCatalog(): Promise<ShopifyCatalog> {
 	const variants: ShopifyVariantImport[] = [];
 	let after: string | null = null;
 	let shopName = "";
@@ -167,22 +172,65 @@ export async function importShopifyCatalog(me: OpsActor): Promise<{
 		after = data.productVariants.pageInfo.endCursor;
 		if (!after) break;
 	}
-	const current = await loadOpsState(me);
-	const merged = mergeShopifyImport({
-		variants,
-		ings: current.ings,
-		flavors: current.flavors,
-		sups: current.sups,
-		cfg: current.cfg,
-		shopName,
-		currency,
+	return { variants, shopName, currency };
+}
+
+async function shopifyCatalog(
+	cacheKey: string,
+	refresh = false,
+): Promise<ShopifyCatalog> {
+	const cached = catalogCache.get(cacheKey);
+	if (!refresh && cached && Date.now() - cached.at < CATALOG_TTL_MS) {
+		return cached.catalog;
+	}
+	const catalog = await fetchShopifyCatalog();
+	catalogCache.set(cacheKey, { at: Date.now(), catalog });
+	return catalog;
+}
+
+export async function withLiveShopifyInventory(
+	saved: OpsState,
+	options?: { refreshShopify?: boolean },
+): Promise<OpsState> {
+	if (!saved.sync.shopConnected) {
+		const local = localOperationsCatalog(saved);
+		return { ...saved, ...local };
+	}
+	const cacheKey = `${currentWorkspaceId() || "workspace"}:${saved.sync.shopDomain || "shop"}`;
+	const catalog = await shopifyCatalog(cacheKey, options?.refreshShopify);
+	const live = catalogFromShopify({
+		variants: catalog.variants,
+		ings: saved.ings,
+		flavors: saved.flavors,
+		sups: saved.sups,
+		cfg: saved.cfg,
+		pos: saved.pos,
+		shopName: catalog.shopName,
+		currency: catalog.currency,
 	});
-	await saveConfig(merged.cfg);
-	await saveSuppliers(merged.sups);
-	await saveIngredients(merged.ings);
-	await saveFlavors(merged.flavors);
-	await markImported();
-	return { state: await loadOpsState(me), imported: merged.imported };
+	return {
+		...saved,
+		ings: live.ings,
+		flavors: live.flavors,
+		sups: live.sups,
+		cfg: live.cfg,
+		sync: {
+			...saved.sync,
+			lastImportedAt: new Date().toISOString(),
+		},
+	};
+}
+
+export async function importShopifyCatalog(me: OpsActor): Promise<{
+	state: OpsState;
+	imported: number;
+}> {
+	await requireShop();
+	const state = await loadOpsState(me, { refreshShopify: true });
+	const imported = Object.values(state.ings).filter(
+		(item) => item.shopifyVariantId,
+	).length;
+	return { state, imported };
 }
 
 async function remainingLineItems(

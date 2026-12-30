@@ -8,7 +8,7 @@ import type {
 } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { KIND, SC, STAGES, VIEWS, type MapView } from "@/lib/wholesale/constants";
-import { hasCoords } from "@/lib/wholesale/geo";
+import { accountGeocodeQuery, hasCoords } from "@/lib/wholesale/geo";
 import type { AddressHit } from "@/lib/wholesale/geocode";
 import { onRoad, shipPos } from "@/lib/wholesale/rules";
 import type {
@@ -59,14 +59,6 @@ function fitView(map: LeafletMapInstance, view: MapView) {
 		],
 		{ padding: [16, 16], animate: false },
 	);
-}
-
-function accountQuery(row: WholesaleCustomer) {
-	return [row.address, row.area, row.city]
-		.map((value) => (value || "").trim())
-		.filter((value) => value && value !== "Other" && value !== "Unverified")
-		.filter((value, index, all) => all.indexOf(value) === index)
-		.join(", ");
 }
 
 function stageLabel(stage: string) {
@@ -182,14 +174,16 @@ export function WholesaleLeafletMap({
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
-			const next: Record<string, LatLng> = {};
 			for (const row of accounts) {
+				if (cancelled) return;
 				if (hasCoords(row)) continue;
-				const query = accountQuery(row);
+				const query = accountGeocodeQuery(row);
 				if (query.length < 3) continue;
 				const cached = geoCache.get(query);
 				if (cached) {
-					next[row.id] = cached;
+					setFallback((prev) =>
+						prev[row.id] ? prev : { ...prev, [row.id]: cached },
+					);
 					continue;
 				}
 				try {
@@ -198,17 +192,19 @@ export function WholesaleLeafletMap({
 					);
 					const data = (await res.json()) as { results?: AddressHit[] };
 					const hit = data.results?.[0];
-					if (!hit) continue;
-					const pos = { lat: hit.lat, lng: hit.lng };
-					geoCache.set(query, pos);
-					next[row.id] = pos;
+					if (hit) {
+						const pos = { lat: hit.lat, lng: hit.lng };
+						geoCache.set(query, pos);
+						if (!cancelled) {
+							setFallback((prev) => ({ ...prev, [row.id]: pos }));
+						}
+					}
 				} catch {
-					continue;
+					/* keep going so one miss does not stop the rest */
 				}
-				await wait(1100);
+				await wait(350);
 				if (cancelled) return;
 			}
-			if (!cancelled) setFallback(next);
 		})();
 		return () => {
 			cancelled = true;

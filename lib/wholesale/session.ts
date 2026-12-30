@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { runWithWorkspace } from "@/lib/workspace";
+import { runWithBoundWorkspace } from "@/lib/workspace";
 
 export async function withWholesaleSession<T>(
 	fn: (workspaceId: string) => Promise<T>,
@@ -9,8 +9,10 @@ export async function withWholesaleSession<T>(
 	if (!session?.user || !session.activeWorkspaceId) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
-	return runWithWorkspace(session.activeWorkspaceId, () =>
-		fn(session.activeWorkspaceId as string),
+	return runWithBoundWorkspace(
+		session.activeWorkspaceId,
+		session.user.id,
+		() => fn(session.activeWorkspaceId as string),
 	);
 }
 

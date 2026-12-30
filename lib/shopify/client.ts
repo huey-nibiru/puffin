@@ -4,6 +4,10 @@ import {
 	currentWorkspaceId,
 	workspaceIdForQuery,
 } from "@/lib/workspace";
+import { ensureTestShopConnection } from "./test-store";
+import { tokenRequest } from "./token-request";
+
+export { tokenRequest };
 
 const SHOPIFY_API_VERSION = "2026-07";
 
@@ -126,6 +130,11 @@ async function tokenRow(): Promise<TokenRow> {
 		if (workspaceId) await bindRequestWorkspace(workspaceId);
 	}
 	if (!workspaceId) throw new Error("No workspace is active for Shopify");
+	try {
+		await ensureTestShopConnection();
+	} catch (error) {
+		console.error("[shopify] test store connection failed", error);
+	}
 	const rows = await unscopedQuery<TokenRow>(
 		`SELECT id, shopify_shop_domain, shopify_access_token, shopify_refresh_token, shopify_token_expires_at
 		 FROM workspaces WHERE id = $1 LIMIT 1`,
@@ -169,6 +178,7 @@ async function accessTokenFor(row: TokenRow, force = false): Promise<string> {
 
 	if (row.shopify_shop_domain) {
 		const minted = await clientCredentialsToken(row.shopify_shop_domain);
+		await storeToken(row.id, minted);
 		tokenCache.set(row.id, minted);
 		return minted.accessToken;
 	}
@@ -224,29 +234,6 @@ async function storeToken(
 			new Date(token.expiresAt).toISOString(),
 		],
 	);
-}
-
-type TokenResponse = {
-	access_token: string;
-	refresh_token?: string;
-	expires_in: number;
-	scope?: string;
-};
-
-export async function tokenRequest(
-	shop: string,
-	params: Record<string, string>,
-): Promise<TokenResponse> {
-	const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
-		method: "POST",
-		headers: { "Content-Type": "application/x-www-form-urlencoded" },
-		body: new URLSearchParams(params),
-	});
-	if (!res.ok) {
-		const body = await res.text();
-		throw new Error(`Shopify token request failed (${res.status}): ${body}`);
-	}
-	return (await res.json()) as TokenResponse;
 }
 
 function requiredEnv(name: string): string {

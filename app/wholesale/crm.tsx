@@ -141,6 +141,19 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 	return data;
 }
 
+let wholesaleStateInflight: Promise<WholesaleState> | null = null;
+
+function loadWholesaleStateOnce(): Promise<WholesaleState> {
+	if (!wholesaleStateInflight) {
+		wholesaleStateInflight = api<WholesaleState>("/api/wholesale/state").finally(
+			() => {
+				wholesaleStateInflight = null;
+			},
+		);
+	}
+	return wholesaleStateInflight;
+}
+
 type DialogKind = "account" | "ship" | "check" | "site" | "mail" | null;
 
 export type WholesaleAccount = {
@@ -152,12 +165,18 @@ export type WholesaleAccount = {
 	workspaces: Array<{ id: string; name: string; role: string }>;
 };
 
-export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
-	const [state, setState] = useState<WholesaleState | null>(null);
-	const [live, setLive] = useState(false);
+export function WholesaleCrm({
+	user,
+	initialState = null,
+}: {
+	user: WholesaleAccount;
+	initialState?: WholesaleState | null;
+}) {
+	const [state, setState] = useState<WholesaleState | null>(initialState);
+	const [live, setLive] = useState(Boolean(initialState));
 	const [banner, setBanner] = useState("");
-	const [dbLabel, setDbLabel] = useState("Connecting");
-	const [dbDot, setDbDot] = useState("run");
+	const [dbLabel, setDbLabel] = useState(initialState ? "Ready" : "Connecting");
+	const [dbDot, setDbDot] = useState(initialState ? "g" : "run");
 	const [toast, setToast] = useState("");
 	const [view, setView] = useState<MapView>("USA");
 	const [mode, setMode] = useState<"pins" | "den">("pins");
@@ -179,7 +198,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	const [fowner, setFowner] = useState("");
 	const [cq, setCq] = useState("");
 	const [scanStat, setScanStat] = useState(
-		"The scan asks Claude. It sends names, companies, email domains, tags, order counts and spend.",
+		"Wholesale status comes from Shopify tags, company names, and tax exemption.",
 	);
 	const [scanning, setScanning] = useState(false);
 	const [syncing, setSyncing] = useState(false);
@@ -222,7 +241,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	}, []);
 
 	const reload = useCallback(async () => {
-		const next = await api<WholesaleState>("/api/wholesale/state");
+		const next = await loadWholesaleStateOnce();
 		setState(next);
 		setLive(true);
 		setBanner("");
@@ -418,10 +437,10 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 	const pipeSet = cityP === "All" ? all : all.filter((r) => r.city === cityP);
 	const pipeMax = Math.max(1, ...STAGES.map((s) => pipeSet.filter((r) => r.stage === s).length));
 	const syncLabel = syncing
-		? "Syncing…"
-		: sync?.lastSyncedAt
-			? `Synced ${new Date(sync.lastSyncedAt).toLocaleString()}`
-			: "Not synced yet";
+		? "Refreshing…"
+		: sync?.shopConnected
+			? "Shopify customers"
+			: "Local accounts";
 	const gmailOk = Boolean(sync?.gmailConnected);
 
 	async function onCsv(file: File) {
@@ -545,6 +564,15 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 							<span className="ct">{dbLabel}</span>
 						</div>
 						<div className="ni">
+							<span className={`dot ${sync?.shopConnected ? "g" : ""}`} />
+							Shopify
+							<span className="ct">
+								{sync?.shopConnected
+									? sync.shopDomain || "Connected"
+									: "Not connected"}
+							</span>
+						</div>
+						<div className="ni">
 							<span className={`dot ${gmailOk ? "g" : ""}`} />
 							Gmail
 							<span className="ct">{gmailOk ? "Connected" : "Not connected"}</span>
@@ -614,7 +642,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 												state: WholesaleState;
 											}>("/api/wholesale/sync", { method: "POST" });
 											setState(result.state);
-											showToast(`Synced ${result.customers} Shopify customers`, 2500);
+											showToast(`Loaded ${result.customers} Shopify customers`, 2500);
 										} catch (err) {
 											showToast(
 												err instanceof Error ? err.message : "Shopify sync failed",
@@ -625,7 +653,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 										}
 									}}
 								>
-									Sync Shopify
+									Refresh from Shopify
 								</button>
 								<label className="btn">
 									Import Shopify CSV
@@ -1463,7 +1491,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 									))}
 								</select>
 							</div>
-							<div className="card scroll">
+							<div className="card scroll acctlist">
 								<table className="stack">
 									<thead>
 										<tr>
@@ -1536,14 +1564,14 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 										className="pri sm"
 										disabled={scanning}
 										onClick={async () => {
-											if (!customers.filter((r) => !r.wholesaleManual).length) {
+											if (!sync?.shopConnected) {
 												setScanStat(
-													"No customers to scan. Import a Shopify CSV first.",
+													"Connect Shopify to read customer accounts and detect wholesale status.",
 												);
 												return;
 											}
 											setScanning(true);
-											setScanStat("Scanning…");
+											setScanStat("Reading Shopify customers…");
 											try {
 												const result = await api<{
 													scanned: number;
@@ -1552,7 +1580,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 												}>("/api/wholesale/scan", { method: "POST" });
 												setState(result.state);
 												setScanStat(
-													`Scanned ${result.scanned} customers, found ${result.found} wholesale accounts. Check them below.`,
+													`Read ${result.scanned} Shopify customers, found ${result.found} wholesale accounts. Check them below.`,
 												);
 											} catch (err) {
 												setScanStat(
@@ -1563,7 +1591,7 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 											}
 										}}
 									>
-										Scan for wholesale accounts
+										Detect wholesale from Shopify
 									</button>
 								</div>
 							</div>
@@ -1632,7 +1660,9 @@ export function WholesaleCrm({ user }: { user: WholesaleAccount }) {
 										) : (
 											<tr>
 												<td colSpan={5} className="muted">
-													Import a Shopify customer export to get started.
+													{sync?.shopConnected
+														? "No Shopify customers yet."
+														: "Connect Shopify to load customer accounts."}
 												</td>
 											</tr>
 										)}

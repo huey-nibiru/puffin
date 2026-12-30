@@ -172,7 +172,6 @@ export function OperationsPlanner({ user }: { user: OperationsAccount }) {
 	const [userMenuOpen, setUserMenuOpen] = useState(false);
 	const [presence, setPresence] = useState<Presence>("online");
 	const userMenuRef = useRef<HTMLDivElement | null>(null);
-	const autoImportRef = useRef(false);
 
 	const showToast = useCallback((text: string) => {
 		setToast(text);
@@ -226,30 +225,11 @@ export function OperationsPlanner({ user }: { user: OperationsAccount }) {
 		};
 		window.addEventListener("hashchange", onHash);
 		const start = window.setTimeout(() => {
-			reload()
-				.then((next) => {
-					if (
-						autoImportRef.current ||
-						!next.sync.shopConnected ||
-						next.sync.lastImportedAt
-					) {
-						return;
-					}
-					autoImportRef.current = true;
-					showToast("Importing from Shopify…");
-					return api<{ state: OpsState; imported: number }>(
-						"/api/operations/import",
-						{ method: "POST" },
-					).then((result) => {
-						applyState(result.state);
-						showToast(`Imported ${result.imported} variants`);
-					});
-				})
-				.catch((error) => {
-					setSyncDot("r");
-					setSyncLabel("Error");
-					showToast(error.message || String(error));
-				});
+			reload().catch((error) => {
+				setSyncDot("r");
+				setSyncLabel("Error");
+				showToast(error.message || String(error));
+			});
 		}, 0);
 		const poll = window.setInterval(() => {
 			reload().catch(() => {});
@@ -452,7 +432,7 @@ export function OperationsPlanner({ user }: { user: OperationsAccount }) {
 						<h6>Status</h6>
 						<div className="ni stat">
 							<span className={`dot ${syncDot}`} />
-							Saved data
+							{state.sync.shopConnected ? "Shopify inventory" : "Local data"}
 							<span className="ct">{syncLabel}</span>
 						</div>
 						<div className="ni stat">
@@ -541,13 +521,13 @@ export function OperationsPlanner({ user }: { user: OperationsAccount }) {
 											<button
 												onClick={async () => {
 													try {
-														showToast("Importing from Shopify…");
+														showToast("Refreshing from Shopify…");
 														const result = await api<{
 															state: OpsState;
 															imported: number;
 														}>("/api/operations/import", { method: "POST" });
 														applyState(result.state);
-														showToast(`Imported ${result.imported} variants`);
+														showToast(`Loaded ${result.imported} variants`);
 													} catch (error) {
 														showToast(
 															error instanceof Error
@@ -2846,20 +2826,20 @@ function SetupView({
 							className="pri"
 							onClick={async () => {
 								try {
-									onToast("Importing from Shopify…");
+									onToast("Refreshing from Shopify…");
 									const result = await api<{
 										state: OpsState;
 										imported: number;
 									}>("/api/operations/import", { method: "POST" });
 									onState(result.state);
-									onToast(`Imported ${result.imported} variants`);
+									onToast(`Loaded ${result.imported} variants`);
 								} catch (error) {
 									onToast(
 										error instanceof Error ? error.message : String(error),
 									);
 								}
 							}}>
-							Import from Shopify
+							Refresh from Shopify
 						</button>
 					) : (
 						<a

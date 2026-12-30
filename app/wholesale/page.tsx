@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { membershipsForUser } from "@/lib/workspace";
+import { membershipsForUser, runWithBoundWorkspace } from "@/lib/workspace";
+import { loadWholesaleState } from "@/lib/wholesale/store";
 import { WholesaleCrm } from "./crm";
 
 export const dynamic = "force-dynamic";
@@ -8,9 +9,15 @@ export const dynamic = "force-dynamic";
 export default async function WholesalePage() {
 	const session = await auth();
 	if (!session?.user) redirect("/login");
-	const memberships = session.user.id
-		? await membershipsForUser(session.user.id)
-		: [];
+	const workspaceId = session.activeWorkspaceId || "";
+	const [memberships, initialState] = await Promise.all([
+		session.user.id ? membershipsForUser(session.user.id) : Promise.resolve([]),
+		workspaceId
+			? runWithBoundWorkspace(workspaceId, session.user.id, () =>
+					loadWholesaleState(),
+				)
+			: Promise.resolve(null),
+	]);
 	const active =
 		memberships.find((item) => item.workspaceId === session.activeWorkspaceId) ??
 		memberships[0];
@@ -20,7 +27,7 @@ export default async function WholesalePage() {
 				name: session.user.name || session.user.email || "Signed in",
 				email: session.user.email || "",
 				role: session.role === "admin" ? "Administrator" : "Agent",
-				accountId: active?.workspaceId || session.activeWorkspaceId || "",
+				accountId: workspaceId,
 				accountName: active?.name || "Account",
 				workspaces: memberships.map((item) => ({
 					id: item.workspaceId,
@@ -28,6 +35,7 @@ export default async function WholesalePage() {
 					role: item.role === "admin" ? "Administrator" : "Agent",
 				})),
 			}}
+			initialState={initialState}
 		/>
 	);
 }
