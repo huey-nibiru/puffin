@@ -26,7 +26,7 @@ export const COLOR_THEMES = [
 	{
 		id: "air",
 		label: "Air",
-		ground: "#f4f6f5",
+		ground: "#fafafa",
 		ink: "#243036",
 		accent: "#6d8794",
 		swatch: "radial-gradient(circle at 32% 26%, #ffffff 0%, #d5e2ea 52%, #8aa0ae 100%)",

@@ -181,9 +181,9 @@ html.dark[data-color-theme="water"] {
 }
 
 html[data-color-theme="air"] {
-  --background: #f4f6f5;
+  --background: #fafafa;
   --foreground: #243036;
-  --canvas: #f4f6f5;
+  --canvas: #fafafa;
   --surface: #fbfcfc;
   --surface-muted: #eef1f2;
   --selected: #e3eaee;
