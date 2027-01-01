@@ -166,15 +166,18 @@ describe("wholesale flags", () => {
 		expect(applyWholesaleScan(manual, true, "looks wholesale")).toBeNull();
 	});
 
-	it("detects wholesale from Shopify tags, company, and tax exemption", () => {
+	it("detects wholesale only from Shopify companies on the connected store", () => {
 		expect(
-			detectWholesaleFromShopify({ tags: ["VIP", "Wholesale"] }).wholesale,
+			detectWholesaleFromShopify({ company: "Snowdevil" }).why,
+		).toContain("Snowdevil");
+		expect(
+			detectWholesaleFromShopify({ companyNames: ["Powderbound"] }).wholesale,
 		).toBe(true);
 		expect(
-			detectWholesaleFromShopify({ company: "Harbor Cafe" }).why,
-		).toContain("Harbor Cafe");
+			detectWholesaleFromShopify({ tags: ["VIP", "Wholesale"] }).wholesale,
+		).toBe(false);
 		expect(detectWholesaleFromShopify({ taxExempt: true }).wholesale).toBe(
-			true,
+			false,
 		);
 		expect(
 			detectWholesaleFromShopify({ tags: ["clothes"], company: "None" })
@@ -206,7 +209,7 @@ describe("wholesale flags", () => {
 		expect(local.map((row) => row.id)).toEqual(["local"]);
 	});
 
-	it("rebuilds the customer list from live Shopify accounts", () => {
+	it("rebuilds the customer list from live Shopify companies", () => {
 		const saved = [
 			applyManualWholesale(
 				{
@@ -236,17 +239,17 @@ describe("wholesale flags", () => {
 			saved,
 			live: [
 				{
-					id: "gid://shopify/Customer/11",
+					id: "gid://shopify/Company/11",
 					email: "buyer@shop.com",
-					name: "Pat Lee",
-					company: "Harbor Cafe",
-					tags: ["wholesale"],
+					name: "Snowdevil",
+					company: "Snowdevil",
+					tags: [],
 					orders: 3,
 					spent: 120,
-					city: "Austin",
-					address: "1 Main, Austin, TX",
+					city: "Ottawa",
+					address: "151 O'Connor St, Ottawa, ON",
 					taxExempt: false,
-					companyNames: [],
+					companyNames: ["Snowdevil"],
 				},
 			],
 		});
@@ -254,7 +257,7 @@ describe("wholesale flags", () => {
 			["c_buyer_shop_com", "local"].sort(),
 		);
 		const buyer = live.find((row) => row.id === "c_buyer_shop_com");
-		expect(buyer?.name).toBe("Pat Lee");
+		expect(buyer?.name).toBe("Snowdevil");
 		expect(buyer?.notes).toBe("Call Friday");
 		expect(buyer?.wholesale).toBe(true);
 		expect(buyer?.wholesaleManual).toBe(true);

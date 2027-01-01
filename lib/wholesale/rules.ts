@@ -405,7 +405,6 @@ export function csvCustomerId(email: string): string {
 	return `c_${email.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
 }
 
-const WHOLESALE_TAG = /\b(wholesale|b2b|reseller|distributor|trade)\b/i;
 const EMPTY_COMPANY =
 	/^(none|n\/a|na|n\.a\.|null|undefined|-|\.|select|please select|- select -)$/i;
 
@@ -431,22 +430,13 @@ export function detectWholesaleFromShopify(input: {
 	taxExempt?: boolean;
 	companyNames?: string[];
 }): { wholesale: boolean; why: string } {
-	const tags = Array.isArray(input.tags)
-		? input.tags
-		: (input.tags || "")
-				.split(",")
-				.map((tag) => tag.trim())
-				.filter(Boolean);
-	const tagged = tags.find((tag) => WHOLESALE_TAG.test(tag));
-	if (tagged) return { wholesale: true, why: `Shopify tag ${tagged}` };
 	const company =
 		(input.companyNames || []).map((name) => companyName(name)).find(Boolean) ||
 		companyName(input.company);
 	if (company) return { wholesale: true, why: `Shopify company ${company}` };
-	if (input.taxExempt) return { wholesale: true, why: "Shopify tax exempt" };
 	return {
 		wholesale: false,
-		why: "No wholesale signals on the Shopify customer",
+		why: "Not a company on the connected Shopify store",
 	};
 }
 
@@ -533,19 +523,15 @@ export function customersFromShopify(input: {
 	saved: WholesaleCustomer[];
 }): WholesaleCustomer[] {
 	const byShopifyId = new Map<string, WholesaleCustomer>();
-	const byEmail = new Map<string, WholesaleCustomer>();
 	for (const customer of input.saved) {
 		if (customer.shopifyCustomerId) {
 			byShopifyId.set(customer.shopifyCustomerId, customer);
 		}
-		if (customer.email) byEmail.set(customer.email.toLowerCase(), customer);
 	}
 	const used = new Set<string>();
 	const live = input.live.map((row) => {
 		const shopifyCustomerId = shopifyNumericId(row.id);
-		const saved =
-			byShopifyId.get(shopifyCustomerId) ||
-			(row.email ? byEmail.get(row.email.toLowerCase()) : undefined);
+		const saved = byShopifyId.get(shopifyCustomerId);
 		if (saved) used.add(saved.id);
 		return overlayShopifyCustomer(row, saved);
 	});

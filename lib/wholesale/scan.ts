@@ -1,4 +1,5 @@
 import { isShopifyConnected } from "@/lib/shopify/client";
+import { isShopifyWholesaleCustomer } from "./rules";
 import { refreshWholesaleFromShopify } from "./store";
 
 export async function scanWholesaleCustomers(): Promise<{
@@ -9,7 +10,8 @@ export async function scanWholesaleCustomers(): Promise<{
 		throw new Error("Connect a Shopify store before detecting wholesale accounts");
 	}
 	const state = await refreshWholesaleFromShopify();
-	const scanned = state.customers.filter((row) => !row.wholesaleManual).length;
-	const found = state.customers.filter((row) => row.wholesale === true).length;
+	const companies = state.customers.filter(isShopifyWholesaleCustomer);
+	const scanned = companies.length;
+	const found = companies.filter((row) => row.wholesale === true).length;
 	return { scanned, found };
 }

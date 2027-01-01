@@ -198,7 +198,7 @@ export function WholesaleCrm({
 	const [fowner, setFowner] = useState("");
 	const [cq, setCq] = useState("");
 	const [scanStat, setScanStat] = useState(
-		"Wholesale status comes from Shopify tags, company names, and tax exemption.",
+		"Wholesale accounts come from companies on the connected Shopify store.",
 	);
 	const [scanning, setScanning] = useState(false);
 	const [syncing, setSyncing] = useState(false);
@@ -439,7 +439,7 @@ export function WholesaleCrm({
 	const syncLabel = syncing
 		? "Refreshing…"
 		: sync?.shopConnected
-			? "Shopify customers"
+			? "Shopify companies"
 			: "Local accounts";
 	const gmailOk = Boolean(sync?.gmailConnected);
 
@@ -642,7 +642,7 @@ export function WholesaleCrm({
 												state: WholesaleState;
 											}>("/api/wholesale/sync", { method: "POST" });
 											setState(result.state);
-											showToast(`Loaded ${result.customers} Shopify customers`, 2500);
+											showToast(`Loaded ${result.customers} Shopify companies`, 2500);
 										} catch (err) {
 											showToast(
 												err instanceof Error ? err.message : "Shopify sync failed",
@@ -1566,12 +1566,12 @@ export function WholesaleCrm({
 										onClick={async () => {
 											if (!sync?.shopConnected) {
 												setScanStat(
-													"Connect Shopify to read customer accounts and detect wholesale status.",
+													"Connect Shopify to read companies on the store.",
 												);
 												return;
 											}
 											setScanning(true);
-											setScanStat("Reading Shopify customers…");
+											setScanStat("Reading Shopify companies…");
 											try {
 												const result = await api<{
 													scanned: number;
@@ -1580,7 +1580,7 @@ export function WholesaleCrm({
 												}>("/api/wholesale/scan", { method: "POST" });
 												setState(result.state);
 												setScanStat(
-													`Read ${result.scanned} Shopify customers, found ${result.found} wholesale accounts. Check them below.`,
+													`Read ${result.scanned} Shopify companies, found ${result.found} wholesale accounts. Check them below.`,
 												);
 											} catch (err) {
 												setScanStat(
@@ -1661,7 +1661,7 @@ export function WholesaleCrm({
 											<tr>
 												<td colSpan={5} className="muted">
 													{sync?.shopConnected
-														? "No Shopify customers yet."
+														? "No Shopify companies yet."
 														: "Connect Shopify to load customer accounts."}
 												</td>
 											</tr>

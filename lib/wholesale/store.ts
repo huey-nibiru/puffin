@@ -461,7 +461,6 @@ export async function persistShopifyWholesaleCustomers(
 		const stale = saved.customers.filter(
 			(customer) =>
 				isShopifyWholesaleCustomer(customer) &&
-				!customer.wholesaleManual &&
 				!keep.includes(customer.id),
 		);
 		if (stale.length) {
